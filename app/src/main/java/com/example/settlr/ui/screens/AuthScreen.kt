@@ -46,7 +46,7 @@ import com.example.settlr.ui.components.AuthMode
 import com.example.settlr.ui.components.DividerText
 import com.example.settlr.ui.components.GoogleIcon
 import com.example.settlr.ui.components.InputField
-// import com.example.settlr.ui.components.LogoBadge
+import com.example.settlr.ui.components.LogoBadge
 import com.example.settlr.ui.components.PrimaryButton
 import com.example.settlr.ui.components.SecurityBanner
 import com.example.settlr.ui.components.SegmentedTab
@@ -96,7 +96,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // 1. Logo i tytul aplikacji
-            // LogoBadge()
+            LogoBadge()
 
             Spacer(modifier = Modifier.height(28.dp))
 

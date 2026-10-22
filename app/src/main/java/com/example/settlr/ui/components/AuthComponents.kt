@@ -1,6 +1,7 @@
 package com.example.settlr.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import com.example.settlr.R
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,6 +73,44 @@ enum class AuthMode {
 }
 
 @Composable
+fun LogoBadge(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.settlr_logo),
+            contentDescription = "Settlr Logo",
+            modifier = Modifier.size(76.dp)
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Sett",
+                color = Mint,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "lr",
+                color = TextWhite,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "Dziel wydatki bez niezręczności",
+            color = TextSecondary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal
+        )
+    }
+}
+
+@Composable
 fun SegmentedTab(
     selectedMode: AuthMode,
     onModeSelected: (AuthMode) -> Unit,
@@ -87,7 +128,6 @@ fun SegmentedTab(
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Tab 1: Zaloguj się
         val isLogin = selectedMode == AuthMode.LOGIN
         val loginBgColor by animateColorAsState(
             targetValue = if (isLogin) TabSelected else Color.Transparent,
@@ -118,7 +158,6 @@ fun SegmentedTab(
             )
         }
 
-        // Tab 2: Utwórz konto
         val isRegister = selectedMode == AuthMode.REGISTER
         val registerBgColor by animateColorAsState(
             targetValue = if (isRegister) TabSelected else Color.Transparent,
@@ -169,7 +208,6 @@ fun InputField(
     var isFocused by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Label row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,7 +234,6 @@ fun InputField(
             }
         }
 
-        // Input container
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -375,12 +412,10 @@ fun SocialButton(
 }
 
 @Composable
-fun GoogleIcon(modifier: Modifier = Modifier) {
-    Text(
-        text = "G",
-        color = TextWhite,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
+fun GoogleIcon(modifier: Modifier = Modifier.size(18.dp)) {
+    Image(
+        painter = painterResource(id = R.drawable.google_logo),
+        contentDescription = "Google",
         modifier = modifier
     )
 }
@@ -396,7 +431,6 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Shield icon inside green tinted circular badge
         Box(
             modifier = Modifier
                 .size(36.dp)
