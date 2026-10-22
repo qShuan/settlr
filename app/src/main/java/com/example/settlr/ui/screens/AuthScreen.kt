@@ -61,8 +61,8 @@ import com.example.settlr.ui.theme.TextSecondary
 fun AuthScreen(
     modifier: Modifier = Modifier,
     initialMode: AuthMode = AuthMode.LOGIN,
-    onLoginClick: (email: String, password: String) -> Unit = { _, _ -> },
-    onRegisterClick: (name: String, email: String, password: String) -> Unit = { _, _, _ -> },
+    onLoginClick: (emailOrUsername: String, password: String) -> Unit = { _, _ -> },
+    onRegisterClick: (username: String, email: String, password: String) -> Unit = { _, _, _ -> },
     onForgotPasswordClick: () -> Unit = {},
     onGoogleAuthClick: () -> Unit = {},
     onBiometricAuthClick: () -> Unit = {},
@@ -74,7 +74,7 @@ fun AuthScreen(
     val scrollState = rememberScrollState()
 
     var authMode by remember { mutableStateOf(initialMode) }
-    var name by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
@@ -106,31 +106,32 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 3. Formularz imienia (dostepny tylko w trybie rejestracji)
+            // 3. Formularz rejestracji: Nazwa uzytkownika
             if (authMode == AuthMode.REGISTER) {
                 InputField(
-                    label = "Imię i nazwisko",
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = "Jan Kowalski",
+                    label = "Nazwa użytkownika",
+                    value = username,
+                    onValueChange = { username = it },
+                    placeholder = "jankowalski",
                     leadingIcon = Icons.Outlined.Person,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Next
                     )
                 )
+
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // 4. Formularz email
+            // 4. Formularz email / login
             InputField(
-                label = "Adres e-mail",
+                label = if (authMode == AuthMode.LOGIN) "Adres e-mail lub nazwa użytkownika" else "Adres e-mail",
                 value = email,
                 onValueChange = { email = it },
-                placeholder = "jan.kowalski@email.com",
+                placeholder = if (authMode == AuthMode.LOGIN) "jan.kowalski@email.com lub jankowalski" else "jan.kowalski@email.com",
                 leadingIcon = Icons.Outlined.Email,
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
+                    keyboardType = if (authMode == AuthMode.LOGIN) KeyboardType.Text else KeyboardType.Email,
                     imeAction = ImeAction.Next
                 )
             )
@@ -186,7 +187,7 @@ fun AuthScreen(
                         onLoginClick(email, password)
                         Toast.makeText(context, "Logowanie do Settlr...", Toast.LENGTH_SHORT).show()
                     } else {
-                        onRegisterClick(name, email, password)
+                        onRegisterClick(username, email, password)
                         Toast.makeText(context, "Rejestracja konta...", Toast.LENGTH_SHORT).show()
                     }
                 }
