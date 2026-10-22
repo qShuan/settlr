@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * UI state for the authentication screen.
+ * Holds loading status, error/success messages, and the logged-in user session.
+ */
 data class AuthUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -25,6 +29,9 @@ data class AuthUiState(
     val isServerConnected: Boolean? = null
 )
 
+/**
+ * Manages user authentication (login, registration, and session state) with Supabase.
+ */
 class AuthViewModel(
     private val apiService: AuthApiService = ApiClient.authApiService
 ) : ViewModel() {
@@ -34,6 +41,9 @@ class AuthViewModel(
 
     private val gson = Gson()
 
+    /**
+     * Checks if the Supabase server is reachable and updates [AuthUiState.isServerConnected].
+     */
     fun checkServerHealth() {
         viewModelScope.launch {
             try {
@@ -47,6 +57,10 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Logs in the user with an email or username.
+     * If a username is given, [resolveEmailFromUsername] finds the matching email first.
+     */
     fun login(identifier: String, password: String) {
         if (identifier.isBlank() || password.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Wprowadź login/e-mail oraz hasło") }
@@ -56,8 +70,7 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
-                // If the user has provided a username (without the @ symbol),
-                // we attempt to find the associated email address in the `users` table
+                // If user entered a username instead of an email, look up the email first
                 val resolvedEmail = if (!identifier.contains("@")) {
                     resolveEmailFromUsername(identifier.trim()) ?: identifier.trim()
                 } else {
@@ -105,6 +118,9 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Signs up a new user with Supabase and saves their profile into the public users table.
+     */
     fun register(username: String, email: String, password: String) {
         val cleanUsername = username.trim()
         val cleanEmail = email.trim()
@@ -134,7 +150,7 @@ class AuthViewModel(
                     val authResponse = response.body()!!
                     val user = authResponse.getEffectiveUser()
 
-                    // If we have an access_token, we can automatically save the profile to public.users
+                    // If we got an access token, save profile row in public.users
                     if (!authResponse.accessToken.isNullOrBlank() && user?.id != null) {
                         try {
                             apiService.createPublicUserProfile(
@@ -147,7 +163,7 @@ class AuthViewModel(
                                 )
                             )
                         } catch (_: Exception) {
-                            // Ignore if the table already has a trigger in the database
+                            // Ignored if there's already a database trigger handling this
                         }
                     }
 
@@ -183,10 +199,16 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Clears error and success messages from the screen.
+     */
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, successMessage = null) }
     }
 
+    /**
+     * Looks up the user's email address by username from the public users table.
+     */
     private suspend fun resolveEmailFromUsername(username: String): String? {
         return try {
             val response = apiService.findUserByUsername(usernameFilter = "eq.$username")
@@ -198,6 +220,9 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Extracts a readable error message from Supabase's JSON error response.
+     */
     private fun parseErrorMessage(errorJson: String?): String? {
         if (errorJson.isNullOrBlank()) return null
         return try {
@@ -208,6 +233,9 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Translates common Supabase errors into user-friendly Polish messages.
+     */
     private fun translateSupabaseError(message: String): String {
         return when {
             message.contains("Invalid login credentials", ignoreCase = true) ->
@@ -218,7 +246,11 @@ class AuthViewModel(
                 "Użytkownik z tym adresem e-mail jest już zarejestrowany"
             message.contains("Password should be at least", ignoreCase = true) ->
                 "Hasło musi mieć minimum 6 znaków"
+            message.contains("rate limit", ignoreCase = true) || message.contains("over_email_send_rate_limit", ignoreCase = true) ->
+                "Przekroczono limit wysyłania e-maili w Supabase (odczekaj chwilę lub wyłącz 'Confirm email' w panelu)"
+            message.contains("is invalid", ignoreCase = true) || message.contains("email_address_invalid", ignoreCase = true) ->
+                "Podany adres e-mail jest nieprawidłowy lub należy do zablokowanej domeny testowej (użyj prawdziwego adresu e-mail)"
             else -> message
         }
     }
-}
+}
