@@ -93,8 +93,6 @@ fun AuthScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
             // 1. Logo i tytul aplikacji
             LogoBadge()
 
