@@ -1,7 +1,11 @@
 package com.example.settlr.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +18,16 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
@@ -27,21 +35,29 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.ui.components.AuthMode
 import com.example.settlr.ui.components.DividerText
 import com.example.settlr.ui.components.GoogleIcon
@@ -56,13 +72,14 @@ import com.example.settlr.ui.theme.AppTheme
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.Mint
 import com.example.settlr.ui.theme.TextSecondary
+import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.viewmodels.AuthViewModel
 
 @Composable
 fun AuthScreen(
     modifier: Modifier = Modifier,
     initialMode: AuthMode = AuthMode.LOGIN,
-    onLoginClick: (emailOrUsername: String, password: String) -> Unit = { _, _ -> },
-    onRegisterClick: (username: String, email: String, password: String) -> Unit = { _, _, _ -> },
+    viewModel: AuthViewModel = viewModel(),
     onForgotPasswordClick: () -> Unit = {},
     onGoogleAuthClick: () -> Unit = {},
     onBiometricAuthClick: () -> Unit = {},
@@ -73,11 +90,17 @@ fun AuthScreen(
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
 
+    val uiState by viewModel.uiState.collectAsState()
+
     var authMode by remember { mutableStateOf(initialMode) }
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkServerHealth()
+    }
 
     Box(
         modifier = modifier
@@ -93,20 +116,94 @@ fun AuthScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Logo i tytul aplikacji
+            // 1. Logo and app title
             LogoBadge()
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // 2. Zaloguj / Utworz konto
+            // Supabase connection status indicator
+            if (uiState.isServerConnected != null) {
+                val isConnected = uiState.isServerConnected == true
+                val statusText = if (isConnected) "Supabase REST API: Połączono" else "Supabase: Brak połączenia"
+                val pillBg = if (isConnected) Color(0xFF0F261E) else Color(0xFF2D1619)
+                val pillBorder = if (isConnected) Mint else Color(0xFFFF5252)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(pillBg)
+                        .border(1.dp, pillBorder.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(pillBorder)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = statusText,
+                        color = pillBorder,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // 2. Login / create an account
             SegmentedTab(
                 selectedMode = authMode,
-                onModeSelected = { authMode = it }
+                onModeSelected = {
+                    authMode = it
+                    viewModel.clearMessages()
+                }
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // 3. Formularz rejestracji: Nazwa uzytkownika
+            // Success or error message from the Supabase server
+            AnimatedVisibility(
+                visible = uiState.errorMessage != null || uiState.successMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val isSuccess = uiState.successMessage != null
+                val messageText = uiState.successMessage ?: uiState.errorMessage ?: ""
+                val bannerBg = if (isSuccess) Color(0xFF0F261E) else Color(0xFF2D1619)
+                val bannerBorder = if (isSuccess) Mint else Color(0xFFFF5252)
+                val iconColor = if (isSuccess) Mint else Color(0xFFFF5252)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bannerBg)
+                        .border(1.dp, bannerBorder.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = messageText,
+                        color = TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // 3. Registration form: User name
             if (authMode == AuthMode.REGISTER) {
                 InputField(
                     label = "Nazwa użytkownika",
@@ -123,7 +220,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // 4. Formularz email / login
+            // 4. Login form: email or username
             InputField(
                 label = if (authMode == AuthMode.LOGIN) "Adres e-mail lub nazwa użytkownika" else "Adres e-mail",
                 value = email,
@@ -138,12 +235,12 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 5. Formularz hasla
+            // 5. Password form
             InputField(
                 label = "Hasło",
                 value = password,
                 onValueChange = { password = it },
-                placeholder = if (authMode == AuthMode.LOGIN) "Wprowadź hasło" else "Minimum 8 znaków",
+                placeholder = if (authMode == AuthMode.LOGIN) "Wprowadź hasło" else "Minimum 6 znaków",
                 leadingIcon = Icons.Outlined.Lock,
                 trailingLabel = if (authMode == AuthMode.LOGIN) "Zapomniałeś hasła?" else null,
                 onTrailingLabelClick = {
@@ -172,7 +269,7 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 6. Przyciski glowne
+            // 6. Primary button
             val buttonText = if (authMode == AuthMode.LOGIN) {
                 "Zaloguj się do Settlr"
             } else {
@@ -181,26 +278,25 @@ fun AuthScreen(
 
             PrimaryButton(
                 text = buttonText,
+                isLoading = uiState.isLoading,
                 onClick = {
                     focusManager.clearFocus()
                     if (authMode == AuthMode.LOGIN) {
-                        onLoginClick(email, password)
-                        Toast.makeText(context, "Logowanie do Settlr...", Toast.LENGTH_SHORT).show()
+                        viewModel.login(identifier = email, password = password)
                     } else {
-                        onRegisterClick(username, email, password)
-                        Toast.makeText(context, "Rejestracja konta...", Toast.LENGTH_SHORT).show()
+                        viewModel.register(username = username, email = email, password = password)
                     }
                 }
             )
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // 7. Lub kontynuuj przez
+            // 7. Or continue via
             DividerText()
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // 8. Google, biometria
+            // 8. Google, biometrics
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -235,12 +331,12 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 9. Baner informatyjny
+            // 9. Information banner
             SecurityBanner()
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 10. Regulamin, polityka prywatnosci
+            // 10. Terms and conditions, privacy policy
             TermsFooter(
                 onTermsClick = {
                     onTermsClick()

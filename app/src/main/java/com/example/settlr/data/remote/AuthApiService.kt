@@ -1,0 +1,40 @@
+package com.example.settlr.data.remote
+
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+
+interface AuthApiService {
+
+    /**
+     * Check current state of supabase auth
+     */
+    @GET("auth/v1/health")
+    suspend fun healthCheck(): Response<Map<String, Any>>
+
+    /**
+     * Reigster a new user
+     */
+    @POST("auth/v1/signup")
+    suspend fun signUp(
+        @Body request: SupabaseSignUpRequest
+    ): Response<SupabaseAuthResponse>
+
+    /**
+     * Login user
+     */
+    @POST("auth/v1/token?grant_type=password")
+    suspend fun login(
+        @Body request: SupabaseLoginRequest
+    ): Response<SupabaseAuthResponse>
+
+    /**
+     * Resolves a username to the login email (public.email_for_username, callable by anon).
+     * Body is null when the username does not exist.
+     */
+    @POST("rest/v1/rpc/email_for_username")
+    suspend fun emailForUsername(
+        @Body request: EmailForUsernameRequest
+    ): Response<String?>
+}

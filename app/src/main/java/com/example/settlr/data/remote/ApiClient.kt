@@ -1,0 +1,53 @@
+package com.example.settlr.data.remote
+
+import okhttp3.Interceptor
+import com.example.settlr.BuildConfig
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
+
+object ApiClient {
+    private val authHeaderInterceptor = Interceptor { chain ->
+        val original = chain.request()
+        val requestBuilder = original.newBuilder()
+            .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
+            .header("Content-Type", "application/json")
+
+        //publishable key as bearer
+        if (original.header("Authorization") == null) {
+            requestBuilder.header("Authorization", "Bearer ${SupabaseConfig.PUBLISHABLE_KEY}")
+        }
+
+        chain.proceed(requestBuilder.build())
+    }
+
+    // Request bodies carry passwords and tokens, so log only in debug builds
+    private val loggingInterceptor = HttpLoggingInterceptor().apply {
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+        redactHeader("Authorization")
+        redactHeader("apikey")
+    }
+
+    private val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .addInterceptor(authHeaderInterceptor)
+            .addInterceptor(loggingInterceptor)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val retrofit: Retrofit by lazy {
+        val baseUrl = SupabaseConfig.PROJECT_URL.trimEnd('/') + "/"
+        Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    val authApiService: AuthApiService by lazy { retrofit.create(AuthApiService::class.java) }
+}
