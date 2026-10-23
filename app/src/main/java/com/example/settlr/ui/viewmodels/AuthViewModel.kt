@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUser
-import com.example.settlr.data.remote.UserRowDto
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,12 +67,20 @@ class AuthViewModel(
             return
         }
 
+        if (_uiState.value.isLoading) return
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
                 // If user entered a username instead of an email, look up the email first
                 val resolvedEmail = if (!identifier.contains("@")) {
-                    resolveEmailFromUsername(identifier.trim()) ?: identifier.trim()
+                    resolveEmailFromUsername(identifier.trim()) ?: run {
+                        // Same message as wrong password, so usernames cannot be probed
+                        _uiState.update {
+                            it.copy(isLoading = false, errorMessage = INVALID_CREDENTIALS_MESSAGE)
+                        }
+                        return@launch
+                    }
                 } else {
                     identifier.trim()
                 }
@@ -130,9 +138,12 @@ class AuthViewModel(
             return
         }
 
+        if (_uiState.value.isLoading) return
+
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
+                // The public.users row is created by the on_auth_user_created trigger from this metadata
                 val metadata = mapOf(
                     "username" to cleanUsername,
                     "display_name" to cleanUsername
@@ -150,28 +161,18 @@ class AuthViewModel(
                     val authResponse = response.body()!!
                     val user = authResponse.getEffectiveUser()
 
-                    // If we got an access token, save profile row in public.users
-                    if (!authResponse.accessToken.isNullOrBlank() && user?.id != null) {
-                        try {
-                            apiService.createPublicUserProfile(
-                                userBearerToken = "Bearer ${authResponse.accessToken}",
-                                userRow = UserRowDto(
-                                    id = user.id,
-                                    username = cleanUsername,
-                                    email = cleanEmail,
-                                    displayName = cleanUsername
-                                )
-                            )
-                        } catch (_: Exception) {
-                            // Ignored if there's already a database trigger handling this
-                        }
-                    }
+                    // No access token means email confirmation is required before the first login
+                    val needsConfirmation = authResponse.accessToken.isNullOrBlank()
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            successMessage = "Konto zostało pomyślnie utworzone w Supabase!",
-                            authenticatedUser = user,
+                            successMessage = if (needsConfirmation) {
+                                "Konto utworzone. Potwierdź adres e-mail, klikając link w wiadomości, a potem zaloguj się."
+                            } else {
+                                "Konto zostało pomyślnie utworzone!"
+                            },
+                            authenticatedUser = if (needsConfirmation) null else user,
                             token = authResponse.accessToken,
                             isServerConnected = true
                         )
@@ -207,17 +208,12 @@ class AuthViewModel(
     }
 
     /**
-     * Looks up the user's email address by username from the public users table.
+     * Looks up the login email for a username via the public.email_for_username RPC.
+     * Returns null when the username does not exist; network errors propagate to the caller.
      */
     private suspend fun resolveEmailFromUsername(username: String): String? {
-        return try {
-            val response = apiService.findUserByUsername(usernameFilter = "eq.$username")
-            if (response.isSuccessful && !response.body().isNullOrEmpty()) {
-                response.body()!!.first().email
-            } else null
-        } catch (_: Exception) {
-            null
-        }
+        val response = apiService.emailForUsername(EmailForUsernameRequest(username))
+        return if (response.isSuccessful) response.body() else null
     }
 
     /**
@@ -239,18 +235,22 @@ class AuthViewModel(
     private fun translateSupabaseError(message: String): String {
         return when {
             message.contains("Invalid login credentials", ignoreCase = true) ->
-                "Nieprawidłowy adres e-mail/login lub hasło"
+                INVALID_CREDENTIALS_MESSAGE
             message.contains("Email not confirmed", ignoreCase = true) ->
-                "Adres e-mail nie został jeszcze potwierdzony (wyłącz opcję 'Confirm email' w panelu Supabase, aby logować się od razu)"
+                "Adres e-mail nie został jeszcze potwierdzony. Kliknij link w wiadomości od nas."
             message.contains("User already registered", ignoreCase = true) ->
                 "Użytkownik z tym adresem e-mail jest już zarejestrowany"
             message.contains("Password should be at least", ignoreCase = true) ->
                 "Hasło musi mieć minimum 6 znaków"
             message.contains("rate limit", ignoreCase = true) || message.contains("over_email_send_rate_limit", ignoreCase = true) ->
-                "Przekroczono limit wysyłania e-maili w Supabase (odczekaj chwilę lub wyłącz 'Confirm email' w panelu)"
+                "Przekroczono limit wysyłania wiadomości e-mail. Spróbuj ponownie za chwilę."
             message.contains("is invalid", ignoreCase = true) || message.contains("email_address_invalid", ignoreCase = true) ->
-                "Podany adres e-mail jest nieprawidłowy lub należy do zablokowanej domeny testowej (użyj prawdziwego adresu e-mail)"
+                "Podany adres e-mail jest nieprawidłowy"
             else -> message
         }
     }
-}
+
+    private companion object {
+        const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
+    }
+}

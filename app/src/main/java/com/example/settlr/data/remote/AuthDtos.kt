@@ -53,14 +53,7 @@ data class SupabaseAuthResponse(
     }
 }
 
-data class SupabaseEmailLookup(
-    val email: String
-)
-
-data class UserRowDto(
-    val id: String,
-    val username: String,
-    val email: String,
-    @SerializedName("display_name")
-    val displayName: String? = null
+data class EmailForUsernameRequest(
+    @SerializedName("p_username")
+    val username: String
 )

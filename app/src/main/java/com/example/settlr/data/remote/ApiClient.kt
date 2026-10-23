@@ -1,6 +1,7 @@
 package com.example.settlr.data.remote
 
 import okhttp3.Interceptor
+import com.example.settlr.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -22,8 +23,11 @@ object ApiClient {
         chain.proceed(requestBuilder.build())
     }
 
+    // Request bodies carry passwords and tokens, so log only in debug builds
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
+        redactHeader("Authorization")
+        redactHeader("apikey")
     }
 
     private val okHttpClient: OkHttpClient by lazy {
@@ -36,26 +40,14 @@ object ApiClient {
             .build()
     }
 
-    private var retrofitInstance: Retrofit? = null
-
-    private fun getRetrofit(): Retrofit {
-        val url = if (SupabaseConfig.PROJECT_URL.endsWith("/")) {
-            SupabaseConfig.PROJECT_URL
-        } else {
-            "${SupabaseConfig.PROJECT_URL}/"
-        }
-
-        return retrofitInstance ?: Retrofit.Builder()
-            .baseUrl(url)
+    private val retrofit: Retrofit by lazy {
+        val baseUrl = SupabaseConfig.PROJECT_URL.trimEnd('/') + "/"
+        Retrofit.Builder()
+            .baseUrl(baseUrl)
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
-            .build().also { retrofitInstance = it }
+            .build()
     }
 
-    val authApiService: AuthApiService
-        get() = getRetrofit().create(AuthApiService::class.java)
-
-    fun resetClient() {
-        retrofitInstance = null
-    }
+    val authApiService: AuthApiService by lazy { retrofit.create(AuthApiService::class.java) }
 }

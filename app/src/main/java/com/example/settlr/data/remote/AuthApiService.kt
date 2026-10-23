@@ -3,10 +3,7 @@ package com.example.settlr.data.remote
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
-import retrofit2.http.Header
-import retrofit2.http.Headers
 import retrofit2.http.POST
-import retrofit2.http.Query
 
 interface AuthApiService {
 
@@ -33,21 +30,11 @@ interface AuthApiService {
     ): Response<SupabaseAuthResponse>
 
     /**
-     * search for user mail by username
+     * Resolves a username to the login email (public.email_for_username, callable by anon).
+     * Body is null when the username does not exist.
      */
-    @GET("rest/v1/users")
-    suspend fun findUserByUsername(
-        @Query("username") usernameFilter: String,
-        @Query("select") select: String = "email"
-    ): Response<List<SupabaseEmailLookup>>
-
-    /**
-     * add user profile to table public.users after register
-     */
-    @POST("rest/v1/users")
-    @Headers("Prefer: return=minimal")
-    suspend fun createPublicUserProfile(
-        @Header("Authorization") userBearerToken: String,
-        @Body userRow: UserRowDto
-    ): Response<Void>
+    @POST("rest/v1/rpc/email_for_username")
+    suspend fun emailForUsername(
+        @Body request: EmailForUsernameRequest
+    ): Response<String?>
 }
