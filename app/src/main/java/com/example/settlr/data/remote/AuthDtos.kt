@@ -25,6 +25,34 @@ data class SupabaseUser(
         get() = (userMetadata?.get("username") as? String)
             ?: (userMetadata?.get("display_name") as? String)
             ?: email?.substringBefore("@")
+
+    val initials: String
+        get() {
+            val fullName = (userMetadata?.get("full_name") as? String)
+                ?: (userMetadata?.get("name") as? String)
+            if (!fullName.isNullOrBlank()) {
+                return extractInitials(fullName)
+            }
+            val name = username ?: email?.substringBefore("@")
+            return extractInitials(name)
+        }
+}
+
+fun extractInitials(raw: String?): String {
+    if (raw.isNullOrBlank()) return "U"
+    val clean = raw.trim()
+    val parts = clean.split(' ', '.', '_', '-').filter { it.isNotBlank() }
+    return when {
+        parts.size >= 2 -> {
+            "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+        }
+        clean.length >= 2 -> {
+            clean.take(2).uppercase()
+        }
+        else -> {
+            clean.uppercase()
+        }
+    }
 }
 
 data class SupabaseAuthResponse(

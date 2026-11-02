@@ -208,6 +208,20 @@ class AuthViewModel(
     }
 
     /**
+     * Clears the current user session and logs out.
+     */
+    fun logout() {
+        _uiState.update {
+            it.copy(
+                authenticatedUser = null,
+                token = null,
+                successMessage = null,
+                errorMessage = null
+            )
+        }
+    }
+
+    /**
      * Looks up the login email for a username via the public.email_for_username RPC.
      * Returns null when the username does not exist; network errors propagate to the caller.
      */

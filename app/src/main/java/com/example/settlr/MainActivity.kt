@@ -4,12 +4,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.ui.screens.AuthScreen
+import com.example.settlr.ui.screens.MainScreen
 import com.example.settlr.ui.theme.AppTheme
 import com.example.settlr.ui.theme.Background
+import com.example.settlr.ui.viewmodels.AuthViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,13 +28,36 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AppTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Background
-                ) {
-                    AuthScreen()
-                }
+                SettlrApp()
             }
         }
     }
-}
+}
+
+@Composable
+fun SettlrApp(
+    viewModel: AuthViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Background
+    ) {
+        AnimatedContent(
+            targetState = uiState.authenticatedUser != null,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
+            },
+            label = "AuthNavTransition"
+        ) { isLoggedIn ->
+            if (isLoggedIn) {
+                MainScreen(currentUser = uiState.authenticatedUser)
+            } else {
+                AuthScreen(
+                    viewModel = viewModel
+                )
+            }
+        }
+    }
+}
