@@ -263,10 +263,11 @@ fun SelectExpenseGroupSheetContent(
                     isPositive -> Color(0xFF00E599)
                     else -> Color(0xFFFF5252)
                 }
+                val currCode = group.currency.ifBlank { "PLN" }
                 val balanceText = when {
-                    isZero -> "0,00 PLN"
-                    isPositive -> "+${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} PLN"
-                    else -> "${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} PLN"
+                    isZero -> "0,00 $currCode"
+                    isPositive -> "+${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} $currCode"
+                    else -> "${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} $currCode"
                 }
 
                 val subText = when (group.id) {

@@ -7,6 +7,7 @@ data class GroupDashboardState(
     val id: String = "1",
     val groupName: String = "Wyjazd w Tatry",
     val emoji: String = "🏔️",
+    val currency: String = "PLN",
     val memberCount: Int = 4,
     val isActive: Boolean = true,
     val userBalance: Double = 340.50,
