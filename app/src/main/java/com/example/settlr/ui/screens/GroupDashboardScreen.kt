@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
 
@@ -96,7 +98,8 @@ fun GroupDashboardScreen(
     onSettleUpClick: (GroupDashboardState) -> Unit = {},
     onScanOcrClick: (GroupDashboardState) -> Unit = {},
     onShareQrClick: (GroupDashboardState) -> Unit = {},
-    onInviteFriendsClick: (GroupDashboardState) -> Unit = {}
+    onInviteFriendsClick: (GroupDashboardState) -> Unit = {},
+    onManageGroupClick: (GroupDashboardState) -> Unit = {}
 ) {
     // By default, the first group is expanded and the subsequent ones are collapsed (if no external state is provided)
     var internalExpandedGroupIds by rememberSaveable {
@@ -162,7 +165,8 @@ fun GroupDashboardScreen(
                     onSettleUpClick = { onSettleUpClick(group) },
                     onScanOcrClick = { onScanOcrClick(group) },
                     onShareQrClick = { onShareQrClick(group) },
-                    onInviteFriendsClick = { onInviteFriendsClick(group) }
+                    onInviteFriendsClick = { onInviteFriendsClick(group) },
+                    onManageGroupClick = { onManageGroupClick(group) }
                 )
             }
         }
@@ -181,7 +185,8 @@ fun GroupDashboardScreen(
     onSettleUpClick: () -> Unit = {},
     onScanOcrClick: () -> Unit = {},
     onShareQrClick: () -> Unit = {},
-    onInviteFriendsClick: () -> Unit = {}
+    onInviteFriendsClick: () -> Unit = {},
+    onManageGroupClick: (GroupDashboardState) -> Unit = {}
 ) {
     GroupDashboardScreen(
         modifier = modifier,
@@ -194,7 +199,8 @@ fun GroupDashboardScreen(
         onSettleUpClick = { onSettleUpClick() },
         onScanOcrClick = { onScanOcrClick() },
         onShareQrClick = { onShareQrClick() },
-        onInviteFriendsClick = { onInviteFriendsClick() }
+        onInviteFriendsClick = { onInviteFriendsClick() },
+        onManageGroupClick = onManageGroupClick
     )
 }
 
@@ -213,6 +219,7 @@ fun GroupSectionWidget(
     onScanOcrClick: () -> Unit = {},
     onShareQrClick: () -> Unit = {},
     onInviteFriendsClick: () -> Unit = {},
+    onManageGroupClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -231,7 +238,8 @@ fun GroupSectionWidget(
             isExpanded = isExpanded,
             onToggleExpand = onToggleExpand,
             onShareQrClick = onShareQrClick,
-            onInviteClick = onInviteFriendsClick
+            onInviteClick = onInviteFriendsClick,
+            onManageGroupClick = onManageGroupClick
         )
 
         // Expandable group content
@@ -415,7 +423,8 @@ private fun GroupHeaderBannerCard(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onShareQrClick: () -> Unit,
-    onInviteClick: () -> Unit
+    onInviteClick: () -> Unit,
+    onManageGroupClick: () -> Unit = {}
 ) {
     Card(
         onClick = onToggleExpand,
@@ -426,7 +435,7 @@ private fun GroupHeaderBannerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -436,24 +445,24 @@ private fun GroupHeaderBannerCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(CardInnerBg),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = emoji, fontSize = 24.sp)
+                    Text(text = emoji, fontSize = 22.sp)
                 }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                Column(modifier = Modifier.weight(1f, fill = false)) {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = groupName,
                             color = TextWhite,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -462,7 +471,7 @@ private fun GroupHeaderBannerCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .clickable(onClick = onToggleExpand),
                             contentAlignment = Alignment.Center
@@ -471,40 +480,74 @@ private fun GroupHeaderBannerCard(
                                 imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isExpanded) "Zwiń grupę" else "Rozwiń grupę",
                                 tint = AccentGreen,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Icon(
                             imageVector = Icons.Outlined.Group,
                             contentDescription = null,
                             tint = TextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "$memberCount uczestników",
                             color = TextSecondary,
-                            fontSize = 12.sp
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        Text(text = " • ", color = TextMuted, fontSize = 12.sp)
+                        Text(
+                            text = " • ",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                         Text(
                             text = if (isActive) "Aktywna" else "Zakończona",
                             color = AccentGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BtnDark)
+                        .clickable(onClick = onManageGroupClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Zarządzaj grupą",
+                        tint = TextWhite,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(BtnDark)
                         .clickable(onClick = onShareQrClick),
                     contentAlignment = Alignment.Center
@@ -513,14 +556,14 @@ private fun GroupHeaderBannerCard(
                         imageVector = Icons.Default.QrCode,
                         contentDescription = "Kod QR",
                         tint = TextWhite,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(BtnDark)
                         .clickable(onClick = onInviteClick),
                     contentAlignment = Alignment.Center
@@ -529,7 +572,7 @@ private fun GroupHeaderBannerCard(
                         imageVector = Icons.Outlined.PersonAdd,
                         contentDescription = "Dodaj znajomego",
                         tint = TextWhite,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -537,14 +580,7 @@ private fun GroupHeaderBannerCard(
     }
 }
 
-private fun formatCurrencySymbol(currency: String): String {
-    return when (currency.trim().uppercase()) {
-        "PLN" -> "zł"
-        "USD" -> "$"
-        "EUR" -> "€"
-        else -> currency.trim()
-    }
-}
+// uses centralized formatCurrencySymbol from com.example.settlr.data.model
 
 @Composable
 private fun MainBalanceCard(

@@ -1,6 +1,7 @@
 package com.example.settlr.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.ui.components.BottomNavBar
 import com.example.settlr.ui.components.CreateGroupBottomSheet
@@ -39,6 +41,7 @@ fun MainScreen(
     var selected by rememberSaveable { mutableStateOf(NavDestination.GROUPS) }
     var showSelectGroupSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
+    var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -67,6 +70,71 @@ fun MainScreen(
             Toast.makeText(context, "Grupa została utworzona!", Toast.LENGTH_SHORT).show()
             groupViewModel.consumeGroupCreatedEvent()
         }
+    }
+
+    // If managing a group, show the GroupManagementScreen
+    if (managingGroup != null) {
+        val currentGroup = managingGroup!!
+        BackHandler {
+            managingGroup = null
+        }
+
+        GroupManagementScreen(
+            group = currentGroup,
+            userInitials = userInitials,
+            isSaving = groupUiState.isUpdatingGroup,
+            isDeleting = groupUiState.isDeletingGroup,
+            isLeaving = groupUiState.isLeavingGroup,
+            onBackClick = { managingGroup = null },
+            onSaveGroup = { name, description, emoji, currency ->
+                groupViewModel.updateGroup(
+                    groupId = currentGroup.id,
+                    name = name,
+                    description = description,
+                    emoji = emoji,
+                    currency = currency,
+                    onSuccess = {
+                        managingGroup = null
+                        Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            },
+            onDeleteGroup = { groupId ->
+                groupViewModel.deleteGroup(
+                    groupId = groupId,
+                    onSuccess = {
+                        managingGroup = null
+                        Toast.makeText(context, "Grupa została usunięta", Toast.LENGTH_SHORT).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            },
+            onLeaveGroup = { groupId ->
+                val targetGroup = groupViewModel.uiState.value.groups.find { it.id == groupId }
+                val isSoleMember = targetGroup == null || targetGroup.memberCount <= 1
+                groupViewModel.leaveGroup(
+                    groupId = groupId,
+                    onSuccess = {
+                        managingGroup = null
+                        val message = if (isSoleMember) {
+                            "Grupa została usunięta (byłeś jedynym członkiem)"
+                        } else {
+                            "Opuszczono grupę"
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -102,6 +170,9 @@ fun MainScreen(
                         },
                         onAddGroupClick = {
                             showCreateGroupSheet = true
+                        },
+                        onManageGroupClick = { group ->
+                            managingGroup = group
                         },
                         onAddExpenseClick = { group ->
                             Toast.makeText(context, "Przejście do ekranu wydatku dla grupy: ${group.groupName}", Toast.LENGTH_SHORT).show()
