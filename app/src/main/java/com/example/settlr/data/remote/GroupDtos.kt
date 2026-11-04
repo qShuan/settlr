@@ -14,6 +14,15 @@ data class CreateGroupRequest(
 )
 
 /**
+ * Request body for updating an existing group via PATCH /rest/v1/groups.
+ */
+data class UpdateGroupRequest(
+    val name: String? = null,
+    val description: String? = null,
+    val currency: String? = null
+)
+
+/**
  * Request body for adding a member to public.group_members.
  */
 data class AddGroupMemberRequest(
@@ -22,6 +31,14 @@ data class AddGroupMemberRequest(
     @SerializedName("user_id")
     val userId: String,
     val role: String = "owner"
+)
+
+/**
+ * Request body for deleting a group via RPC POST /rest/v1/rpc/delete_group.
+ */
+data class DeleteGroupRpcRequest(
+    @SerializedName("p_group_id")
+    val groupId: String
 )
 
 /**
