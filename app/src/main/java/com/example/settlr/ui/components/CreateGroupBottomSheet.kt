@@ -1,5 +1,8 @@
 package com.example.settlr.ui.components
 
+import com.example.settlr.data.model.GROUP_EMOJI_OPTIONS
+import com.example.settlr.data.model.CURRENCY_CODES
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,12 +58,8 @@ private val TextSecondary = Color(0xFF8F9CAE)
 private val TextMuted = Color(0xFF5D6978)
 private val ErrorRed = Color(0xFFFF5252)
 
-private val EMOJI_OPTIONS = listOf(
-    "🏔️", "🏠", "🍕", "✈️", "🛒", "🍻",
-    "🚗", "🎉", "🎬", "💼", "⚽", "☕"
-)
-
-private val CURRENCY_OPTIONS = listOf("PLN", "EUR", "USD")
+private val EMOJI_OPTIONS = GROUP_EMOJI_OPTIONS
+private val CURRENCY_OPTIONS = CURRENCY_CODES
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
