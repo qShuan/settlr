@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
 import com.example.settlr.data.remote.EmailForUsernameRequest
+import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
@@ -94,6 +95,9 @@ class AuthViewModel(
                     val user = authResponse.getEffectiveUser()
                     val userName = user?.username ?: user?.email ?: "Użytkowniku"
 
+                    // Save session so that subsequent API calls carry the user's JWT
+                    SessionManager.setSession(authResponse.accessToken, user?.id)
+
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -164,6 +168,11 @@ class AuthViewModel(
                     // No access token means email confirmation is required before the first login
                     val needsConfirmation = authResponse.accessToken.isNullOrBlank()
 
+                    // Save session if the user is immediately authenticated (no email confirmation)
+                    if (!needsConfirmation) {
+                        SessionManager.setSession(authResponse.accessToken, user?.id)
+                    }
+
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -211,6 +220,7 @@ class AuthViewModel(
      * Clears the current user session and logs out.
      */
     fun logout() {
+        SessionManager.clear()
         _uiState.update {
             it.copy(
                 authenticatedUser = null,
