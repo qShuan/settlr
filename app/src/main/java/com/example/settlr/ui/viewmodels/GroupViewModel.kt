@@ -13,18 +13,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * UI state for the groups feature (list + create).
+ * UI state for the groups feature (list + create + edit/delete/leave).
  */
 data class GroupUiState(
     val isLoading: Boolean = false,
     val isCreatingGroup: Boolean = false,
+    val isUpdatingGroup: Boolean = false,
+    val isDeletingGroup: Boolean = false,
+    val isLeavingGroup: Boolean = false,
     val groups: List<GroupDashboardState> = emptyList(),
     val errorMessage: String? = null,
     val groupCreatedSuccessfully: Boolean = false
 )
 
 /**
- * ViewModel responsible for loading and creating billing groups.
+ * ViewModel responsible for loading, creating, updating, leaving and deleting billing groups.
  */
 class GroupViewModel(
     private val repository: GroupRepository = GroupRepository()
@@ -59,12 +62,7 @@ class GroupViewModel(
     }
 
     /**
-     * Creates a new billing group.
-     *
-     * @param name        The group name (required, must not be blank).
-     * @param description Optional description (defaults to "" if null/blank to satisfy NOT NULL constraint).
-     * @param emoji       Emoji icon chosen by the user (prepended to name for storage).
-     * @param currency    Currency code (default "PLN").
+     * Creates a new billing group in Supabase.
      */
     fun createGroup(
         name: String,
@@ -83,7 +81,6 @@ class GroupViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isCreatingGroup = true, errorMessage = null, groupCreatedSuccessfully = false) }
 
-            // Prepend the emoji to the name so it can be extracted later by the repository mapper
             val fullName = "$emoji $trimmedName"
 
             val request = CreateGroupRequest(
@@ -96,7 +93,6 @@ class GroupViewModel(
             val result = repository.createGroup(request)
             result.fold(
                 onSuccess = {
-                    // Reload all groups to get fresh member counts and consistent state
                     loadGroups()
                     _uiState.update {
                         it.copy(isCreatingGroup = false, groupCreatedSuccessfully = true)
@@ -115,15 +111,144 @@ class GroupViewModel(
     }
 
     /**
-     * Resets the [GroupUiState.groupCreatedSuccessfully] flag after the UI has consumed it.
+     * Updates an existing billing group in Supabase.
+     * The update is persisted only if accepted by the backend.
      */
+    fun updateGroup(
+        groupId: String,
+        name: String,
+        emoji: String = "🏔️",
+        currency: String = "PLN",
+        description: String? = null,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        val trimmedName = name.trim()
+        if (trimmedName.isBlank()) {
+            val errorMsg = "Nazwa grupy nie może być pusta"
+            _uiState.update { it.copy(errorMessage = errorMsg) }
+            onError(errorMsg)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingGroup = true, errorMessage = null) }
+
+            val fullName = "$emoji $trimmedName"
+            val result = repository.updateGroup(
+                groupId = groupId,
+                name = fullName,
+                currency = currency,
+                description = description
+            )
+
+            result.fold(
+                onSuccess = {
+                    loadGroups()
+                    _uiState.update {
+                        it.copy(isUpdatingGroup = false)
+                    }
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się zaktualizować grupy w Supabase"
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingGroup = false,
+                            errorMessage = errorMsg
+                        )
+                    }
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
+    /**
+     * Deletes a billing group in Supabase.
+     * The deletion is persisted only if accepted by the backend.
+     */
+    fun deleteGroup(
+        groupId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeletingGroup = true, errorMessage = null) }
+
+            val result = repository.deleteGroup(groupId)
+            result.fold(
+                onSuccess = {
+                    loadGroups()
+                    _uiState.update {
+                        it.copy(isDeletingGroup = false)
+                    }
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się usunąć grupy z Supabase"
+                    _uiState.update {
+                        it.copy(
+                            isDeletingGroup = false,
+                            errorMessage = errorMsg
+                        )
+                    }
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
+    /**
+     * Removes the current user from a group (leaves the group).
+     * If the user is the sole member of the group (memberCount <= 1), the group
+     * is deleted completely instead so that no empty orphan group remains.
+     * The change is accepted only if confirmed by Supabase.
+     */
+    fun leaveGroup(
+        groupId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLeavingGroup = true, errorMessage = null) }
+
+            val targetGroup = _uiState.value.groups.find { it.id == groupId }
+            val isSoleMember = targetGroup == null || targetGroup.memberCount <= 1
+
+            val result = if (isSoleMember) {
+                repository.deleteGroup(groupId)
+            } else {
+                repository.leaveGroup(groupId)
+            }
+
+            result.fold(
+                onSuccess = {
+                    loadGroups()
+                    _uiState.update {
+                        it.copy(isLeavingGroup = false)
+                    }
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val actionName = if (isSoleMember) "usunąć" else "opuścić"
+                    val errorMsg = error.localizedMessage ?: "Nie udało się $actionName grupy w Supabase"
+                    _uiState.update {
+                        it.copy(
+                            isLeavingGroup = false,
+                            errorMessage = errorMsg
+                        )
+                    }
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
     fun consumeGroupCreatedEvent() {
         _uiState.update { it.copy(groupCreatedSuccessfully = false) }
     }
 
-    /**
-     * Clears the current error message.
-     */
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
