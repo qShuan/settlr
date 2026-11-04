@@ -2,27 +2,39 @@ package com.example.settlr.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary brand colors
-val Mint = Color(0xFF00E599)
+// Primary brand colors & positive balance (Electric Emerald)
+val ElectricEmerald = Color(0xFF00E599)
+val EmeraldDark = Color(0xFF008C784)
+val Mint = ElectricEmerald
 val MintPressed = Color(0xFF00C782)
 val MintGlow = Color(0x3300E599)
 
-// Dark theme background & surface colors
-val Background = Color(0xFF0C1015)
-val CardBackground = Color(0xFF131821)
-val InputBackground = Color(0xFF151B24)
-val Border = Color(0xFF212A38)
-val BorderFocused = Color(0xFF00E599)
+// Statuses & Debts
+val CoralRose = Color(0xFFF43F5E) // Debt / Negative balance
+val SkyAccent = Color(0xFF38BDF8) // Category / Info
+
+// Surface Layers (Surfaces Dark Mode)
+val SurfaceLowest = Color(0xFF0C0E12)
+val SurfaceBase = Color(0xFF111317)
+val CardSheet = Color(0xFF22252C)
+val CardBackgroundElevated = Color(0xFF1A1C22)
+
+// Legacy alias mapping for theme consistency
+val Background = SurfaceLowest
+val CardBackground = CardSheet
+val InputBackground = SurfaceBase
+val Border = Color(0xFF2B2F38)
+val BorderFocused = ElectricEmerald
 
 // Segmented pill colors
-val TabContainer = Color(0xFF131821)
-val TabSelected = Color(0xFF1D2431)
+val TabContainer = SurfaceBase
+val TabSelected = CardSheet
 
 // Text colors
 val TextWhite = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFF8C9BAE)
-val TextMuted = Color(0xFF5A687A)
-val DarkButtonText = Color(0xFF061810)
+val TextSecondary = Color(0xFF94A3B8)
+val TextMuted = Color(0xFF64748B)
+val DarkButtonText = Color(0xFF042F2E)
 
 // Backward compatibility
 val Purple80 = Mint
