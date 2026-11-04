@@ -43,12 +43,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -64,19 +65,17 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
-import com.example.settlr.ui.components.LogoBadge
 
-// Figma Exact Design Tokens
-private val FigmaBackground = Color(0xFF0B0C0E)
-private val FigmaCardBg = Color(0xFF1B1D22)
-private val FigmaCardInnerBg = Color(0xFF131418)
-private val FigmaAccentGreen = Color(0xFF00E599)
-private val FigmaDarkBtnText = Color(0xFF003822)
-private val FigmaTextWhite = Color(0xFFFFFFFF)
-private val FigmaTextSecondary = Color(0xFF8F9CAE)
-private val FigmaTextMuted = Color(0xFF5D6978)
-private val FigmaBtnDark = Color(0xFF262930)
-private val FigmaExpenseRed = Color(0xFFFF5252)
+private val Background = Color(0xFF0B0C0E)
+private val CardBg = Color(0xFF1B1D22)
+private val CardInnerBg = Color(0xFF131418)
+private val AccentGreen = Color(0xFF00E599)
+private val DarkBtnText = Color(0xFF003822)
+private val TextWhite = Color(0xFFFFFFFF)
+private val TextSecondary = Color(0xFF8F9CAE)
+private val TextMuted = Color(0xFF5D6978)
+private val BtnDark = Color(0xFF262930)
+private val ExpenseRed = Color(0xFFFF5252)
 
 private enum class DashboardSubTab {
     BALANCES,
@@ -88,6 +87,7 @@ fun GroupDashboardScreen(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
     groups: List<GroupDashboardState> = defaultGroupsList(),
+    isLoading: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     expandedGroupIds: List<String>? = null,
     onToggleGroupExpand: ((String) -> Unit)? = null,
@@ -108,7 +108,7 @@ fun GroupDashboardScreen(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(FigmaBackground)
+            .background(Background)
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -121,29 +121,50 @@ fun GroupDashboardScreen(
             )
         }
 
-        // 2. Expandable Group Sections (as independent widgets for each group)
-        items(groups, key = { it.id }) { group ->
-            val isExpanded = currentExpandedIds.contains(group.id)
-            GroupSectionWidget(
-                state = group,
-                isExpanded = isExpanded,
-                onToggleExpand = {
-                    if (onToggleGroupExpand != null) {
-                        onToggleGroupExpand(group.id)
-                    } else {
-                        internalExpandedGroupIds = if (isExpanded) {
-                            internalExpandedGroupIds - group.id
+        if (isLoading && groups.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = AccentGreen,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+        } else if (groups.isEmpty()) {
+            item {
+                EmptyGroupsCard(onAddGroupClick = onAddGroupClick)
+            }
+        } else {
+            // 2. Expandable Group Sections (as independent widgets for each group)
+            items(groups, key = { it.id }) { group ->
+                val isExpanded = currentExpandedIds.contains(group.id)
+                GroupSectionWidget(
+                    state = group,
+                    isExpanded = isExpanded,
+                    onToggleExpand = {
+                        if (onToggleGroupExpand != null) {
+                            onToggleGroupExpand(group.id)
                         } else {
-                            internalExpandedGroupIds + group.id
+                            internalExpandedGroupIds = if (isExpanded) {
+                                internalExpandedGroupIds - group.id
+                            } else {
+                                internalExpandedGroupIds + group.id
+                            }
                         }
-                    }
-                },
-                onAddExpenseClick = { onAddExpenseClick(group) },
-                onSettleUpClick = { onSettleUpClick(group) },
-                onScanOcrClick = { onScanOcrClick(group) },
-                onShareQrClick = { onShareQrClick(group) },
-                onInviteFriendsClick = { onInviteFriendsClick(group) }
-            )
+                    },
+                    onAddExpenseClick = { onAddExpenseClick(group) },
+                    onSettleUpClick = { onSettleUpClick(group) },
+                    onScanOcrClick = { onScanOcrClick(group) },
+                    onShareQrClick = { onShareQrClick(group) },
+                    onInviteFriendsClick = { onInviteFriendsClick(group) }
+                )
+            }
         }
     }
 }
@@ -153,6 +174,7 @@ fun GroupDashboardScreen(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
     state: GroupDashboardState,
+    isLoading: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     onAddGroupClick: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
@@ -165,6 +187,7 @@ fun GroupDashboardScreen(
         modifier = modifier,
         userInitials = userInitials,
         groups = listOf(state),
+        isLoading = isLoading,
         listState = listState,
         onAddGroupClick = onAddGroupClick,
         onAddExpenseClick = { onAddExpenseClick() },
@@ -225,7 +248,8 @@ fun GroupSectionWidget(
                 MainBalanceCard(
                     userBalance = state.userBalance,
                     groupExpenses = state.totalGroupExpenses,
-                    userContributions = state.userContributions
+                    userContributions = state.userContributions,
+                    currency = state.currency
                 )
 
                 // Quick action buttons
@@ -244,17 +268,53 @@ fun GroupSectionWidget(
 
                 // List of member balances or group expenses
                 if (selectedTab == DashboardSubTab.BALANCES) {
-                    state.balances.forEach { item ->
-                        MemberBalanceCard(
-                            item = item,
-                            onRemindClick = {
-                                Toast.makeText(context, "Wysłano przypomnienie do ${item.name}", Toast.LENGTH_SHORT).show()
-                            }
-                        )
+                    if (state.balances.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(CardBg)
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Wszystkie bilanse są uregulowane (brak zaległości)",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        state.balances.forEach { item ->
+                            MemberBalanceCard(
+                                item = item,
+                                onRemindClick = {
+                                    Toast.makeText(context, "Wysłano przypomnienie do ${item.name}", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                 } else {
-                    state.expenses.forEach { expense ->
-                        GroupExpenseCard(expense = expense)
+                    if (state.expenses.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(CardBg)
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Brak zarejestrowanych wydatków w tej grupie.",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        state.expenses.forEach { expense ->
+                            GroupExpenseCard(expense = expense)
+                        }
                     }
                 }
             }
@@ -276,7 +336,7 @@ private fun GroupDashboardTopBar(
     ) {
         Text(
             text = "Grupy",
-            color = FigmaTextWhite,
+            color = TextWhite,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold
         )
@@ -295,13 +355,13 @@ private fun GroupDashboardTopBar(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Dodaj grupę",
-                        tint = FigmaAccentGreen,
+                        tint = AccentGreen,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Nowa",
-                        color = FigmaAccentGreen,
+                        color = AccentGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -314,14 +374,14 @@ private fun GroupDashboardTopBar(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(FigmaCardBg)
+                    .background(CardBg)
                     .clickable { },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Notifications,
                     contentDescription = "Powiadomienia",
-                    tint = FigmaTextWhite,
+                    tint = TextWhite,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -337,7 +397,7 @@ private fun GroupDashboardTopBar(
             ) {
                 Text(
                     text = userInitials,
-                    color = FigmaAccentGreen,
+                    color = AccentGreen,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -361,7 +421,7 @@ private fun GroupHeaderBannerCard(
         onClick = onToggleExpand,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = FigmaCardBg)
+        colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Row(
             modifier = Modifier
@@ -378,7 +438,7 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(FigmaCardInnerBg),
+                        .background(CardInnerBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text = emoji, fontSize = 24.sp)
@@ -392,7 +452,7 @@ private fun GroupHeaderBannerCard(
                     ) {
                         Text(
                             text = groupName,
-                            color = FigmaTextWhite,
+                            color = TextWhite,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -410,7 +470,7 @@ private fun GroupHeaderBannerCard(
                             Icon(
                                 imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isExpanded) "Zwiń grupę" else "Rozwiń grupę",
-                                tint = FigmaAccentGreen,
+                                tint = AccentGreen,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -420,19 +480,19 @@ private fun GroupHeaderBannerCard(
                         Icon(
                             imageVector = Icons.Outlined.Group,
                             contentDescription = null,
-                            tint = FigmaTextSecondary,
+                            tint = TextSecondary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "$memberCount uczestników",
-                            color = FigmaTextSecondary,
+                            color = TextSecondary,
                             fontSize = 12.sp
                         )
-                        Text(text = " • ", color = FigmaTextMuted, fontSize = 12.sp)
+                        Text(text = " • ", color = TextMuted, fontSize = 12.sp)
                         Text(
                             text = if (isActive) "Aktywna" else "Zakończona",
-                            color = FigmaAccentGreen,
+                            color = AccentGreen,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -445,14 +505,14 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(FigmaBtnDark)
+                        .background(BtnDark)
                         .clickable(onClick = onShareQrClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.QrCode,
                         contentDescription = "Kod QR",
-                        tint = FigmaTextWhite,
+                        tint = TextWhite,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -461,14 +521,14 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(FigmaBtnDark)
+                        .background(BtnDark)
                         .clickable(onClick = onInviteClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.PersonAdd,
                         contentDescription = "Dodaj znajomego",
-                        tint = FigmaTextWhite,
+                        tint = TextWhite,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -477,16 +537,27 @@ private fun GroupHeaderBannerCard(
     }
 }
 
+private fun formatCurrencySymbol(currency: String): String {
+    return when (currency.trim().uppercase()) {
+        "PLN" -> "zł"
+        "USD" -> "$"
+        "EUR" -> "€"
+        else -> currency.trim()
+    }
+}
+
 @Composable
 private fun MainBalanceCard(
     userBalance: Double,
     groupExpenses: Double,
-    userContributions: Double
+    userContributions: Double,
+    currency: String = "PLN"
 ) {
+    val currencySymbol = formatCurrencySymbol(currency)
     val isPositive = userBalance >= 0
-    val balanceColor = if (isPositive) FigmaAccentGreen else Color(0xFFFF5252)
+    val balanceColor = if (isPositive) AccentGreen else Color(0xFFFF5252)
     val badgeBg = if (isPositive) Color(0xFF0F261E) else Color(0xFF2D1619)
-    val badgeDot = if (isPositive) FigmaAccentGreen else Color(0xFFFF5252)
+    val badgeDot = if (isPositive) AccentGreen else Color(0xFFFF5252)
     val badgeText = if (isPositive) "Jesteś na plusie" else "Do oddania"
     val statusText = if (isPositive) "Inni są Ci winni pieniądze" else "Masz zaległości do spłaty"
     val formattedBalance = if (isPositive) {
@@ -498,7 +569,7 @@ private fun MainBalanceCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = FigmaCardBg)
+        colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             // Header Row: YOUR TOTAL BALANCE + Badge
@@ -509,7 +580,7 @@ private fun MainBalanceCard(
             ) {
                 Text(
                     text = "TWÓJ OGÓLNY BILANS",
-                    color = FigmaTextSecondary,
+                    color = TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.5.sp
@@ -550,7 +621,7 @@ private fun MainBalanceCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = " zł",
+                    text = " $currencySymbol",
                     color = balanceColor,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
@@ -570,7 +641,7 @@ private fun MainBalanceCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = statusText,
-                    color = FigmaTextSecondary,
+                    color = TextSecondary,
                     fontSize = 13.sp
                 )
             }
@@ -582,21 +653,21 @@ private fun MainBalanceCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(FigmaCardInnerBg)
+                    .background(CardInnerBg)
                     .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
                     Text(
                         text = "Wydatki grupy",
-                        color = FigmaTextSecondary,
+                        color = TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", groupExpenses).replace(',', ' ').replace('.', ',')} zł",
-                        color = FigmaTextWhite,
+                        text = "${String.format("%,.2f", groupExpenses).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        color = TextWhite,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -605,14 +676,14 @@ private fun MainBalanceCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "Twoje wpłaty",
-                        color = FigmaTextSecondary,
+                        color = TextSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", userContributions).replace(',', ' ').replace('.', ',')} zł",
-                        color = FigmaAccentGreen,
+                        text = "${String.format("%,.2f", userContributions).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        color = AccentGreen,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -635,7 +706,7 @@ private fun QuickActionsBar(
         // + Expense (Primary Button Full Pill)
         Button(
             onClick = onAddExpenseClick,
-            colors = ButtonDefaults.buttonColors(containerColor = FigmaAccentGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
             shape = RoundedCornerShape(999.dp),
             modifier = Modifier
                 .weight(1.3f)
@@ -644,13 +715,13 @@ private fun QuickActionsBar(
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = null,
-                tint = FigmaDarkBtnText,
+                tint = DarkBtnText,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Wydatek",
-                color = FigmaDarkBtnText,
+                color = DarkBtnText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
             )
@@ -659,7 +730,7 @@ private fun QuickActionsBar(
         // Settle up (Secondary Button Full Pill)
         Button(
             onClick = onSettleUpClick,
-            colors = ButtonDefaults.buttonColors(containerColor = FigmaBtnDark),
+            colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
             shape = RoundedCornerShape(999.dp),
             modifier = Modifier
                 .weight(1.1f)
@@ -668,13 +739,13 @@ private fun QuickActionsBar(
             Icon(
                 imageVector = Icons.Default.CreditCard,
                 contentDescription = null,
-                tint = FigmaAccentGreen,
+                tint = AccentGreen,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Ureguluj",
-                color = FigmaTextWhite,
+                color = TextWhite,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
             )
@@ -685,14 +756,14 @@ private fun QuickActionsBar(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(FigmaBtnDark)
+                .background(BtnDark)
                 .clickable(onClick = onScanOcrClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.QrCodeScanner,
                 contentDescription = "Skanuj paragon",
-                tint = FigmaTextWhite,
+                tint = TextWhite,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -709,7 +780,7 @@ private fun SegmentedTabsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            .background(FigmaCardBg)
+            .background(CardBg)
             .padding(4.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -719,7 +790,7 @@ private fun SegmentedTabsHeader(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isBalanceSelected) FigmaBtnDark else Color.Transparent)
+                    .background(if (isBalanceSelected) BtnDark else Color.Transparent)
                     .clickable { onTabSelected(DashboardSubTab.BALANCES) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
@@ -728,13 +799,13 @@ private fun SegmentedTabsHeader(
                     Icon(
                         imageVector = Icons.Outlined.Group,
                         contentDescription = null,
-                        tint = if (isBalanceSelected) FigmaAccentGreen else FigmaTextMuted,
+                        tint = if (isBalanceSelected) AccentGreen else TextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Bilans ($balanceCount)",
-                        color = if (isBalanceSelected) FigmaTextWhite else FigmaTextMuted,
+                        color = if (isBalanceSelected) TextWhite else TextMuted,
                         fontSize = 13.sp,
                         fontWeight = if (isBalanceSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -747,7 +818,7 @@ private fun SegmentedTabsHeader(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isExpensesSelected) FigmaBtnDark else Color.Transparent)
+                    .background(if (isExpensesSelected) BtnDark else Color.Transparent)
                     .clickable { onTabSelected(DashboardSubTab.EXPENSES) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
@@ -756,13 +827,13 @@ private fun SegmentedTabsHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                         contentDescription = null,
-                        tint = if (isExpensesSelected) FigmaAccentGreen else FigmaTextMuted,
+                        tint = if (isExpensesSelected) AccentGreen else TextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Wydatki",
-                        color = if (isExpensesSelected) FigmaTextWhite else FigmaTextMuted,
+                        color = if (isExpensesSelected) TextWhite else TextMuted,
                         fontSize = 13.sp,
                         fontWeight = if (isExpensesSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -779,16 +850,16 @@ private fun MemberBalanceCard(
 ) {
     val isOwedByMe = item.amountText.startsWith("-") || item.statusText.contains("wisisz", ignoreCase = true)
     val statusColor = when {
-        item.isSettled -> FigmaTextMuted
-        isOwedByMe -> FigmaExpenseRed
-        else -> FigmaAccentGreen
+        item.isSettled -> TextMuted
+        isOwedByMe -> ExpenseRed
+        else -> AccentGreen
     }
-    val amountColor = if (isOwedByMe) FigmaExpenseRed else FigmaAccentGreen
+    val amountColor = if (isOwedByMe) ExpenseRed else AccentGreen
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = FigmaCardBg)
+        colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Row(
             modifier = Modifier
@@ -811,7 +882,7 @@ private fun MemberBalanceCard(
                 ) {
                     Text(
                         text = item.initial,
-                        color = FigmaTextWhite,
+                        color = TextWhite,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -822,7 +893,7 @@ private fun MemberBalanceCard(
                 Column {
                     Text(
                         text = item.name,
-                        color = FigmaTextWhite,
+                        color = TextWhite,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -844,20 +915,20 @@ private fun MemberBalanceCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(FigmaBtnDark)
+                            .background(BtnDark)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = FigmaAccentGreen,
+                                tint = AccentGreen,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Rozliczone",
-                                color = FigmaTextSecondary,
+                                color = TextSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -876,7 +947,7 @@ private fun MemberBalanceCard(
                         )
                         Text(
                             text = item.description,
-                            color = FigmaTextMuted,
+                            color = TextMuted,
                             fontSize = 11.sp
                         )
                     }
@@ -893,7 +964,7 @@ private fun MemberBalanceCard(
                             Icon(
                                 imageVector = Icons.Outlined.Notifications,
                                 contentDescription = "Przypomnij",
-                                tint = FigmaAccentGreen,
+                                tint = AccentGreen,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -909,7 +980,7 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = FigmaCardBg)
+        colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Row(
             modifier = Modifier
@@ -923,13 +994,13 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(FigmaCardInnerBg),
+                        .background(CardInnerBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                         contentDescription = null,
-                        tint = FigmaAccentGreen,
+                        tint = AccentGreen,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -939,14 +1010,14 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
                 Column {
                     Text(
                         text = expense.title,
-                        color = FigmaTextWhite,
+                        color = TextWhite,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Opłacił: ${expense.paidBy} • ${expense.date}",
-                        color = FigmaTextSecondary,
+                        color = TextSecondary,
                         fontSize = 11.sp
                     )
                 }
@@ -954,10 +1025,82 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
 
             Text(
                 text = expense.amount,
-                color = FigmaTextWhite,
+                color = TextWhite,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+@Composable
+private fun EmptyGroupsCard(
+    onAddGroupClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = CardBg)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(CardInnerBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "👥", fontSize = 32.sp)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Brak grup rozliczeniowych",
+                color = TextWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Nie należysz jeszcze do żadnej grupy.\nUtwórz swoją pierwszą grupę, aby dzielić wydatki ze znajomymi!",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Button(
+                onClick = onAddGroupClick,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.height(46.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = DarkBtnText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Utwórz pierwszą grupę",
+                    color = DarkBtnText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
