@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
+import java.util.Locale
 
 data class QuickPersonItem(
     val name: String,
@@ -266,8 +267,8 @@ fun SelectExpenseGroupSheetContent(
                 val currCode = group.currency.ifBlank { "PLN" }
                 val balanceText = when {
                     isZero -> "0,00 $currCode"
-                    isPositive -> "+${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} $currCode"
-                    else -> "${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} $currCode"
+                    isPositive -> "+${String.format(Locale.getDefault(), "%.2f", group.userBalance)} $currCode"
+                    else -> "${String.format(Locale.getDefault(), "%.2f", group.userBalance)} $currCode"
                 }
 
                 val subText = when (group.id) {
