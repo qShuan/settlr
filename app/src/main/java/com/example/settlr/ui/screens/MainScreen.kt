@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,11 +21,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.ui.components.BottomNavBar
 import com.example.settlr.ui.components.CreateGroupBottomSheet
+import com.example.settlr.ui.components.GroupQrCodeDialog
+import com.example.settlr.ui.components.JoinGroupQrDialog
+import com.example.settlr.ui.components.startGoogleQrScanner
 import com.example.settlr.ui.components.NavDestination
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
 import com.example.settlr.ui.theme.Background
@@ -34,7 +42,8 @@ import com.example.settlr.ui.viewmodels.GroupViewModel
 @Composable
 fun MainScreen(
     modifier: Modifier = Modifier,
-    currentUser: SupabaseUser? = null
+    currentUser: SupabaseUser? = null,
+    onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"
@@ -42,6 +51,9 @@ fun MainScreen(
     var showSelectGroupSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
     var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var showJoinQrDialog by remember { mutableStateOf(false) }
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -51,9 +63,54 @@ fun MainScreen(
     val groupViewModel: GroupViewModel = viewModel()
     val groupUiState by groupViewModel.uiState.collectAsState()
 
+    val handleJoinQrClick = {
+        startGoogleQrScanner(
+            context = context,
+            onSuccess = { scanned ->
+                groupViewModel.joinGroup(
+                    groupIdOrLink = scanned,
+                    onSuccess = { joined ->
+                        Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            },
+            onFailure = { err ->
+                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                showJoinQrDialog = true
+            }
+        )
+    }
+
     // Load groups from the backend when the screen first appears
     LaunchedEffect(Unit) {
         groupViewModel.loadGroups()
+    }
+
+    // Refresh groups silently whenever the app resumes into foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                groupViewModel.loadGroups(silent = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Poll groups periodically while QR code dialog is visible so changes appear live
+    LaunchedEffect(showingQrGroup) {
+        if (showingQrGroup != null) {
+            while (true) {
+                delay(2000)
+                groupViewModel.loadGroups(silent = true)
+            }
+        }
     }
 
     // The live group list from the backend (replaces old mock defaultGroupsList())
@@ -72,9 +129,33 @@ fun MainScreen(
         }
     }
 
+    // If adding a participant to a group, show the AddParticipantScreen
+    if (addingParticipantGroup != null) {
+        val targetGroup = groupsList.find { it.id == addingParticipantGroup?.id } ?: addingParticipantGroup!!
+        BackHandler {
+            addingParticipantGroup = null
+        }
+
+        AddParticipantScreen(
+            group = targetGroup,
+            userInitials = userInitials,
+            onBackClick = {
+                addingParticipantGroup = null
+                groupViewModel.loadGroups(silent = true)
+            },
+            onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
+            onAddParticipants = { count ->
+                addingParticipantGroup = null
+                groupViewModel.loadGroups(silent = true)
+                Toast.makeText(context, "Dodano $count uczestników do grupy ${targetGroup.groupName}!", Toast.LENGTH_SHORT).show()
+            }
+        )
+        return
+    }
+
     // If managing a group, show the GroupManagementScreen
     if (managingGroup != null) {
-        val currentGroup = managingGroup!!
+        val currentGroup = groupsList.find { it.id == managingGroup?.id } ?: managingGroup!!
         BackHandler {
             managingGroup = null
         }
@@ -85,7 +166,14 @@ fun MainScreen(
             isSaving = groupUiState.isUpdatingGroup,
             isDeleting = groupUiState.isDeletingGroup,
             isLeaving = groupUiState.isLeavingGroup,
-            onBackClick = { managingGroup = null },
+            onBackClick = {
+                managingGroup = null
+                groupViewModel.loadGroups(silent = true)
+            },
+            onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
+            onAddParticipantClick = {
+                addingParticipantGroup = currentGroup
+            },
             onSaveGroup = { name, description, emoji, currency ->
                 groupViewModel.updateGroup(
                     groupId = currentGroup.id,
@@ -140,6 +228,20 @@ fun MainScreen(
     Scaffold(
         modifier = modifier,
         containerColor = Background,
+        topBar = {
+            if (selected == NavDestination.GROUPS) {
+                GroupDashboardTopBar(
+                    userInitials = userInitials,
+                    onAddGroupClick = {
+                        showCreateGroupSheet = true
+                    },
+                    onJoinQrClick = handleJoinQrClick,
+                    onProfileClick = {
+                        selected = NavDestination.PROFILE
+                    }
+                )
+            }
+        },
         bottomBar = {
             BottomNavBar(
                 selected = selected,
@@ -171,6 +273,7 @@ fun MainScreen(
                         onAddGroupClick = {
                             showCreateGroupSheet = true
                         },
+                        onJoinQrClick = handleJoinQrClick,
                         onManageGroupClick = { group ->
                             managingGroup = group
                         },
@@ -184,10 +287,21 @@ fun MainScreen(
                             Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
                         },
                         onShareQrClick = { group ->
-                            Toast.makeText(context, "Kod QR: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            showingQrGroup = group
                         },
                         onInviteFriendsClick = { group ->
-                            Toast.makeText(context, "Zaproś znajomych do ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            addingParticipantGroup = group
+                        }
+                    )
+                }
+                NavDestination.PROFILE -> {
+                    ProfileScreen(
+                        currentUser = currentUser,
+                        modifier = Modifier.padding(padding),
+                        groupsCount = groupsList.size,
+                        onLogout = onLogout,
+                        onManageGroupsClick = {
+                            selected = NavDestination.GROUPS
                         }
                     )
                 }
@@ -240,6 +354,37 @@ fun MainScreen(
                     description = description,
                     emoji = emoji,
                     currency = currency
+                )
+            }
+        )
+    }
+
+    // Group QR code presentation dialog
+    if (showingQrGroup != null) {
+        val currentGroup = groupsList.find { it.id == showingQrGroup?.id } ?: showingQrGroup!!
+        GroupQrCodeDialog(
+            group = currentGroup,
+            onDismissRequest = {
+                showingQrGroup = null
+                groupViewModel.loadGroups(silent = true)
+            }
+        )
+    }
+
+    // Join group via QR code or invite link dialog
+    if (showJoinQrDialog) {
+        JoinGroupQrDialog(
+            onDismissRequest = { showJoinQrDialog = false },
+            onJoinGroup = { codeOrUrl ->
+                showJoinQrDialog = false
+                groupViewModel.joinGroup(
+                    groupIdOrLink = codeOrUrl,
+                    onSuccess = { joined ->
+                        Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
                 )
             }
         )

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,10 +39,13 @@ class GroupViewModel(
 
     /**
      * Fetches all groups the current user belongs to from Supabase.
+     * @param silent if true, does not flip [GroupUiState.isLoading] to avoid UI flashes during background polling.
      */
-    fun loadGroups() {
+    fun loadGroups(silent: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            if (!silent) {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            }
             val result = repository.getGroups()
             result.fold(
                 onSuccess = { groups ->
@@ -50,11 +54,15 @@ class GroupViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = "Nie udało się pobrać grup: ${error.localizedMessage ?: "nieznany błąd"}"
-                        )
+                    if (!silent) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Nie udało się pobrać grup: ${error.localizedMessage ?: "nieznany błąd"}"
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(isLoading = false) }
                     }
                 }
             )
@@ -249,7 +257,99 @@ class GroupViewModel(
         _uiState.update { it.copy(groupCreatedSuccessfully = false) }
     }
 
+    /**
+     * Joins a group using an invite link, code, or group ID.
+     */
+    fun joinGroup(
+        groupIdOrLink: String,
+        onSuccess: (GroupDashboardState) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+
+            val result = repository.joinGroup(groupIdOrLink)
+            result.fold(
+                onSuccess = { group ->
+                    loadGroups()
+                    _uiState.update { it.copy(isLoading = false) }
+                    onSuccess(group)
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się dołączyć do grupy"
+                    _uiState.update { it.copy(isLoading = false, errorMessage = errorMsg) }
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    /**
+     * Searches users in public.users by username or email.
+     */
+    fun searchUsers(
+        query: String,
+        onResult: (List<UserSearchResultDto>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.searchUsers(query)
+            result.fold(
+                onSuccess = { users -> onResult(users) },
+                onFailure = { onResult(emptyList()) }
+            )
+        }
+    }
+
+    /**
+     * Adds an existing user to a group.
+     */
+    fun addParticipantToGroup(
+        groupId: String,
+        userId: String,
+        role: String = "member",
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.addMemberToGroup(groupId, userId, role)
+            result.fold(
+                onSuccess = {
+                    loadGroups()
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się dodać użytkownika do grupy"
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
+    /**
+     * Removes a participant from a group.
+     */
+    fun removeParticipantFromGroup(
+        groupId: String,
+        userId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.removeMemberFromGroup(groupId, userId)
+            result.fold(
+                onSuccess = {
+                    loadGroups(silent = true)
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się usunąć użytkownika z grupy"
+                    onError(errorMsg)
+                }
+            )
+        }
     }
 }

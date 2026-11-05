@@ -15,7 +15,22 @@ data class GroupDashboardState(
     val totalGroupExpenses: Double = 2480.00,
     val userContributions: Double = 960.00,
     val balances: List<MemberBalanceItem> = emptyList(),
-    val expenses: List<GroupExpenseItem> = emptyList()
+    val expenses: List<GroupExpenseItem> = emptyList(),
+    val memberUserIds: List<String> = emptyList(),
+    val createdBy: String? = null
+)
+
+/**
+ * Model representing a member of a group with display info and role.
+ */
+data class GroupMemberItem(
+    val userId: String,
+    val name: String,
+    val detail: String,
+    val initials: String,
+    val role: String = "member",
+    val isCurrentUser: Boolean = false,
+    val canRemove: Boolean = false
 )
 
 data class MemberBalanceItem(
@@ -75,3 +90,15 @@ val GROUP_EMOJI_OPTIONS: List<String> = listOf(
     "🏔️", "🏠", "🍕", "✈️", "🛒", "🍻",
     "🚗", "🎉", "🎬", "💼", "⚽", "☕"
 )
+
+/**
+ * Invite URL for joining this group (e.g. settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab).
+ */
+val GroupDashboardState.inviteUrl: String
+    get() = "settlr.app/join/$id"
+
+/**
+ * Full invite URL with https protocol for joining this group.
+ */
+val GroupDashboardState.fullInviteUrl: String
+    get() = "https://$inviteUrl"

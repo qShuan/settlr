@@ -1,14 +1,18 @@
 package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.remote.AddGroupMemberRequest
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.DeleteGroupRpcRequest
 import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
+import com.example.settlr.data.remote.JoinGroupRpcRequest
+import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UpdateGroupRequest
+import com.example.settlr.data.remote.UserSearchResultDto
 import com.google.gson.JsonParser
 
 /**
@@ -221,6 +225,292 @@ class GroupRepository(
             Result.failure(e)
         }
     }
+
+    private val uuidRegex = Regex("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    private val rawHex32Regex = Regex("(?i)^[0-9a-f]{32}$")
+    private val hex8Regex = Regex("(?i)^[0-9a-f]{8}$")
+
+    /**
+     * Adds the current user to a group via invite code, link, or ID.
+     */
+    suspend fun joinGroup(groupIdOrLink: String): Result<GroupDashboardState> {
+        val userId = SessionManager.currentUserId
+            ?: return Result.failure(Exception("Brak aktywnej sesji użytkownika"))
+
+        val cleanInput = groupIdOrLink.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("settlr://join/")
+            .removePrefix("settlr.app/join/")
+            .trim()
+
+        if (cleanInput.isBlank()) {
+            return Result.failure(Exception("Nieprawidłowy kod grupy"))
+        }
+
+        return try {
+            // 1. Extract standard 36-char hyphenated UUID from input or URL
+            val matchedUuid = uuidRegex.find(groupIdOrLink)?.value
+                ?: uuidRegex.find(cleanInput)?.value
+
+            val resolvedGroupId: String? = when {
+                matchedUuid != null -> matchedUuid.lowercase()
+                rawHex32Regex.matches(cleanInput) -> {
+                    "${cleanInput.substring(0, 8)}-${cleanInput.substring(8, 12)}-${cleanInput.substring(12, 16)}-${cleanInput.substring(16, 20)}-${cleanInput.substring(20)}".lowercase()
+                }
+                hex8Regex.matches(cleanInput) -> {
+                    // Short 8-hex prefix (e.g. from an old QR code or typed snippet)
+                    // In PostgreSQL, UUID range query allows matching by prefix without syntax errors
+                    val startUuid = "${cleanInput.lowercase()}-0000-0000-0000-000000000000"
+                    val endUuid = "${cleanInput.lowercase()}-ffff-ffff-ffff-ffffffffffff"
+                    val rangeFilter = "and=(id.gte.$startUuid,id.lte.$endUuid)"
+                    val rangeLookup = try { apiService.getGroupById(rangeFilter) } catch (_: Exception) { null }
+                    if (rangeLookup != null && rangeLookup.isSuccessful && !rangeLookup.body().isNullOrEmpty()) {
+                        rangeLookup.body()!!.first().id
+                    } else {
+                        val cachedGroup = getGroups().getOrNull()?.find { it.id.startsWith(cleanInput, ignoreCase = true) }
+                        cachedGroup?.id
+                    }
+                }
+                else -> null
+            }
+
+            if (resolvedGroupId == null || !uuidRegex.matches(resolvedGroupId)) {
+                return Result.failure(Exception("Nieprawidłowy kod QR lub link do grupy"))
+            }
+
+            // 1. First try secure RPC join_group (security definer, avoids RLS blocks)
+            val rpcResponse = try {
+                apiService.joinGroupRpc(JoinGroupRpcRequest(groupId = resolvedGroupId))
+            } catch (_: Exception) {
+                null
+            }
+
+            val isRpcSuccess = rpcResponse != null && rpcResponse.isSuccessful
+
+            // 2. If RPC not available (e.g. 404), fall back to direct REST addGroupMember
+            if (!isRpcSuccess) {
+                // If RPC failed with business exception (not missing function), report error
+                if (rpcResponse != null && rpcResponse.code() != 404) {
+                    val rpcError = rpcResponse.errorBody()?.string().orEmpty()
+                    if (rpcError.isNotBlank() && !rpcError.contains("function public.join_group", ignoreCase = true)) {
+                        return Result.failure(Exception(formatErrorMessage(rpcError)))
+                    }
+                }
+
+                val restResponse = apiService.addGroupMember(
+                    AddGroupMemberRequest(
+                        groupId = resolvedGroupId,
+                        userId = userId,
+                        role = "member"
+                    )
+                )
+
+                if (!restResponse.isSuccessful && restResponse.code() != 409) {
+                    val errorMsg = restResponse.errorBody()?.string() ?: "Błąd dołączania do grupy (kod ${restResponse.code()})"
+                    return Result.failure(Exception(formatErrorMessage(errorMsg)))
+                }
+            }
+
+            val groupResp = try { apiService.getGroupById("eq.$resolvedGroupId") } catch (_: Exception) { null }
+            if (groupResp != null && groupResp.isSuccessful && !groupResp.body().isNullOrEmpty()) {
+                Result.success(groupResp.body()!!.first().toGroupDashboardState())
+            } else {
+                Result.success(GroupDashboardState(id = resolvedGroupId, groupName = "Dołączono do grupy"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Searches users in Supabase public.users by username, email or display_name.
+     */
+    suspend fun searchUsers(query: String, limit: Int = 10): Result<List<UserSearchResultDto>> {
+        val clean = query.trim()
+        if (clean.isBlank()) return Result.success(emptyList())
+        return try {
+            val encodedQuery = clean.replace(" ", "%20")
+            val filter = "(username.ilike.*$encodedQuery*,email.ilike.*$encodedQuery*,display_name.ilike.*$encodedQuery*)"
+            val response = apiService.searchUsers(orFilter = filter, limit = limit)
+            if (response.isSuccessful) {
+                Result.success(response.body() ?: emptyList())
+            } else {
+                val errorMsg = response.errorBody()?.string() ?: "Błąd wyszukiwania (kod ${response.code()})"
+                Result.failure(Exception(formatErrorMessage(errorMsg)))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches user IDs of all members currently belonging to the group.
+     */
+    suspend fun getGroupMemberUserIds(groupId: String): Result<List<String>> {
+        return try {
+            val response = apiService.getGroupById("eq.$groupId")
+            if (response.isSuccessful) {
+                val group = response.body()?.firstOrNull()
+                val ids = group?.members?.map { it.userId } ?: emptyList()
+                Result.success(ids)
+            } else {
+                Result.success(emptyList())
+            }
+        } catch (e: Exception) {
+            Result.success(emptyList())
+        }
+    }
+
+    /**
+     * Adds an existing user to public.group_members.
+     */
+    suspend fun addMemberToGroup(
+        groupId: String,
+        userId: String,
+        role: String = "member"
+    ): Result<Unit> {
+        return try {
+            val response = apiService.addGroupMember(
+                AddGroupMemberRequest(
+                    groupId = groupId,
+                    userId = userId,
+                    role = role
+                )
+            )
+            if (response.isSuccessful || response.code() == 409) {
+                Result.success(Unit)
+            } else {
+                val errorMsg = response.errorBody()?.string() ?: "Błąd dodawania użytkownika (kod ${response.code()})"
+                Result.failure(Exception(formatErrorMessage(errorMsg)))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Fetches all members of a group with their user profiles (names, emails, initials, roles).
+     */
+    suspend fun getGroupMembersDetailed(groupId: String): Result<List<GroupMemberItem>> {
+        return try {
+            val response = apiService.getGroupById("eq.$groupId")
+            if (!response.isSuccessful) {
+                return Result.failure(Exception("Nie udało się pobrać uczestników grupy"))
+            }
+            val groupDto = response.body()?.firstOrNull()
+                ?: return Result.failure(Exception("Grupa nie istnieje"))
+
+            val memberDtos = groupDto.members ?: emptyList()
+            val currentUserId = SessionManager.currentUserId
+            val isCurrentOwner = groupDto.createdBy == currentUserId ||
+                    memberDtos.any { it.userId == currentUserId && it.role == "owner" }
+
+            val userIds = (memberDtos.map { it.userId } + listOfNotNull(groupDto.createdBy)).distinct()
+
+            // Fetch user profile details for each member from public.users
+            val profilesMap = mutableMapOf<String, UserSearchResultDto>()
+            if (userIds.isNotEmpty()) {
+                try {
+                    val filter = "in.(${userIds.joinToString(",")})"
+                    val usersResp = apiService.getUsersByIds(filter)
+                    if (usersResp.isSuccessful) {
+                        usersResp.body()?.forEach { user ->
+                            profilesMap[user.id] = user
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Fallback to defaults if users query fails
+                }
+            }
+
+            val resultList = mutableListOf<GroupMemberItem>()
+
+            if (memberDtos.isNotEmpty()) {
+                memberDtos.forEach { member ->
+                    val profile = profilesMap[member.userId]
+                    val isYou = member.userId == currentUserId
+                    val isOwner = member.role == "owner" || member.userId == groupDto.createdBy
+                    val name = if (isYou) "Ty" else (profile?.bestName ?: "Użytkownik ${member.userId.take(6)}")
+                    val detail = if (isYou) {
+                        if (isOwner) "Administrator (Ty)" else "Członek grupy (Ty)"
+                    } else {
+                        profile?.detail ?: (if (isOwner) "Administrator" else "Członek grupy")
+                    }
+                    val initials = profile?.initials ?: (if (isYou) "TY" else "U")
+                    val canRemove = isCurrentOwner && !isYou && !isOwner
+
+                    resultList.add(
+                        GroupMemberItem(
+                            userId = member.userId,
+                            name = name,
+                            detail = detail,
+                            initials = initials,
+                            role = if (isOwner) "owner" else (member.role ?: "member"),
+                            isCurrentUser = isYou,
+                            canRemove = canRemove
+                        )
+                    )
+                }
+            } else if (groupDto.createdBy != null) {
+                val isYou = groupDto.createdBy == currentUserId
+                val profile = profilesMap[groupDto.createdBy]
+                resultList.add(
+                    GroupMemberItem(
+                        userId = groupDto.createdBy,
+                        name = if (isYou) "Ty" else (profile?.bestName ?: "Właściciel"),
+                        detail = "Administrator grupy",
+                        initials = profile?.initials ?: "WZ",
+                        role = "owner",
+                        isCurrentUser = isYou,
+                        canRemove = false
+                    )
+                )
+            }
+
+            // Sort: current user first, then owners, then by name
+            val sorted = resultList.sortedWith(
+                compareByDescending<GroupMemberItem> { it.isCurrentUser }
+                    .thenByDescending { it.role == "owner" }
+                    .thenBy { it.name }
+            )
+
+            Result.success(sorted)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Removes / kicks a member from the group.
+     */
+    suspend fun removeMemberFromGroup(groupId: String, userId: String): Result<Unit> {
+        return try {
+            // 1. Try RPC remove_group_member first
+            try {
+                val rpcResponse = apiService.removeGroupMemberRpc(RemoveGroupMemberRpcRequest(groupId, userId))
+                if (rpcResponse.isSuccessful) {
+                    return Result.success(Unit)
+                }
+            } catch (_: Exception) {
+                // Fallback to direct DELETE
+            }
+
+            // 2. Direct REST delete on group_members
+            val response = apiService.leaveGroup(
+                groupIdFilter = "eq.$groupId",
+                userIdFilter = "eq.$userId"
+            )
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                val errorMsg = response.errorBody()?.string() ?: "Błąd usuwania członka (kod ${response.code()})"
+                Result.failure(Exception(formatErrorMessage(errorMsg)))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
 /**
@@ -232,12 +522,23 @@ private fun formatErrorMessage(raw: String): String {
         if (json.has("code") && json.get("code").asString == "23503") {
             "Nie można usunąć grupy, ponieważ istnieją powiązane z nią rekordy (np. członkowie)."
         } else if (json.has("message")) {
-            json.get("message").asString
+            val msg = json.get("message").asString
+            when {
+                msg.contains("row-level security", ignoreCase = true) ->
+                    "Brak uprawnień RLS w Supabase do dołączenia do grupy. Uruchom skrypt 'supabase/join_group.sql' w panelu Supabase."
+                msg.contains("invalid input syntax for type uuid", ignoreCase = true) ->
+                    "Nieprawidłowy format kodu QR lub identyfikatora grupy."
+                else -> msg
+            }
         } else {
             raw
         }
     } catch (_: Exception) {
-        raw
+        if (raw.contains("row-level security", ignoreCase = true)) {
+            "Brak uprawnień RLS w Supabase do dołączenia do grupy. Uruchom skrypt 'supabase/join_group.sql' w panelu Supabase."
+        } else {
+            raw
+        }
     }
 }
 
@@ -246,6 +547,7 @@ private fun formatErrorMessage(raw: String): String {
  */
 fun GroupDto.toGroupDashboardState(): GroupDashboardState {
     val (extractedEmoji, cleanName) = extractEmojiAndName(name)
+    val userIds = members?.map { it.userId } ?: listOfNotNull(createdBy)
 
     return GroupDashboardState(
         id = id,
@@ -253,19 +555,21 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         description = description ?: "",
         emoji = extractedEmoji,
         currency = currency ?: "PLN",
-        memberCount = members?.size ?: 1,
+        memberCount = (members?.size ?: 1).coerceAtLeast(1),
         isActive = true,
         userBalance = 0.0,
         totalGroupExpenses = 0.0,
         userContributions = 0.0,
         balances = emptyList(),
-        expenses = emptyList()
+        expenses = emptyList(),
+        memberUserIds = userIds,
+        createdBy = createdBy
     )
 }
 
 /**
  * Extracts a leading emoji from a group name string.
- * If the name starts with an emoji (e.g. "🏔️ Wyjazd w Tatry"), the emoji is
+ * If the name starts with an emoji (e.g. "🏔️ Mountain Trip"), the emoji is
  * separated from the rest of the name. Otherwise, a default emoji is returned.
  */
 private fun extractEmojiAndName(raw: String): Pair<String, String> {

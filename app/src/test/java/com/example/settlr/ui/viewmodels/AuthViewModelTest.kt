@@ -1,0 +1,265 @@
+package com.example.settlr.ui.viewmodels
+
+import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.EmailForUsernameRequest
+import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.SupabaseAuthResponse
+import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseSignUpRequest
+import com.example.settlr.data.remote.SupabaseUser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import retrofit2.Response
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AuthViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var fakeApiService: FakeAuthApiService
+    private lateinit var viewModel: AuthViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        SessionManager.clear()
+        fakeApiService = FakeAuthApiService()
+        viewModel = AuthViewModel(apiService = fakeApiService)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        SessionManager.clear()
+    }
+
+    @Test
+    fun login_blankIdentifierOrPassword_setsErrorMessageImmediately() = runTest(testDispatcher) {
+        viewModel.login("", "password123")
+        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertFalse(fakeApiService.loginCalled)
+
+        viewModel.login("user@settlr.app", "")
+        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertFalse(fakeApiService.loginCalled)
+    }
+
+    @Test
+    fun login_withEmail_success_updatesUiStateAndSessionManager() = runTest(testDispatcher) {
+        val user = SupabaseUser(id = "user-1", email = "test@settlr.app", userMetadata = mapOf("username" to "tester"))
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "valid.jwt.token",
+                user = user
+            )
+        )
+
+        viewModel.login("test@settlr.app", "Secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertNull(state.errorMessage)
+        assertNotNull(state.successMessage)
+        assertEquals("valid.jwt.token", state.token)
+        assertEquals("user-1", state.authenticatedUser?.id)
+        assertEquals("valid.jwt.token", SessionManager.accessToken)
+        assertEquals("user-1", SessionManager.currentUserId)
+    }
+
+    @Test
+    fun login_withUsername_resolvesEmailFirst_thenLogsIn() = runTest(testDispatcher) {
+        fakeApiService.resolvedEmail = "resolved.user@settlr.app"
+        val user = SupabaseUser(id = "user-2", email = "resolved.user@settlr.app")
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "token-user-2", user = user)
+        )
+
+        viewModel.login("wiktor", "password")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.emailForUsernameCalled)
+        assertEquals("wiktor", fakeApiService.lastEmailForUsernameRequest?.username)
+        assertTrue(fakeApiService.loginCalled)
+        assertEquals("resolved.user@settlr.app", fakeApiService.lastLoginRequest?.email)
+        assertEquals("user-2", viewModel.uiState.value.authenticatedUser?.id)
+    }
+
+    @Test
+    fun login_withUnknownUsername_failsWithGenericInvalidCredentials() = runTest(testDispatcher) {
+        fakeApiService.resolvedEmail = null // username not found
+
+        viewModel.login("unknown_user", "password")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.emailForUsernameCalled)
+        assertFalse(fakeApiService.loginCalled)
+        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun login_failureResponse_translatesSupabaseErrorMessage() = runTest(testDispatcher) {
+        val errorJson = "{\"msg\":\"Invalid login credentials\"}"
+        fakeApiService.loginResult = Response.error(
+            400,
+            errorJson.toResponseBody("application/json".toMediaType())
+        )
+
+        viewModel.login("user@settlr.app", "wrong_pass")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.token)
+    }
+
+    @Test
+    fun register_blankFields_setsErrorMessageImmediately() = runTest(testDispatcher) {
+        viewModel.register("", "test@settlr.app", "pass123")
+        assertEquals("Wszystkie pola są wymagane", viewModel.uiState.value.errorMessage)
+        assertFalse(fakeApiService.signUpCalled)
+
+        viewModel.register("user", "", "pass123")
+        assertEquals("Wszystkie pola są wymagane", viewModel.uiState.value.errorMessage)
+        assertFalse(fakeApiService.signUpCalled)
+
+        viewModel.register("user", "test@settlr.app", "")
+        assertEquals("Wszystkie pola są wymagane", viewModel.uiState.value.errorMessage)
+        assertFalse(fakeApiService.signUpCalled)
+    }
+
+    @Test
+    fun register_successWithEmailConfirmationRequired_informsUser() = runTest(testDispatcher) {
+        // Supabase returns user without access_token when email confirmation is required
+        val user = SupabaseUser(id = "unconfirmed-user", email = "new@settlr.app")
+        fakeApiService.signUpResult = Response.success(
+            SupabaseAuthResponse(accessToken = null, user = user)
+        )
+
+        viewModel.register("newbie", "new@settlr.app", "SecurePass1")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoading)
+        assertNull(state.errorMessage)
+        assertTrue(state.successMessage?.contains("Potwierdź adres e-mail") == true)
+        assertNull(state.authenticatedUser)
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun register_successWithoutConfirmation_setsSessionImmediately() = runTest(testDispatcher) {
+        val user = SupabaseUser(id = "confirmed-user", email = "instant@settlr.app")
+        fakeApiService.signUpResult = Response.success(
+            SupabaseAuthResponse(accessToken = "instant-token", user = user)
+        )
+
+        viewModel.register("instant", "instant@settlr.app", "SecurePass1")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("confirmed-user", state.authenticatedUser?.id)
+        assertEquals("instant-token", state.token)
+        assertEquals("instant-token", SessionManager.accessToken)
+    }
+
+    @Test
+    fun register_failure_translatesUserAlreadyRegistered() = runTest(testDispatcher) {
+        val errorJson = "{\"message\":\"User already registered\"}"
+        fakeApiService.signUpResult = Response.error(
+            400,
+            errorJson.toResponseBody("application/json".toMediaType())
+        )
+
+        viewModel.register("dup", "existing@settlr.app", "Pass1234")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Użytkownik z tym adresem e-mail jest już zarejestrowany", viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun logout_clearsSessionAndState() = runTest(testDispatcher) {
+        SessionManager.setSession("dummy.token", "user-123")
+
+        viewModel.logout()
+
+        assertNull(SessionManager.accessToken)
+        assertNull(SessionManager.currentUserId)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+        assertNull(viewModel.uiState.value.token)
+    }
+
+    @Test
+    fun clearMessages_resetsErrorAndSuccess() = runTest(testDispatcher) {
+        viewModel.login("", "")
+        assertNotNull(viewModel.uiState.value.errorMessage)
+
+        viewModel.clearMessages()
+        assertNull(viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.successMessage)
+    }
+
+    @Test
+    fun checkServerHealth_updatesIsServerConnected() = runTest(testDispatcher) {
+        fakeApiService.healthResult = Response.success(mapOf("status" to "ok"))
+
+        viewModel.checkServerHealth()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(true, viewModel.uiState.value.isServerConnected)
+    }
+}
+
+/**
+ * Test double implementation of [AuthApiService].
+ */
+class FakeAuthApiService : AuthApiService {
+    var healthResult: Response<Map<String, Any>> = Response.success(emptyMap())
+    var signUpResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var loginResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var resolvedEmail: String? = null
+
+    var signUpCalled = false
+    var loginCalled = false
+    var emailForUsernameCalled = false
+
+    var lastSignUpRequest: SupabaseSignUpRequest? = null
+    var lastLoginRequest: SupabaseLoginRequest? = null
+    var lastEmailForUsernameRequest: EmailForUsernameRequest? = null
+
+    override suspend fun healthCheck(): Response<Map<String, Any>> {
+        return healthResult
+    }
+
+    override suspend fun signUp(request: SupabaseSignUpRequest): Response<SupabaseAuthResponse> {
+        signUpCalled = true
+        lastSignUpRequest = request
+        return signUpResult
+    }
+
+    override suspend fun login(request: SupabaseLoginRequest): Response<SupabaseAuthResponse> {
+        loginCalled = true
+        lastLoginRequest = request
+        return loginResult
+    }
+
+    override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {
+        emailForUsernameCalled = true
+        lastEmailForUsernameRequest = request
+        return Response.success(resolvedEmail)
+    }
+}
+
