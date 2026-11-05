@@ -40,8 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -74,7 +78,22 @@ fun CreateGroupBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = SheetBackground,
-        dragHandle = null,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(42.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(0xFF383C46))
+                )
+            }
+        },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         CreateGroupSheetContent(
@@ -98,33 +117,48 @@ private fun CreateGroupSheetContent(
     var selectedCurrency by remember { mutableStateOf(CURRENCY_OPTIONS.first()) }
     var nameError by remember { mutableStateOf(false) }
 
+    val scrollState = rememberScrollState()
+
+    // Absorbs upward overscroll deltas when at top, preventing bottom sheet oscillation/jumping
+    val preventJitterConnection = remember(scrollState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // If user drags up and scroll is already at the top, consume delta to prevent sheet jitter
+                return if (available.y < 0f && scrollState.value == 0) {
+                    Offset(0f, available.y)
+                } else {
+                    Offset.Zero
+                }
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Absorb any leftover upward delta
+                return if (available.y < 0f) {
+                    Offset(0f, available.y)
+                } else {
+                    Offset.Zero
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .nestedScroll(preventJitterConnection)
+            .verticalScroll(scrollState)
             .navigationBarsPadding()
             .padding(bottom = 24.dp)
     ) {
-        // Drag handle bar
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 14.dp)
-                    .width(42.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF383C46))
-            )
-        }
-
         // Title + Close button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -174,32 +208,39 @@ private fun CreateGroupSheetContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        FlowRow(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EMOJI_OPTIONS.forEach { emoji ->
-                val isSelected = emoji == selectedEmoji
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) Color(0xFF0F261E) else CardBg)
-                        .then(
-                            if (isSelected) Modifier.border(
-                                1.5.dp,
-                                AccentGreen,
-                                RoundedCornerShape(14.dp)
-                            )
-                            else Modifier
-                        )
-                        .clickable { selectedEmoji = emoji },
-                    contentAlignment = Alignment.Center
+            EMOJI_OPTIONS.chunked(4).forEach { rowEmojis ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = emoji, fontSize = 22.sp)
+                    rowEmojis.forEach { emoji ->
+                        val isSelected = emoji == selectedEmoji
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) Color(0xFF0F261E) else CardBg)
+                                .then(
+                                    if (isSelected) Modifier.border(
+                                        1.5.dp,
+                                        AccentGreen,
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                    else Modifier
+                                )
+                                .clickable { selectedEmoji = emoji },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = emoji, fontSize = 24.sp)
+                        }
+                    }
                 }
             }
         }

@@ -1,15 +1,15 @@
--- 1. Klucz obcy group_members -> groups z kaskadowym usuwaniem (ON DELETE CASCADE).
---    usunięcie grupy automatycznie usuwa powiązanych członków
+-- 1. Foreign key group_members -> groups with cascading delete (ON DELETE CASCADE).
+--    Deleting a group automatically removes associated members.
 alter table public.group_members
   drop constraint if exists group_members_group_id_fkey,
   add constraint group_members_group_id_fkey
     foreign key (group_id) references public.groups(id) on delete cascade;
 
--- 2. Funkcja RPC security definer do bezpiecznego usuwania grupy przez właściciela / twórcę:
+-- 2. Security definer RPC function to safely delete a group by its owner/creator:
 create or replace function public.delete_group(p_group_id uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  -- uprawnienia: użytkownik musi być właścicielem grupy lub jej twórcą
+  -- Permissions check: the user must be the group owner or creator
   if not exists (
     select 1 from public.group_members
     where group_id = p_group_id
@@ -23,7 +23,7 @@ begin
     raise exception 'Brak uprawnień do usunięcia grupy (musisz być jej właścicielem)';
   end if;
 
-  -- Usuń członków (na wypadek, gdyby klucz nie miał CASCADE) oraz samą grupę
+  -- Delete members (in case the foreign key lacked CASCADE) and the group itself
   delete from public.group_members where group_id = p_group_id;
   delete from public.groups where id = p_group_id;
 end;

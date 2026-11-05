@@ -52,7 +52,10 @@ fun SettlrApp(
             label = "AuthNavTransition"
         ) { isLoggedIn ->
             if (isLoggedIn) {
-                MainScreen(currentUser = uiState.authenticatedUser)
+                MainScreen(
+                    currentUser = uiState.authenticatedUser,
+                    onLogout = { viewModel.logout() }
+                )
             } else {
                 AuthScreen(
                     viewModel = viewModel

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.QrCode
 import androidx.compose.material.icons.outlined.Tune
@@ -59,10 +60,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,9 +85,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GROUP_EMOJI_OPTIONS
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.SUPPORTED_CURRENCIES
 import com.example.settlr.data.model.formatCurrencySymbol
+import com.example.settlr.data.model.fullInviteUrl
+import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AvatarBgDark
@@ -131,12 +141,16 @@ fun GroupManagementScreen(
     isSaving: Boolean = false,
     isDeleting: Boolean = false,
     isLeaving: Boolean = false,
+    groupRepository: GroupRepository = remember { GroupRepository() },
     onBackClick: () -> Unit,
     onSaveGroup: (name: String, description: String, emoji: String, currency: String) -> Unit,
     onDeleteGroup: (groupId: String) -> Unit,
-    onLeaveGroup: (groupId: String) -> Unit = {}
+    onLeaveGroup: (groupId: String) -> Unit = {},
+    onAddParticipantClick: () -> Unit = {},
+    onRefreshGroup: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var groupName by remember(group.groupName) { mutableStateOf(group.groupName) }
     var groupDescription by remember(group.description) { mutableStateOf(group.description) }
@@ -148,6 +162,42 @@ fun GroupManagementScreen(
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showLeaveConfirmDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+
+    var membersList by remember { mutableStateOf<List<GroupMemberItem>>(emptyList()) }
+    var isLoadingMembers by remember { mutableStateOf(true) }
+    var memberToRemove by remember { mutableStateOf<GroupMemberItem?>(null) }
+    var isRemovingMember by remember { mutableStateOf(false) }
+
+    fun loadMembers() {
+        coroutineScope.launch {
+            val res = groupRepository.getGroupMembersDetailed(group.id)
+            res.fold(
+                onSuccess = { list ->
+                    membersList = list
+                    isLoadingMembers = false
+                },
+                onFailure = {
+                    isLoadingMembers = false
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(group.id) {
+        loadMembers()
+    }
+
+    // Poll while QR dialog is open so new participants show up automatically
+    LaunchedEffect(showQrDialog) {
+        if (showQrDialog) {
+            while (true) {
+                delay(2000)
+                onRefreshGroup()
+                loadMembers()
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -174,55 +224,9 @@ fun GroupManagementScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
-                        Toast.makeText(context, "Opcje grupy", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Więcej opcji",
-                            tint = TextWhite
-                        )
-                    }
-                    // User initials badge
                     Box(
                         modifier = Modifier
                             .padding(end = 12.dp)
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(AvatarBgDark),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = userInitials,
-                            color = AccentGreen,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            //Save button row
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(AccentGreen)
                             .clickable(enabled = !isSaving) {
@@ -237,7 +241,7 @@ fun GroupManagementScreen(
                                     )
                                 }
                             }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -264,9 +268,21 @@ fun GroupManagementScreen(
                             )
                         }
                     }
-                }
-            }
-
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Background
+                )
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             //Card: Group emoji, name and description
             item {
                 Card(
@@ -406,6 +422,119 @@ fun GroupManagementScreen(
                                 }
                             }
                         )
+                    }
+                }
+            }
+
+            // 2. Invitation Link Card (separate card under group description)
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardBg)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Link,
+                                contentDescription = null,
+                                tint = AccentGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Link i kod QR zaproszenia",
+                                color = TextWhite,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CardInnerBg)
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AccentGreenContainer)
+                                        .clickable { showQrDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.QrCode,
+                                        contentDescription = "Pokaż kod QR",
+                                        tint = AccentGreen,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Link dołączenia",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                    Text(
+                                        text = group.inviteUrl,
+                                        color = TextWhite,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(ChipUnselected)
+                                        .clickable {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("Link zaproszenia", group.fullInviteUrl)
+                                            clipboard.setPrimaryClip(clip)
+                                            Toast.makeText(context, "Skopiowano link do schowka", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = null,
+                                            tint = AccentGreen,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Kopiuj",
+                                            color = AccentGreen,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -584,8 +713,7 @@ fun GroupManagementScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            val otherMembersCount = group.balances.count { !it.name.equals("Ty", ignoreCase = true) }
-                            val displayCount = (1 + otherMembersCount).coerceAtLeast(group.memberCount)
+                            val displayCount = membersList.size.coerceAtLeast(group.memberCount)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
@@ -606,7 +734,7 @@ fun GroupManagementScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    Toast.makeText(context, "Dodawanie uczestników będzie dostępne wkrótce", Toast.LENGTH_SHORT).show()
+                                    onAddParticipantClick()
                                 }
                                 .padding(4.dp)
                         ) {
@@ -636,91 +764,39 @@ fun GroupManagementScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            //Owner row
-                            OwnerParticipantRow(
-                                userInitials = userInitials,
-                                userBalance = group.userBalance,
-                                currency = group.currency
-                            )
-
-                            //Other group members
-                            val otherMembers = group.balances.filter { !it.name.equals("Ty", ignoreCase = true) }
-                            otherMembers.forEach { balanceItem ->
-                                MemberBalanceRow(item = balanceItem)
-                            }
-
-                            // Invitation Link Box
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CardInnerBg)
-                                    .padding(12.dp)
-                            ) {
+                            if (isLoadingMembers && membersList.isEmpty()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(AccentGreenContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.QrCode,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-
+                                    CircularProgressIndicator(
+                                        color = AccentGreen,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(10.dp))
-
-                                    val inviteUrl = "settlr.app/join/${group.id.take(8)}"
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Link zaproszenia",
-                                            color = TextSecondary,
-                                            fontSize = 11.sp
-                                        )
-                                        Text(
-                                            text = inviteUrl,
-                                            color = TextWhite,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(ChipUnselected)
-                                            .clickable {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                val clip = ClipData.newPlainText("Link zaproszenia", "https://settlr.app/join/tatry-9082")
-                                                clipboard.setPrimaryClip(clip)
-                                                Toast.makeText(context, "Skopiowano link do schowka", Toast.LENGTH_SHORT).show()
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ContentCopy,
-                                                contentDescription = null,
-                                                tint = AccentGreen,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Kopiuj",
-                                                color = AccentGreen,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
+                                    Text(
+                                        text = "Ładowanie uczestników...",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            } else if (membersList.isEmpty()) {
+                                Text(
+                                    text = "Brak uczestników w grupie",
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
+                            } else {
+                                membersList.forEach { memberItem ->
+                                    GroupMemberRow(
+                                        item = memberItem,
+                                        onRemoveClick = { memberToRemove = memberItem }
+                                    )
                                 }
                             }
                         }
@@ -1137,6 +1213,185 @@ fun GroupManagementScreen(
             },
             containerColor = CardBg
         )
+    }
+
+    // Remove Member Confirmation Dialog
+    if (memberToRemove != null) {
+        val member = memberToRemove!!
+        AlertDialog(
+            onDismissRequest = { if (!isRemovingMember) memberToRemove = null },
+            title = {
+                Text(
+                    text = "Usunąć z grupy?",
+                    color = TextWhite,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Czy na pewno chcesz usunąć użytkownika \"${member.name}\" z tej grupy? Ta osoba straci dostęp do grupy i jej rozliczeń.",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        coroutineScope.launch {
+                            isRemovingMember = true
+                            val res = groupRepository.removeMemberFromGroup(group.id, member.userId)
+                            isRemovingMember = false
+                            res.fold(
+                                onSuccess = {
+                                    val name = member.name
+                                    memberToRemove = null
+                                    Toast.makeText(context, "Usunięto $name z grupy", Toast.LENGTH_SHORT).show()
+                                    loadMembers()
+                                    onRefreshGroup()
+                                },
+                                onFailure = { err ->
+                                    Toast.makeText(context, err.localizedMessage ?: "Błąd usuwania", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    },
+                    enabled = !isRemovingMember,
+                    colors = ButtonDefaults.buttonColors(containerColor = DangerRedBtn),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    if (isRemovingMember) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Text(text = "Usuń z grupy", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { memberToRemove = null },
+                    enabled = !isRemovingMember
+                ) {
+                    Text(text = "Anuluj", color = TextSecondary)
+                }
+            },
+            containerColor = CardBg
+        )
+    }
+
+    // QR Code Presentation Dialog
+    if (showQrDialog) {
+        GroupQrCodeDialog(
+            group = group,
+            onDismissRequest = {
+                showQrDialog = false
+                onRefreshGroup()
+                loadMembers()
+            }
+        )
+    }
+}
+
+@Composable
+private fun GroupMemberRow(
+    item: GroupMemberItem,
+    onRemoveClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (item.isCurrentUser) MemberAvatarYou else MemberAvatarNeutral),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = item.initials,
+                    color = if (item.isCurrentUser) AccentGreen else TextWhite,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.name,
+                        color = TextWhite,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (item.role == "owner") {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(AccentGreenContainer)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Admin",
+                                color = AccentGreen,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = item.detail,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (item.canRemove) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ExpenseRed.copy(alpha = 0.12f))
+                    .clickable(onClick = onRemoveClick)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Usuń z grupy",
+                        tint = ExpenseRed,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Usuń",
+                        color = ExpenseRed,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
 

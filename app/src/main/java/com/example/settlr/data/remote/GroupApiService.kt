@@ -59,6 +59,14 @@ interface GroupApiService {
     ): Response<Void>
 
     /**
+     * Joins a group via RPC join_group (security definer in Supabase).
+     */
+    @POST("rest/v1/rpc/join_group")
+    suspend fun joinGroupRpc(
+        @Body request: JoinGroupRpcRequest
+    ): Response<Map<String, Any>?>
+
+    /**
      * Deletes members associated with a group from public.group_members.
      */
     @DELETE("rest/v1/group_members")
@@ -84,5 +92,40 @@ interface GroupApiService {
     @POST("rest/v1/group_members")
     suspend fun addGroupMember(
         @Body member: AddGroupMemberRequest
+    ): Response<Void>
+
+    /**
+     * Fetches a group by ID with its embedded group_members.
+     */
+    @GET("rest/v1/groups?select=*,group_members(*)")
+    suspend fun getGroupById(
+        @Query(value = "id", encoded = true) idFilter: String
+    ): Response<List<GroupDto>>
+
+    /**
+     * Searches users in public.users by username, email or display_name.
+     */
+    @GET("rest/v1/users")
+    suspend fun searchUsers(
+        @Query(value = "or", encoded = true) orFilter: String,
+        @Query("select") select: String = "id,username,email,display_name",
+        @Query("limit") limit: Int = 10
+    ): Response<List<UserSearchResultDto>>
+
+    /**
+     * Fetches user profiles by a set of user IDs (e.g. id=in.(uuid1,uuid2)).
+     */
+    @GET("rest/v1/users")
+    suspend fun getUsersByIds(
+        @Query(value = "id", encoded = true) idFilter: String,
+        @Query("select") select: String = "id,username,email,display_name"
+    ): Response<List<UserSearchResultDto>>
+
+    /**
+     * Removes a member from a group via RPC remove_group_member.
+     */
+    @POST("rest/v1/rpc/remove_group_member")
+    suspend fun removeGroupMemberRpc(
+        @Body request: RemoveGroupMemberRpcRequest
     ): Response<Void>
 }

@@ -45,8 +45,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,8 +71,8 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
+import com.example.settlr.ui.theme.Background
 
-private val Background = Color(0xFF0B0C0E)
 private val CardBg = Color(0xFF1B1D22)
 private val CardInnerBg = Color(0xFF131418)
 private val AccentGreen = Color(0xFF00E599)
@@ -94,6 +98,7 @@ fun GroupDashboardScreen(
     expandedGroupIds: List<String>? = null,
     onToggleGroupExpand: ((String) -> Unit)? = null,
     onAddGroupClick: () -> Unit = {},
+    onJoinQrClick: () -> Unit = {},
     onAddExpenseClick: (GroupDashboardState) -> Unit = {},
     onSettleUpClick: (GroupDashboardState) -> Unit = {},
     onScanOcrClick: (GroupDashboardState) -> Unit = {},
@@ -116,14 +121,6 @@ fun GroupDashboardScreen(
         contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Top Header with Settlr branding, Notifications and User Profile
-        item {
-            GroupDashboardTopBar(
-                userInitials = userInitials,
-                onAddGroupClick = onAddGroupClick
-            )
-        }
-
         if (isLoading && groups.isEmpty()) {
             item {
                 Box(
@@ -330,33 +327,63 @@ fun GroupSectionWidget(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupDashboardTopBar(
+fun GroupDashboardTopBar(
+    modifier: Modifier = Modifier,
     userInitials: String = "WZ",
-    onAddGroupClick: () -> Unit
+    onAddGroupClick: () -> Unit = {},
+    onJoinQrClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {}
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Grupy",
-            color = TextWhite,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
+    TopAppBar(
+        modifier = modifier,
+        title = {
+            Text(
+                text = "Grupy",
+                color = TextWhite,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        actions = {
+            // Join via QR button
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF161E2E))
+                    .clickable(onClick = onJoinQrClick)
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.QrCodeScanner,
+                        contentDescription = "Dołącz przez QR",
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Dołącz",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.width(8.dp))
+
             // Add new group button
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color(0xFF0F261E))
                     .clickable(onClick = onAddGroupClick)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -378,29 +405,14 @@ private fun GroupDashboardTopBar(
 
             Spacer(modifier = Modifier.width(10.dp))
 
+            // User initials badge
             Box(
                 modifier = Modifier
+                    .padding(end = 12.dp)
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(CardBg)
-                    .clickable { },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Notifications,
-                    contentDescription = "Powiadomienia",
-                    tint = TextWhite,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF2C323B)),
+                    .background(Color(0xFF2C323B))
+                    .clickable(onClick = onProfileClick),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -410,8 +422,11 @@ private fun GroupDashboardTopBar(
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-    }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Background
+        )
+    )
 }
 
 @Composable
@@ -497,7 +512,7 @@ private fun GroupHeaderBannerCard(
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = "$memberCount uczestników",
+                            text = if (memberCount == 1) "1 uczestnik" else "$memberCount uczestników",
                             color = TextSecondary,
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -1261,5 +1276,10 @@ fun defaultGroupsList() = listOf(
 @Preview
 @Composable
 fun GroupDashboardScreenPreview() {
-    GroupDashboardScreen()
+    Scaffold(
+        containerColor = Background,
+        topBar = { GroupDashboardTopBar() }
+    ) { padding ->
+        GroupDashboardScreen(modifier = Modifier.padding(padding))
+    }
 }
