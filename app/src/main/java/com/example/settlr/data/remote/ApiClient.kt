@@ -15,8 +15,12 @@ object ApiClient {
             .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
             .header("Content-Type", "application/json")
 
-        //publishable key as bearer
-        if (original.header("Authorization") == null) {
+        // Use the logged-in user's JWT when available so RLS policies
+        // can resolve auth.uid(); fall back to the anon key otherwise.
+        val userToken = SessionManager.accessToken
+        if (userToken != null) {
+            requestBuilder.header("Authorization", "Bearer $userToken")
+        } else if (original.header("Authorization") == null) {
             requestBuilder.header("Authorization", "Bearer ${SupabaseConfig.PUBLISHABLE_KEY}")
         }
 
@@ -50,4 +54,5 @@ object ApiClient {
     }
 
     val authApiService: AuthApiService by lazy { retrofit.create(AuthApiService::class.java) }
+    val groupApiService: GroupApiService by lazy { retrofit.create(GroupApiService::class.java) }
 }
