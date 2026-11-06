@@ -7,6 +7,7 @@ import com.example.settlr.data.remote.CreateExpenseRpcRequest
 import com.example.settlr.data.remote.CreateExpenseSplitParam
 import com.example.settlr.data.remote.ExpenseApiService
 import com.example.settlr.data.remote.ExpenseDto
+import com.example.settlr.data.remote.SettlementDto
 import com.google.gson.JsonParser
 import retrofit2.Response
 
@@ -51,6 +52,21 @@ class ExpenseRepository(
                 Result.success(response.body() ?: emptyList())
             } else {
                 Result.failure(Exception(errorMessage(response, "Błąd pobierania wydatków")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Fetches completed settlements (repayments between members) for the given groups. */
+    suspend fun getSettlements(groupIds: List<String>): Result<List<SettlementDto>> {
+        if (groupIds.isEmpty()) return Result.success(emptyList())
+        return try {
+            val response = apiService.getSettledSettlements("in.(${groupIds.joinToString(",")})")
+            if (response.isSuccessful) {
+                Result.success(response.body() ?: emptyList())
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd pobierania rozliczeń")))
             }
         } catch (e: Exception) {
             Result.failure(e)

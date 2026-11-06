@@ -4,6 +4,7 @@ import com.example.settlr.data.model.ExpenseShare
 import com.example.settlr.data.model.NewExpense
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.remote.ExpenseDto
+import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.fakes.FakeExpenseApiService
 import com.example.settlr.fakes.jsonError
 import kotlinx.coroutines.test.runTest
@@ -174,5 +175,30 @@ class ExpenseRepositoryTest {
     fun getExpenses_exception_fails() = runTest {
         api.getResult = { throw IOException("x") }
         assertTrue(repository.getExpenses(listOf("g")).isFailure)
+    }
+
+    // ---------- getSettlements ----------
+
+    @Test
+    fun getSettlements_emptyGroupList_skipsNetwork() = runTest {
+        assertEquals(emptyList<SettlementDto>(), repository.getSettlements(emptyList()).getOrNull())
+        assertTrue(api.settlementFilters.isEmpty())
+    }
+
+    @Test
+    fun getSettlements_buildsInFilterAndReturnsRows() = runTest {
+        val row = SettlementDto(id = "s", groupId = "g1", fromUserId = "a", toUserId = "b", amount = BigDecimal.TEN)
+        api.settlementsResult = { Response.success(listOf(row)) }
+
+        val result = repository.getSettlements(listOf("g1", "g2"))
+
+        assertEquals(listOf(row), result.getOrNull())
+        assertEquals("in.(g1,g2)", api.settlementFilters.single())
+    }
+
+    @Test
+    fun getSettlements_httpError_fails() = runTest {
+        api.settlementsResult = { jsonError(403, """{"message":"permission denied for table settlements"}""") }
+        assertEquals("permission denied for table settlements", repository.getSettlements(listOf("g")).exceptionOrNull()?.message)
     }
 }

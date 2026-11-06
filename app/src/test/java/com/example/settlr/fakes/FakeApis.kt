@@ -11,6 +11,7 @@ import com.example.settlr.data.remote.GroupDto
 import com.example.settlr.data.remote.GroupMemberDto
 import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
+import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.UpdateGroupRequest
 import com.example.settlr.data.remote.UserSearchResultDto
 import kotlinx.coroutines.CompletableDeferred
@@ -28,7 +29,9 @@ class FakeExpenseApiService : ExpenseApiService {
     var createGate: CompletableDeferred<Unit>? = null
 
     val createRequests = mutableListOf<CreateExpenseRpcRequest>()
+    var settlementsResult: () -> Response<List<SettlementDto>> = { Response.success(emptyList()) }
     val getFilters = mutableListOf<String>()
+    val settlementFilters = mutableListOf<String>()
 
     override suspend fun createExpense(request: CreateExpenseRpcRequest): Response<String> {
         createRequests += request
@@ -39,6 +42,11 @@ class FakeExpenseApiService : ExpenseApiService {
     override suspend fun getExpenses(groupIdFilter: String): Response<List<ExpenseDto>> {
         getFilters += groupIdFilter
         return getResult()
+    }
+
+    override suspend fun getSettledSettlements(groupIdFilter: String): Response<List<SettlementDto>> {
+        settlementFilters += groupIdFilter
+        return settlementsResult()
     }
 }
 

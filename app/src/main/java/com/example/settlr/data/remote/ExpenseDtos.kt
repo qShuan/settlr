@@ -51,3 +51,16 @@ data class ExpenseDto(
     @SerializedName("updated_at") val updatedAt: String? = null,
     @SerializedName("expense_splits") val splits: List<ExpenseSplitDto>? = null
 )
+
+/** Row of public.settlements: a payment of [amount] from [fromUserId] to [toUserId] within a group. */
+data class SettlementDto(
+    val id: String,
+    @SerializedName("group_id") val groupId: String,
+    @SerializedName("from_user_id") val fromUserId: String,
+    @SerializedName("to_user_id") val toUserId: String,
+    val amount: BigDecimal,
+    val currency: String? = null,
+    val note: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("settled_at") val settledAt: String? = null
+)

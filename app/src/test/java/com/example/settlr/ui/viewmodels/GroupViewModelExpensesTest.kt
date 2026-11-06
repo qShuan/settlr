@@ -3,6 +3,7 @@ package com.example.settlr.ui.viewmodels
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.ExpenseSplitDto
 import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
@@ -137,5 +138,52 @@ class GroupViewModelExpensesTest {
 
         assertTrue(expenseApi.getFilters.isEmpty())
         assertTrue(viewModel.uiState.value.groups.isEmpty())
+    }
+
+    @Test
+    fun loadGroups_fillsMemberBalancesWithSettlementsAndNames() = runTest(dispatcher) {
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    ExpenseDto(
+                        id = "e1", groupId = "g1", paidBy = "me", title = "Domek", amount = BigDecimal("90.00"),
+                        splits = listOf(
+                            ExpenseSplitDto(expenseId = "e1", userId = "me", shareAmount = BigDecimal("30.00")),
+                            ExpenseSplitDto(expenseId = "e1", userId = "a", shareAmount = BigDecimal("30.00")),
+                            ExpenseSplitDto(expenseId = "e1", userId = "b", shareAmount = BigDecimal("30.00"))
+                        )
+                    )
+                )
+            )
+        }
+        expenseApi.settlementsResult = {
+            Response.success(listOf(SettlementDto(id = "s1", groupId = "g1", fromUserId = "b", toUserId = "me", amount = BigDecimal("10.00"))))
+        }
+        groupApi.users = { Response.success(listOf(UserSearchResultDto(id = "a", displayName = "Kasia"), UserSearchResultDto(id = "b", displayName = "Tomek"))) }
+
+        viewModel.loadGroups()
+        advanceUntilIdle()
+
+        val g1 = viewModel.uiState.value.groups.first { it.id == "g1" }
+        assertEquals(50.0, g1.userBalance, 0.001)
+        assertEquals(
+            listOf(Triple("Kasia", "jest Ci winien", "+30,00 zł"), Triple("Tomek", "jest Ci winien", "+20,00 zł")),
+            g1.balances.map { Triple(it.name, it.statusText, it.amountText) }
+        )
+        // split participants (not only payers) are looked up by name
+        assertEquals("in.(a,b)", groupApi.userFilters.single())
+        assertEquals("in.(g1,g2)", expenseApi.settlementFilters.single())
+    }
+
+    @Test
+    fun loadGroups_settlementsFail_balancesFromExpensesOnly() = runTest(dispatcher) {
+        expenseApi.settlementsResult = { jsonError(500) }
+
+        viewModel.loadGroups()
+        advanceUntilIdle()
+
+        val g1 = viewModel.uiState.value.groups.first { it.id == "g1" }
+        assertEquals(-20.0, g1.userBalance, 0.001)
+        assertEquals(listOf("jesteś winien" to "-20,00 zł"), g1.balances.map { it.statusText to it.amountText })
     }
 }

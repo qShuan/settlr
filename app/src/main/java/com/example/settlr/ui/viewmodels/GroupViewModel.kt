@@ -75,19 +75,29 @@ class GroupViewModel(
     }
 
     /**
-     * Loads expenses of [groups] and fills their totals, balance and expense lists.
-     * Groups are still shown (without expenses) when expenses cannot be fetched.
+     * Loads expenses and completed settlements of [groups] and fills their totals, balances and expense lists.
+     * Groups are still shown (without expenses) when expenses cannot be fetched; when only settlements
+     * fail, balances are computed from expenses alone.
      */
     private suspend fun attachExpenses(groups: List<GroupDashboardState>): List<GroupDashboardState> {
         if (groups.isEmpty()) return groups
-        val expenses = expenseRepository.getExpenses(groups.map { it.id }).getOrNull() ?: return groups
+        val groupIds = groups.map { it.id }
+        val expenses = expenseRepository.getExpenses(groupIds).getOrNull() ?: return groups
+        val settlements = expenseRepository.getSettlements(groupIds).getOrDefault(emptyList())
         val currentUserId = SessionManager.currentUserId
-        val otherPayers = expenses.map { it.paidBy }.filter { it != currentUserId }
-        val names = repository.getUserDisplayNames(otherPayers)
+        val otherUsers = (
+            expenses.flatMap { expense -> listOf(expense.paidBy) + expense.splits.orEmpty().map { it.userId } } +
+                settlements.flatMap { listOf(it.fromUserId, it.toUserId) }
+            ).filter { it != currentUserId }
+        val names = repository.getUserDisplayNames(otherUsers)
         val today = currentEpochDay()
-        val byGroup = expenses.groupBy { it.groupId }
+        val expensesByGroup = expenses.groupBy { it.groupId }
+        val settlementsByGroup = settlements.groupBy { it.groupId }
         return groups.map { group ->
-            group.withExpenses(byGroup[group.id].orEmpty(), currentUserId, names, today)
+            group.withExpenses(
+                expensesByGroup[group.id].orEmpty(), currentUserId, names, today,
+                settlements = settlementsByGroup[group.id].orEmpty()
+            )
         }
     }
 

@@ -17,4 +17,10 @@ interface ExpenseApiService {
     suspend fun getExpenses(
         @Query(value = "group_id", encoded = true) groupIdFilter: String
     ): Response<List<ExpenseDto>>
+
+    /** Completed settlements (settled_at set) for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
+    @GET("rest/v1/settlements?select=*&settled_at=not.is.null")
+    suspend fun getSettledSettlements(
+        @Query(value = "group_id", encoded = true) groupIdFilter: String
+    ): Response<List<SettlementDto>>
 }
