@@ -16,14 +16,30 @@ data class CreateExpenseRpcRequest(
     @SerializedName("p_paid_by") val paidBy: String,
     @SerializedName("p_split_method") val splitMethod: String,
     @SerializedName("p_category") val category: String,
-    @SerializedName("p_splits") val splits: List<CreateExpenseSplitParam>
+    @SerializedName("p_splits") val splits: List<CreateExpenseSplitParam>,
+    /** Every payer with the amount they paid; null when [paidBy] paid everything. */
+    @SerializedName("p_payers") val payers: List<CreateExpensePayerParam>? = null,
+    /** Receipt positions of an itemized split; null for other methods. */
+    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null
+)
+
+data class CreateExpensePayerParam(
+    @SerializedName("user_id") val userId: String,
+    val amount: BigDecimal
+)
+
+data class CreateExpenseItemParam(
+    val name: String,
+    val amount: BigDecimal,
+    @SerializedName("user_ids") val userIds: List<String>
 )
 
 data class CreateExpenseSplitParam(
     @SerializedName("user_id") val userId: String,
     @SerializedName("share_amount") val shareAmount: BigDecimal,
     @SerializedName("share_percent") val sharePercent: BigDecimal? = null,
-    @SerializedName("share_weight") val shareWeight: BigDecimal? = null
+    @SerializedName("share_weight") val shareWeight: BigDecimal? = null,
+    @SerializedName("share_adjustment") val shareAdjustment: BigDecimal? = null
 )
 
 /** Row of public.expense_splits. */
@@ -32,10 +48,33 @@ data class ExpenseSplitDto(
     @SerializedName("user_id") val userId: String,
     @SerializedName("share_amount") val shareAmount: BigDecimal,
     @SerializedName("share_percent") val sharePercent: BigDecimal? = null,
-    @SerializedName("share_weight") val shareWeight: BigDecimal? = null
+    @SerializedName("share_weight") val shareWeight: BigDecimal? = null,
+    @SerializedName("share_adjustment") val shareAdjustment: BigDecimal? = null
 )
 
-/** Row of public.expenses with embedded expense_splits. */
+/** Row of public.expense_payers (only for expenses paid by several people). */
+data class ExpensePayerDto(
+    @SerializedName("expense_id") val expenseId: String,
+    @SerializedName("user_id") val userId: String,
+    val amount: BigDecimal
+)
+
+/** Element of the expenses.items JSON column. */
+data class ExpenseItemDto(
+    val name: String,
+    val amount: BigDecimal,
+    @SerializedName("user_ids") val userIds: List<String>
+)
+
+/** Row of public.group_split_rules: the default split of a group. */
+data class GroupSplitRuleDto(
+    @SerializedName("group_id") val groupId: String,
+    @SerializedName("split_method") val splitMethod: String,
+    val shares: Map<String, BigDecimal>,
+    @SerializedName("updated_at") val updatedAt: String? = null
+)
+
+/** Row of public.expenses with embedded expense_splits and expense_payers. */
 data class ExpenseDto(
     val id: String,
     @SerializedName("group_id") val groupId: String,
@@ -49,7 +88,9 @@ data class ExpenseDto(
     val category: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
-    @SerializedName("expense_splits") val splits: List<ExpenseSplitDto>? = null
+    @SerializedName("expense_splits") val splits: List<ExpenseSplitDto>? = null,
+    @SerializedName("expense_payers") val payers: List<ExpensePayerDto>? = null,
+    val items: List<ExpenseItemDto>? = null
 )
 
 /** Row of public.settlements: a payment of [amount] from [fromUserId] to [toUserId] within a group. */

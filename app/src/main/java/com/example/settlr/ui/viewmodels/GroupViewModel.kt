@@ -9,6 +9,7 @@ import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.paidCents
 import com.example.settlr.data.repository.withExpenses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,7 +87,7 @@ class GroupViewModel(
         val settlements = expenseRepository.getSettlements(groupIds).getOrDefault(emptyList())
         val currentUserId = SessionManager.currentUserId
         val otherUsers = (
-            expenses.flatMap { expense -> listOf(expense.paidBy) + expense.splits.orEmpty().map { it.userId } } +
+            expenses.flatMap { expense -> expense.paidCents().keys + expense.splits.orEmpty().map { it.userId } } +
                 settlements.flatMap { listOf(it.fromUserId, it.toUserId) }
             ).filter { it != currentUserId }
         val names = repository.getUserDisplayNames(otherUsers)

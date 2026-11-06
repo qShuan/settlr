@@ -24,6 +24,15 @@ fun parseDecimalInput(text: String, maxScale: Int = 2): BigDecimal? {
 /** Parses an amount typed by the user into cents, or null when the text is not a valid amount. */
 fun parseAmountToCents(text: String): Long? = parseDecimalInput(text, maxScale = 2)?.let(::decimalToCents)
 
+/** Like [parseAmountToCents] but accepts a leading "+" or "-" (also the Unicode minus), e.g. "-15,50" -> -1550. */
+fun parseSignedAmountToCents(text: String): Long? {
+    val clean = text.replace(SPACES, "").replace('\u2212', '-')
+    val negative = clean.startsWith("-")
+    val unsigned = if (negative || clean.startsWith("+")) clean.drop(1) else clean
+    val cents = parseAmountToCents(unsigned) ?: return null
+    return if (negative) -cents else cents
+}
+
 fun centsToDecimal(cents: Long): BigDecimal = BigDecimal.valueOf(cents, 2)
 
 fun decimalToCents(value: BigDecimal): Long =

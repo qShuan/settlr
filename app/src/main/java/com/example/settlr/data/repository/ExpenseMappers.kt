@@ -27,8 +27,7 @@ fun GroupDashboardState.withExpenses(
     settlements: List<SettlementDto> = emptyList()
 ): GroupDashboardState {
     val total = expenses.sumOf { decimalToCents(it.amount) }
-    val paidByMe = expenses.filter { currentUserId != null && it.paidBy == currentUserId }
-        .sumOf { decimalToCents(it.amount) }
+    val paidByMe = if (currentUserId == null) 0L else expenses.sumOf { it.paidCents()[currentUserId] ?: 0L }
     val myShares = expenses.sumOf { expense ->
         expense.splits.orEmpty()
             .filter { currentUserId != null && it.userId == currentUserId }
@@ -43,10 +42,7 @@ fun GroupDashboardState.withExpenses(
         GroupExpenseItem(
             id = expense.id,
             title = expense.title,
-            paidBy = when (expense.paidBy) {
-                currentUserId -> "Ty"
-                else -> userNames[expense.paidBy] ?: "Użytkownik"
-            },
+            paidBy = payerLabel(expense, currentUserId, userNames),
             amount = formatMoney(decimalToCents(expense.amount), expense.currency ?: currency),
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY
@@ -79,11 +75,18 @@ fun netBalanceCents(
     }
 
     for (expense in expenses) {
+        val total = decimalToCents(expense.amount)
+        if (total <= 0) continue
+        val paid = expense.paidCents()
         for (split in expense.splits.orEmpty()) {
-            val cents = decimalToCents(split.shareAmount)
-            when {
-                expense.paidBy == currentUserId && split.userId != currentUserId -> add(split.userId, cents)
-                split.userId == currentUserId && expense.paidBy != currentUserId -> add(expense.paidBy, -cents)
+            val share = decimalToCents(split.shareAmount)
+            for ((payer, payerCents) in paid) {
+                // Each share is owed to the payers in proportion to what they paid
+                val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
+                when {
+                    payer == currentUserId && split.userId != currentUserId -> add(split.userId, owed)
+                    split.userId == currentUserId && payer != currentUserId -> add(payer, -owed)
+                }
             }
         }
     }
@@ -95,6 +98,33 @@ fun netBalanceCents(
         }
     }
     return net
+}
+
+/** Cents paid by each payer: [ExpenseDto.payers] when present, otherwise [ExpenseDto.paidBy] paid everything. */
+fun ExpenseDto.paidCents(): Map<String, Long> {
+    val listed = payers.orEmpty()
+    if (listed.isEmpty()) return mapOf(paidBy to decimalToCents(amount))
+    val result = linkedMapOf<String, Long>()
+    listed.forEach { result[it.userId] = (result[it.userId] ?: 0L) + decimalToCents(it.amount) }
+    return result
+}
+
+/** share * part / total rounded half up (all non-negative). */
+private fun proportionalCents(share: Long, part: Long, total: Long): Long =
+    java.math.BigDecimal.valueOf(share).multiply(java.math.BigDecimal.valueOf(part))
+        .divide(java.math.BigDecimal.valueOf(total), 0, java.math.RoundingMode.HALF_UP)
+        .longValueExact()
+
+/** "Ty", "Kasia", "Ty i Kasia" or "Tomek +2" – payers ordered by how much they paid. */
+private fun payerLabel(expense: ExpenseDto, currentUserId: String?, userNames: Map<String, String>): String {
+    val names = expense.paidCents().entries.sortedByDescending { it.value }.map { (userId, _) ->
+        if (userId == currentUserId) "Ty" else userNames[userId] ?: "Użytkownik"
+    }
+    return when (names.size) {
+        1 -> names.single()
+        2 -> "${names[0]} i ${names[1]}"
+        else -> "${names[0]} +${names.size - 1}"
+    }
 }
 
 /**

@@ -9,6 +9,7 @@ import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
 import com.example.settlr.data.remote.GroupMemberDto
+import com.example.settlr.data.remote.GroupSplitRuleDto
 import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
 import com.example.settlr.data.remote.SettlementDto
@@ -47,6 +48,21 @@ class FakeExpenseApiService : ExpenseApiService {
     override suspend fun getSettledSettlements(groupIdFilter: String): Response<List<SettlementDto>> {
         settlementFilters += groupIdFilter
         return settlementsResult()
+    }
+
+    var splitRuleResult: () -> Response<List<GroupSplitRuleDto>> = { Response.success(emptyList()) }
+    var saveSplitRuleResult: () -> Response<Void> = { Response.success<Void>(null) }
+    val splitRuleFilters = mutableListOf<String>()
+    val savedSplitRules = mutableListOf<GroupSplitRuleDto>()
+
+    override suspend fun getGroupSplitRules(groupIdFilter: String): Response<List<GroupSplitRuleDto>> {
+        splitRuleFilters += groupIdFilter
+        return splitRuleResult()
+    }
+
+    override suspend fun saveGroupSplitRule(rule: GroupSplitRuleDto): Response<Void> {
+        savedSplitRules += rule
+        return saveSplitRuleResult()
     }
 }
 
