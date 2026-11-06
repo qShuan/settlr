@@ -363,6 +363,25 @@ class GroupRepository(
     }
 
     /**
+     * Resolves display names for the given user ids from public.users.
+     * Best effort: returns only the names that could be fetched (empty map on any error).
+     */
+    suspend fun getUserDisplayNames(userIds: Collection<String>): Map<String, String> {
+        val ids = userIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        return try {
+            val response = apiService.getUsersByIds("in.(${ids.joinToString(",")})")
+            if (response.isSuccessful) {
+                response.body().orEmpty().associate { it.id to it.bestName }
+            } else {
+                emptyMap()
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /**
      * Adds an existing user to public.group_members.
      */
     suspend fun addMemberToGroup(

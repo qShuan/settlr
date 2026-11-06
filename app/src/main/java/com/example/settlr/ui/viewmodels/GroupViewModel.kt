@@ -3,10 +3,13 @@ package com.example.settlr.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.currentEpochDay
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
+import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.withExpenses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +34,8 @@ data class GroupUiState(
  * ViewModel responsible for loading, creating, updating, leaving and deleting billing groups.
  */
 class GroupViewModel(
-    private val repository: GroupRepository = GroupRepository()
+    private val repository: GroupRepository = GroupRepository(),
+    private val expenseRepository: ExpenseRepository = ExpenseRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GroupUiState())
@@ -49,8 +53,9 @@ class GroupViewModel(
             val result = repository.getGroups()
             result.fold(
                 onSuccess = { groups ->
+                    val withExpenses = attachExpenses(groups)
                     _uiState.update {
-                        it.copy(isLoading = false, groups = groups)
+                        it.copy(isLoading = false, groups = withExpenses)
                     }
                 },
                 onFailure = { error ->
@@ -65,6 +70,33 @@ class GroupViewModel(
                         _uiState.update { it.copy(isLoading = false) }
                     }
                 }
+            )
+        }
+    }
+
+    /**
+     * Loads expenses and completed settlements of [groups] and fills their totals, balances and expense lists.
+     * Groups are still shown (without expenses) when expenses cannot be fetched; when only settlements
+     * fail, balances are computed from expenses alone.
+     */
+    private suspend fun attachExpenses(groups: List<GroupDashboardState>): List<GroupDashboardState> {
+        if (groups.isEmpty()) return groups
+        val groupIds = groups.map { it.id }
+        val expenses = expenseRepository.getExpenses(groupIds).getOrNull() ?: return groups
+        val settlements = expenseRepository.getSettlements(groupIds).getOrDefault(emptyList())
+        val currentUserId = SessionManager.currentUserId
+        val otherUsers = (
+            expenses.flatMap { expense -> listOf(expense.paidBy) + expense.splits.orEmpty().map { it.userId } } +
+                settlements.flatMap { listOf(it.fromUserId, it.toUserId) }
+            ).filter { it != currentUserId }
+        val names = repository.getUserDisplayNames(otherUsers)
+        val today = currentEpochDay()
+        val expensesByGroup = expenses.groupBy { it.groupId }
+        val settlementsByGroup = settlements.groupBy { it.groupId }
+        return groups.map { group ->
+            group.withExpenses(
+                expensesByGroup[group.id].orEmpty(), currentUserId, names, today,
+                settlements = settlementsByGroup[group.id].orEmpty()
             )
         }
     }
