@@ -359,7 +359,8 @@ class AddExpenseViewModel(
                 payerError = when (val error = result.error) {
                     is SplitError.ExactSumMismatch ->
                         "Suma wpłat (${formatMoney(error.actualCents, currency)}) różni się od kwoty wydatku (${formatMoney(error.expectedCents, currency)})"
-                    else -> "Wybierz co najmniej jedną osobę, która zapłaciła"
+                    // Several payers are selected, but no amounts are typed yet
+                    else -> "Wpisz, ile zapłaciła każda osoba (razem ${formatMoney(cents, currency)})"
                 },
                 payerPreview = emptyList()
             )

@@ -102,3 +102,26 @@ val GroupDashboardState.inviteUrl: String
  */
 val GroupDashboardState.fullInviteUrl: String
     get() = "https://$inviteUrl"
+
+/** Whether the user is owed money, owes money, or is settled (compared in whole cents). */
+enum class BalanceState { POSITIVE, NEGATIVE, SETTLED }
+
+fun balanceState(balance: Double): BalanceState {
+    val cents = Math.round(balance * 100)
+    return when {
+        cents > 0 -> BalanceState.POSITIVE
+        cents < 0 -> BalanceState.NEGATIVE
+        else -> BalanceState.SETTLED
+    }
+}
+
+/** "+20,00", "-5,00" or "0,00" (never "+0,00" or "-0,00"). */
+fun formatSignedBalance(balance: Double): String {
+    val cents = Math.round(balance * 100)
+    val text = String.format(java.util.Locale.GERMANY, "%.2f", Math.abs(cents) / 100.0)
+    return when {
+        cents > 0 -> "+$text"
+        cents < 0 -> "-$text"
+        else -> text
+    }
+}

@@ -117,6 +117,17 @@ class AddExpenseAdvancedRulesTest {
     }
 
     @Test
+    fun multiplePayers_amountsNotTypedYet_asksForAmounts() = runTest(dispatcher) {
+        startAndLoad()
+        fillBasics("10")
+        viewModel.onMultiplePayersToggled()
+        viewModel.onPayerToggled("a")
+
+        assertEquals("Wpisz, ile zapłaciła każda osoba (razem 10,00 zł)", state.payerError)
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
     fun multiplePayers_noneSelected_showsError() = runTest(dispatcher) {
         startAndLoad()
         fillBasics()

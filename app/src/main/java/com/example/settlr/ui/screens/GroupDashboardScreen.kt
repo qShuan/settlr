@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.BalanceState
+import com.example.settlr.data.model.balanceState
+import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
@@ -605,17 +608,31 @@ private fun MainBalanceCard(
     currency: String = "PLN"
 ) {
     val currencySymbol = formatCurrencySymbol(currency)
-    val isPositive = userBalance >= 0
-    val balanceColor = if (isPositive) AccentGreen else Color(0xFFFF5252)
-    val badgeBg = if (isPositive) Color(0xFF0F261E) else Color(0xFF2D1619)
-    val badgeDot = if (isPositive) AccentGreen else Color(0xFFFF5252)
-    val badgeText = if (isPositive) "Jesteś na plusie" else "Do oddania"
-    val statusText = if (isPositive) "Inni są Ci winni pieniądze" else "Masz zaległości do spłaty"
-    val formattedBalance = if (isPositive) {
-        "+${String.format(java.util.Locale.GERMANY, "%.2f", userBalance)}"
-    } else {
-        String.format(java.util.Locale.GERMANY, "%.2f", userBalance)
+    val state = balanceState(userBalance)
+    val isSettled = state == BalanceState.SETTLED
+    val isPositive = state == BalanceState.POSITIVE
+    val balanceColor = when {
+        isSettled -> TextWhite
+        isPositive -> AccentGreen
+        else -> Color(0xFFFF5252)
     }
+    val badgeBg = when {
+        isSettled -> BtnDark
+        isPositive -> Color(0xFF0F261E)
+        else -> Color(0xFF2D1619)
+    }
+    val badgeDot = if (isSettled) TextSecondary else balanceColor
+    val badgeText = when {
+        isSettled -> "Rozliczone"
+        isPositive -> "Jesteś na plusie"
+        else -> "Do oddania"
+    }
+    val statusText = when {
+        isSettled -> "Nikt nikomu nic nie jest winien"
+        isPositive -> "Inni są Ci winni pieniądze"
+        else -> "Masz zaległości do spłaty"
+    }
+    val formattedBalance = formatSignedBalance(userBalance)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -759,6 +776,7 @@ private fun QuickActionsBar(
             onClick = onAddExpenseClick,
             colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
             shape = RoundedCornerShape(999.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
                 .weight(1.3f)
                 .height(48.dp)
@@ -774,7 +792,9 @@ private fun QuickActionsBar(
                 text = "Wydatek",
                 color = DarkBtnText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 14.sp,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -783,6 +803,7 @@ private fun QuickActionsBar(
             onClick = onSettleUpClick,
             colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
             shape = RoundedCornerShape(999.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
                 .weight(1.1f)
                 .height(48.dp)
@@ -798,7 +819,9 @@ private fun QuickActionsBar(
                 text = "Ureguluj",
                 color = TextWhite,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
+                fontSize = 13.sp,
+                maxLines = 1,
+                softWrap = false
             )
         }
 

@@ -83,6 +83,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.BalanceState
+import com.example.settlr.data.model.balanceState
+import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GROUP_EMOJI_OPTIONS
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
@@ -886,13 +889,12 @@ fun GroupManagementScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             // Current balance info
-                            val isPos = group.userBalance >= 0
-                            val formattedBalance = if (isPos) {
-                                "+${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} ${group.currency}"
-                            } else {
-                                "${String.format(java.util.Locale.GERMANY, "%.2f", group.userBalance)} ${group.currency}"
+                            val formattedBalance = "${formatSignedBalance(group.userBalance)} ${group.currency}"
+                            val balanceColor = when (balanceState(group.userBalance)) {
+                                BalanceState.POSITIVE -> AccentGreen
+                                BalanceState.NEGATIVE -> ExpenseRed
+                                BalanceState.SETTLED -> TextWhite
                             }
-                            val balanceColor = if (isPos) AccentGreen else ExpenseRed
 
                             Box(
                                 modifier = Modifier
