@@ -3,10 +3,13 @@ package com.example.settlr.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.currentEpochDay
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
+import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.withExpenses
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +34,8 @@ data class GroupUiState(
  * ViewModel responsible for loading, creating, updating, leaving and deleting billing groups.
  */
 class GroupViewModel(
-    private val repository: GroupRepository = GroupRepository()
+    private val repository: GroupRepository = GroupRepository(),
+    private val expenseRepository: ExpenseRepository = ExpenseRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(GroupUiState())
@@ -49,8 +53,9 @@ class GroupViewModel(
             val result = repository.getGroups()
             result.fold(
                 onSuccess = { groups ->
+                    val withExpenses = attachExpenses(groups)
                     _uiState.update {
-                        it.copy(isLoading = false, groups = groups)
+                        it.copy(isLoading = false, groups = withExpenses)
                     }
                 },
                 onFailure = { error ->
@@ -66,6 +71,23 @@ class GroupViewModel(
                     }
                 }
             )
+        }
+    }
+
+    /**
+     * Loads expenses of [groups] and fills their totals, balance and expense lists.
+     * Groups are still shown (without expenses) when expenses cannot be fetched.
+     */
+    private suspend fun attachExpenses(groups: List<GroupDashboardState>): List<GroupDashboardState> {
+        if (groups.isEmpty()) return groups
+        val expenses = expenseRepository.getExpenses(groups.map { it.id }).getOrNull() ?: return groups
+        val currentUserId = SessionManager.currentUserId
+        val otherPayers = expenses.map { it.paidBy }.filter { it != currentUserId }
+        val names = repository.getUserDisplayNames(otherPayers)
+        val today = currentEpochDay()
+        val byGroup = expenses.groupBy { it.groupId }
+        return groups.map { group ->
+            group.withExpenses(byGroup[group.id].orEmpty(), currentUserId, names, today)
         }
     }
 

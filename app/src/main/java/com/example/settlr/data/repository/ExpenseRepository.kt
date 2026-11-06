@@ -1,0 +1,93 @@
+package com.example.settlr.data.repository
+
+import com.example.settlr.data.model.NewExpense
+import com.example.settlr.data.model.centsToDecimal
+import com.example.settlr.data.remote.ApiClient
+import com.example.settlr.data.remote.CreateExpenseRpcRequest
+import com.example.settlr.data.remote.CreateExpenseSplitParam
+import com.example.settlr.data.remote.ExpenseApiService
+import com.example.settlr.data.remote.ExpenseDto
+import com.google.gson.JsonParser
+import retrofit2.Response
+
+/**
+ * Saves and reads group expenses in Supabase.
+ */
+class ExpenseRepository(
+    private val apiService: ExpenseApiService = ApiClient.expenseApiService
+) {
+
+    /**
+     * Saves [expense] with its splits via the create_expense RPC.
+     * @return the id of the created expense.
+     */
+    suspend fun createExpense(expense: NewExpense): Result<String> {
+        if (expense.shares.isEmpty() || expense.shares.sumOf { it.amountCents } != expense.amountCents) {
+            return Result.failure(IllegalArgumentException("Podział wydatku nie sumuje się do kwoty wydatku"))
+        }
+        return try {
+            val response = apiService.createExpense(expense.toRpcRequest())
+            if (response.isSuccessful) {
+                val id = response.body()
+                if (id.isNullOrBlank()) {
+                    Result.failure(Exception("Serwer nie zwrócił identyfikatora wydatku"))
+                } else {
+                    Result.success(id)
+                }
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd zapisu wydatku")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Fetches expenses with splits for the given groups (newest first). */
+    suspend fun getExpenses(groupIds: List<String>): Result<List<ExpenseDto>> {
+        if (groupIds.isEmpty()) return Result.success(emptyList())
+        return try {
+            val response = apiService.getExpenses("in.(${groupIds.joinToString(",")})")
+            if (response.isSuccessful) {
+                Result.success(response.body() ?: emptyList())
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd pobierania wydatków")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun errorMessage(response: Response<*>, fallback: String): String {
+        val raw = response.errorBody()?.string().orEmpty()
+        val json = try {
+            JsonParser.parseString(raw).takeIf { it.isJsonObject }?.asJsonObject
+        } catch (_: Exception) {
+            null
+        }
+        val code = json?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
+        if (code == "PGRST202" || (response.code() == 404 && raw.contains("create_expense"))) {
+            return "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase."
+        }
+        return json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: "$fallback (kod ${response.code()})"
+    }
+}
+
+private fun NewExpense.toRpcRequest() = CreateExpenseRpcRequest(
+    groupId = groupId,
+    title = title,
+    description = description,
+    amount = centsToDecimal(amountCents),
+    currency = currency,
+    paidBy = paidBy,
+    splitMethod = splitMethod.apiValue,
+    category = category,
+    splits = shares.map {
+        CreateExpenseSplitParam(
+            userId = it.userId,
+            shareAmount = centsToDecimal(it.amountCents),
+            sharePercent = it.percent,
+            shareWeight = it.weight
+        )
+    }
+)

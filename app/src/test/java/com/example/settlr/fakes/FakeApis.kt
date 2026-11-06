@@ -1,0 +1,81 @@
+package com.example.settlr.fakes
+
+import com.example.settlr.data.remote.AddGroupMemberRequest
+import com.example.settlr.data.remote.CreateExpenseRpcRequest
+import com.example.settlr.data.remote.CreateGroupRequest
+import com.example.settlr.data.remote.DeleteGroupRpcRequest
+import com.example.settlr.data.remote.ExpenseApiService
+import com.example.settlr.data.remote.ExpenseDto
+import com.example.settlr.data.remote.GroupApiService
+import com.example.settlr.data.remote.GroupDto
+import com.example.settlr.data.remote.GroupMemberDto
+import com.example.settlr.data.remote.JoinGroupRpcRequest
+import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
+import com.example.settlr.data.remote.UpdateGroupRequest
+import com.example.settlr.data.remote.UserSearchResultDto
+import kotlinx.coroutines.CompletableDeferred
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Response
+
+fun <T> jsonError(code: Int, body: String = ""): Response<T> =
+    Response.error(code, body.toResponseBody("application/json".toMediaType()))
+
+/** Scriptable [ExpenseApiService]. */
+class FakeExpenseApiService : ExpenseApiService {
+    var createResult: () -> Response<String> = { Response.success("expense-1") }
+    var getResult: () -> Response<List<ExpenseDto>> = { Response.success(emptyList()) }
+    var createGate: CompletableDeferred<Unit>? = null
+
+    val createRequests = mutableListOf<CreateExpenseRpcRequest>()
+    val getFilters = mutableListOf<String>()
+
+    override suspend fun createExpense(request: CreateExpenseRpcRequest): Response<String> {
+        createRequests += request
+        createGate?.await()
+        return createResult()
+    }
+
+    override suspend fun getExpenses(groupIdFilter: String): Response<List<ExpenseDto>> {
+        getFilters += groupIdFilter
+        return getResult()
+    }
+}
+
+/** [GroupApiService] fake: only the read endpoints used by expenses are scriptable. */
+class FakeGroupApiService : GroupApiService {
+    var groups: () -> Response<List<GroupDto>> = { Response.success(emptyList()) }
+    var groupById: (String) -> Response<List<GroupDto>> = { Response.success(emptyList()) }
+    var users: (String) -> Response<List<UserSearchResultDto>> = { Response.success(emptyList()) }
+    val userFilters = mutableListOf<String>()
+
+    override suspend fun getGroups() = groups()
+    override suspend fun getGroupById(idFilter: String) = groupById(idFilter)
+    override suspend fun getUsersByIds(idFilter: String, select: String): Response<List<UserSearchResultDto>> {
+        userFilters += idFilter
+        return users(idFilter)
+    }
+
+    override suspend fun createGroup(request: CreateGroupRequest): Response<List<GroupDto>> = TODO()
+    override suspend fun updateGroup(idFilter: String, request: UpdateGroupRequest): Response<List<GroupDto>> = TODO()
+    override suspend fun deleteGroup(idFilter: String): Response<List<GroupDto>> = TODO()
+    override suspend fun deleteGroupRpc(request: DeleteGroupRpcRequest): Response<Void> = TODO()
+    override suspend fun joinGroupRpc(request: JoinGroupRpcRequest): Response<Map<String, Any>?> = TODO()
+    override suspend fun deleteGroupMembers(groupIdFilter: String): Response<Void> = TODO()
+    override suspend fun leaveGroup(groupIdFilter: String, userIdFilter: String): Response<List<GroupMemberDto>> = TODO()
+    override suspend fun addGroupMember(member: AddGroupMemberRequest): Response<Void> = TODO()
+    override suspend fun searchUsers(orFilter: String, select: String, limit: Int): Response<List<UserSearchResultDto>> = TODO()
+    override suspend fun removeGroupMemberRpc(request: RemoveGroupMemberRpcRequest): Response<Void> = TODO()
+}
+
+fun groupDto(id: String, name: String = "🏔️ Tatry", currency: String = "PLN", memberIds: List<String>, owner: String? = memberIds.firstOrNull()) =
+    GroupDto(
+        id = id,
+        name = name,
+        description = null,
+        currency = currency,
+        createdBy = owner,
+        createdAt = null,
+        updatedAt = null,
+        members = memberIds.map { GroupMemberDto(groupId = id, userId = it, role = if (it == owner) "owner" else "member", joinedAt = null) }
+    )

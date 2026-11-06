@@ -55,4 +55,5 @@ object ApiClient {
 
     val authApiService: AuthApiService by lazy { retrofit.create(AuthApiService::class.java) }
     val groupApiService: GroupApiService by lazy { retrofit.create(GroupApiService::class.java) }
+    val expenseApiService: ExpenseApiService by lazy { retrofit.create(ExpenseApiService::class.java) }
 }
