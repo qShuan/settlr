@@ -861,7 +861,7 @@ fun GroupManagementScreen(
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(BtnDark)
                                         .clickable(enabled = !isLeaving) {
-                                            if (kotlin.math.abs(group.userBalance) > 0.001) {
+                                            if (balanceState(group.userBalance) != BalanceState.SETTLED) {
                                                 Toast.makeText(context, "Aby opuścić grupę, wyzeruj najpierw swoje saldo", Toast.LENGTH_SHORT).show()
                                             } else {
                                                 showLeaveConfirmDialog = true
@@ -922,7 +922,9 @@ fun GroupManagementScreen(
                                             ) {
                                                 append(formattedBalance)
                                             }
-                                            append(" (rozlicz najpierw)")
+                                            if (balanceState(group.userBalance) != BalanceState.SETTLED) {
+                                                append(" (rozlicz najpierw)")
+                                            }
                                         },
                                         color = TextSecondary,
                                         fontSize = 12.sp
