@@ -53,6 +53,14 @@ val BorderFocused = ElectricEmerald
 val TabContainer = SurfaceBase
 val TabSelected = CardSheet
 
+// Add expense screen (Figma "Dodaj Wydatek")
+val SurfaceContainer = Color(0xFF1A1C20)
+val SurfaceContainerHigh = Color(0xFF1E2024)
+val SurfaceContainerHighest = Color(0xFF282A2E)
+val OnSurface = Color(0xFFE2E2E8)
+val OnSurfaceVariant = Color(0xFFBACBBE)
+val MintText = Color(0xFF6DFFBA)
+
 // Text colors
 val TextWhite = Color(0xFFFFFFFF)
 val TextSecondary = Color(0xFF94A3B8)

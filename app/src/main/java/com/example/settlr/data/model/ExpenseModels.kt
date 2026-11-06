@@ -164,8 +164,22 @@ data class NewExpense(
 const val DEFAULT_EXPENSE_CATEGORY = "Inne"
 const val MAX_EXPENSE_TITLE_LENGTH = 100
 
-/** Categories offered when adding an expense (stored in expenses.category). */
-val EXPENSE_CATEGORIES: List<String> = listOf(
-    "Jedzenie", "Zakupy", "Nocleg", "Transport", "Paliwo",
-    "Rozrywka", "Rachunki", "Czynsz", DEFAULT_EXPENSE_CATEGORY
+private val CATEGORY_EMOJI: Map<String, String> = linkedMapOf(
+    "Zakupy" to "🛒",
+    "Jedzenie" to "🍔",
+    "Paliwo" to "⛽",
+    "Bilety" to "🎟️",
+    "Nocleg" to "🏠",
+    "Transport" to "🚗",
+    "Rozrywka" to "🎉",
+    "Rachunki" to "🧾",
+    "Czynsz" to "🔑",
+    DEFAULT_EXPENSE_CATEGORY to "📦"
 )
+
+/** Categories offered when adding an expense (stored in expenses.category). */
+val EXPENSE_CATEGORIES: List<String> = CATEGORY_EMOJI.keys.toList()
+
+/** Emoji shown next to a category; unknown categories use the one of [DEFAULT_EXPENSE_CATEGORY]. */
+fun categoryEmoji(category: String): String =
+    CATEGORY_EMOJI[category] ?: CATEGORY_EMOJI.getValue(DEFAULT_EXPENSE_CATEGORY)

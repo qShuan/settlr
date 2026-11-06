@@ -1,0 +1,978 @@
+package com.example.settlr.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.settlr.R
+import com.example.settlr.data.model.EXPENSE_CATEGORIES
+import com.example.settlr.data.model.ExpenseShare
+import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.SplitMethod
+import com.example.settlr.data.model.categoryEmoji
+import com.example.settlr.data.model.formatCurrencySymbol
+import com.example.settlr.data.model.formatMoney
+import com.example.settlr.data.model.parseAmountToCents
+import com.example.settlr.ui.theme.DarkButtonText
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.MintText
+import com.example.settlr.ui.theme.OnSurface
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.viewmodels.AddExpenseUiState
+import com.example.settlr.ui.viewmodels.AddExpenseViewModel
+import com.example.settlr.ui.viewmodels.ParticipantInput
+
+private val SectionShape = RoundedCornerShape(32.dp)
+private val TileShape = RoundedCornerShape(16.dp)
+private val MintTint = MintText.copy(alpha = 0.10f)
+
+/**
+ * Add-expense flow for [group]: owns the [AddExpenseViewModel], reports errors as toasts
+ * and calls [onSaved] once the expense is stored.
+ */
+@Composable
+fun AddExpenseRoute(
+    group: GroupDashboardState,
+    userInitials: String,
+    onClose: () -> Unit,
+    onSaved: () -> Unit,
+    viewModel: AddExpenseViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(group.id) { viewModel.start(group) }
+
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearError()
+        }
+    }
+
+    LaunchedEffect(state.isSaved) {
+        if (state.isSaved) {
+            viewModel.consumeSaved()
+            onSaved()
+        }
+    }
+
+    AddExpenseScreen(
+        state = state,
+        userInitials = userInitials,
+        onClose = onClose,
+        onTitleChange = viewModel::onTitleChange,
+        onAmountChange = viewModel::onAmountChange,
+        onDescriptionChange = viewModel::onDescriptionChange,
+        onCategorySelected = viewModel::onCategorySelected,
+        onPayerSelected = viewModel::onPayerSelected,
+        onSplitMethodSelected = viewModel::onSplitMethodSelected,
+        onParticipantToggled = viewModel::onParticipantToggled,
+        onShareInputChange = { userId, value ->
+            when (state.splitMethod) {
+                SplitMethod.EXACT -> viewModel.onExactAmountChange(userId, value)
+                SplitMethod.PERCENT -> viewModel.onPercentChange(userId, value)
+                SplitMethod.SHARES -> viewModel.onWeightChange(userId, value)
+                SplitMethod.EQUAL -> Unit
+            }
+        },
+        onSubmit = viewModel::submit
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddExpenseScreen(
+    state: AddExpenseUiState,
+    userInitials: String,
+    onClose: () -> Unit,
+    onTitleChange: (String) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
+    onCategorySelected: (String) -> Unit,
+    onPayerSelected: (String) -> Unit,
+    onSplitMethodSelected: (SplitMethod) -> Unit,
+    onParticipantToggled: (String) -> Unit,
+    onShareInputChange: (userId: String, value: String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currency = state.group?.currency ?: "PLN"
+    val amountCents = parseAmountToCents(state.amountText)?.takeIf { it > 0 && state.amountError == null }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = SurfaceBase,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(R.drawable.settlr_logo),
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Dodaj Wydatek", color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć", tint = OnSurface)
+                    }
+                },
+                actions = {
+                    InitialsAvatar(userInitials, size = 32, modifier = Modifier.padding(end = 16.dp))
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceBase)
+            )
+        },
+        bottomBar = {
+            SubmitButton(
+                amountText = amountCents?.let { formatMoney(it, currency).replace(formatCurrencySymbol(currency), currency) },
+                isSaving = state.isSaving,
+                isEnabled = state.canSubmit,
+                onClick = onSubmit,
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            item {
+                ActionBar(
+                    groupName = state.group?.groupName.orEmpty(),
+                    isSaving = state.isSaving,
+                    isEnabled = state.canSubmit,
+                    onClose = onClose,
+                    onSave = onSubmit
+                )
+            }
+            item {
+                AmountCard(
+                    amountText = state.amountText,
+                    currency = currency,
+                    amountError = state.amountError,
+                    onAmountChange = onAmountChange
+                )
+            }
+            item {
+                TitleAndCategoryCard(
+                    title = state.title,
+                    category = state.category,
+                    onTitleChange = onTitleChange,
+                    onCategorySelected = onCategorySelected
+                )
+            }
+            item {
+                PayerCard(
+                    participants = state.participants,
+                    payerId = state.payerId,
+                    isLoading = state.isLoadingMembers,
+                    onPayerSelected = onPayerSelected
+                )
+            }
+            item {
+                SplitCard(
+                    state = state,
+                    currency = currency,
+                    amountCents = amountCents,
+                    onSplitMethodSelected = onSplitMethodSelected,
+                    onParticipantToggled = onParticipantToggled,
+                    onShareInputChange = onShareInputChange
+                )
+            }
+            item {
+                NoteCard(description = state.description, onDescriptionChange = onDescriptionChange)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionBar(
+    groupName: String,
+    isSaving: Boolean,
+    isEnabled: Boolean,
+    onClose: () -> Unit,
+    onSave: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(SurfaceContainerHighest)
+                .clickable(role = Role.Button, onClick = onClose)
+                .semantics { contentDescription = "Anuluj" },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Close, contentDescription = null, tint = OnSurface, modifier = Modifier.size(18.dp))
+        }
+
+        Row(
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Outlined.Groups, contentDescription = null, tint = MintText, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = groupName,
+                color = OnSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(primaryButtonColor(isEnabled || isSaving))
+                .clickable(enabled = !isSaving, role = Role.Button, onClick = onSave)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isSaving) {
+                CircularProgressIndicator(color = DarkButtonText, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            } else {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(14.dp))
+            }
+            Spacer(Modifier.width(6.dp))
+            Text("Zapisz", color = DarkButtonText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun AmountCard(
+    amountText: String,
+    currency: String,
+    amountError: String?,
+    onAmountChange: (String) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SectionShape)
+            .background(SurfaceContainer)
+    ) {
+        // Soft glows from the design (radial gradients instead of blur, which needs API 31)
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 48.dp, y = (-48).dp)
+                .size(160.dp)
+                .background(Brush.radialGradient(listOf(MintText.copy(alpha = 0.12f), Color.Transparent)))
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-40).dp, y = 40.dp)
+                .size(140.dp)
+                .background(Brush.radialGradient(listOf(Color(0xFF51E1A5).copy(alpha = 0.12f), Color.Transparent)))
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "KWOTA TRANSAKCJI",
+                color = OnSurfaceVariant,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.6.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = onAmountChange,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    textStyle = TextStyle(
+                        color = MintText,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1).sp,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(MintText),
+                    modifier = Modifier
+                        .width(IntrinsicSize.Min)
+                        .widthIn(min = 96.dp, max = 224.dp)
+                        .semantics { contentDescription = "Kwota transakcji" },
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (amountText.isEmpty()) {
+                                Text(
+                                    "0,00",
+                                    color = MintText.copy(alpha = 0.35f),
+                                    fontSize = 40.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-1).sp
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    currency,
+                    color = MintText.copy(alpha = 0.7f),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (amountError != null) {
+                Text(amountError, color = ExpenseRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            } else {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(SurfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Auto-przeliczenie aktywne",
+                        color = OnSurfaceVariant,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.44.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleAndCategoryCard(
+    title: String,
+    category: String,
+    onTitleChange: (String) -> Unit,
+    onCategorySelected: (String) -> Unit
+) {
+    SectionCard(verticalSpacing = 12) {
+        Column {
+            SectionLabel("OPIS WYDATKU")
+            Spacer(Modifier.height(8.dp))
+            InputRow(
+                icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                value = title,
+                placeholder = "Np. Zakupy spożywcze",
+                onValueChange = onTitleChange,
+                contentDescription = "Opis wydatku"
+            )
+        }
+        Column {
+            Text(
+                "Kategoria",
+                color = OnSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.44.sp,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(EXPENSE_CATEGORIES) { item ->
+                    val selected = item == category
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) MintText.copy(alpha = 0.15f) else SurfaceContainerHigh)
+                            .clickable(role = Role.RadioButton) { onCategorySelected(item) }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(categoryEmoji(item), fontSize = 15.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            item,
+                            color = if (selected) MintText else OnSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.24.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PayerCard(
+    participants: List<ParticipantInput>,
+    payerId: String?,
+    isLoading: Boolean,
+    onPayerSelected: (String) -> Unit
+) {
+    SectionCard(verticalSpacing = 12) {
+        SectionHeader(icon = Icons.Outlined.AccountBalanceWallet, title = "Kto zapłacił?")
+        if (isLoading) {
+            LoadingRow()
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 4.dp)
+            ) {
+                items(participants, key = { it.userId }) { person ->
+                    val selected = person.userId == payerId
+                    Column(
+                        modifier = Modifier
+                            .clip(TileShape)
+                            .background(if (selected) MintTint else SurfaceContainerHigh)
+                            .clickable(role = Role.RadioButton) { onPayerSelected(person.userId) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .widthIn(min = 52.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box {
+                            InitialsAvatar(person.initials, size = 48, highlighted = selected)
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .offset(x = 4.dp, y = 4.dp)
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(ElectricEmerald),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(12.dp))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            person.name,
+                            color = if (selected) MintText else OnSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.44.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 72.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitCard(
+    state: AddExpenseUiState,
+    currency: String,
+    amountCents: Long?,
+    onSplitMethodSelected: (SplitMethod) -> Unit,
+    onParticipantToggled: (String) -> Unit,
+    onShareInputChange: (String, String) -> Unit
+) {
+    val shares: Map<String, ExpenseShare> = state.preview.associateBy { it.userId }
+    val perPerson = state.preview.takeIf { state.splitMethod == SplitMethod.EQUAL && it.isNotEmpty() }
+        ?.let { formatMoney(it.minOf { share -> share.amountCents }, currency) }
+
+    SectionCard(verticalSpacing = 16) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SectionHeader(icon = Icons.Outlined.PieChart, title = "Jak podzielić wydatek?")
+            if (perPerson != null) {
+                Text(
+                    "$perPerson / os.",
+                    color = MintText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.44.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MintTint)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        SplitMethodSelector(selected = state.splitMethod, onSelected = onSplitMethodSelected)
+
+        if (state.isLoadingMembers) {
+            LoadingRow()
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.participants.forEach { person ->
+                    SplitMemberRow(
+                        person = person,
+                        method = state.splitMethod,
+                        share = shares[person.userId],
+                        currency = currency,
+                        showAmounts = amountCents != null,
+                        onToggle = { onParticipantToggled(person.userId) },
+                        onInputChange = { onShareInputChange(person.userId, it) }
+                    )
+                }
+            }
+        }
+
+        state.splitError?.let {
+            Text(it, color = ExpenseRed, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SplitMethodSelector(selected: SplitMethod, onSelected: (SplitMethod) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(SurfaceContainerHigh)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        SplitMethod.entries.forEach { method ->
+            val isSelected = method == selected
+            val color = if (isSelected) DarkButtonText else OnSurfaceVariant
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (isSelected) ElectricEmerald else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelected(method) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                when (method) {
+                    SplitMethod.EQUAL -> Icon(Icons.Filled.DragHandle, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+                    SplitMethod.EXACT -> Text("123", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    SplitMethod.PERCENT -> Text("%", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    SplitMethod.SHARES -> Icon(Icons.Filled.Balance, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    method.label,
+                    color = color,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.44.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private val SplitMethod.label: String
+    get() = when (this) {
+        SplitMethod.EQUAL -> "Równo"
+        SplitMethod.EXACT -> "Kwota"
+        SplitMethod.PERCENT -> "Procent"
+        SplitMethod.SHARES -> "Wagi"
+    }
+
+@Composable
+private fun SplitMemberRow(
+    person: ParticipantInput,
+    method: SplitMethod,
+    share: ExpenseShare?,
+    currency: String,
+    showAmounts: Boolean,
+    onToggle: () -> Unit,
+    onInputChange: (String) -> Unit
+) {
+    val shareText = share?.let { formatMoney(it.amountCents, currency) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (person.isSelected) 1f else 0.55f)
+            .clip(TileShape)
+            .background(SurfaceContainerHigh)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        InitialsAvatar(person.initials, size = 36)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(person.name, color = OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    !person.isSelected -> "Nie uczestniczy"
+                    method != SplitMethod.EQUAL && showAmounts && shareText != null -> shareText
+                    else -> "Udział w kosztach"
+                },
+                color = OnSurfaceVariant,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        if (method == SplitMethod.EQUAL) {
+            if (person.isSelected && showAmounts && shareText != null) {
+                Text(shareText, color = MintText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else if (person.isSelected) {
+            ShareInput(
+                value = when (method) {
+                    SplitMethod.EXACT -> person.exactAmount
+                    SplitMethod.PERCENT -> person.percent
+                    else -> person.weight
+                },
+                suffix = when (method) {
+                    SplitMethod.EXACT -> formatCurrencySymbol(currency)
+                    SplitMethod.PERCENT -> "%"
+                    else -> "×"
+                },
+                contentDescription = "Udział: ${person.name}",
+                onValueChange = onInputChange
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        SelectionBox(checked = person.isSelected, label = person.name, onToggle = onToggle)
+    }
+}
+
+@Composable
+private fun ShareInput(value: String, suffix: String, contentDescription: String, onValueChange: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(SurfaceContainerHighest)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = TextStyle(color = MintText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End),
+            cursorBrush = SolidColor(MintText),
+            modifier = Modifier
+                .width(64.dp)
+                .semantics { this.contentDescription = contentDescription },
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    if (value.isEmpty()) Text("0", color = OnSurfaceVariant.copy(alpha = 0.5f), fontSize = 15.sp)
+                    inner()
+                }
+            }
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(suffix, color = OnSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SelectionBox(checked: Boolean, label: String, onToggle: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .semantics { contentDescription = if (checked) "Wyklucz: $label" else "Uwzględnij: $label" },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(RoundedCornerShape(2.5.dp))
+                .background(if (checked) MintText else Color.Transparent)
+                .border(BorderStroke(1.5.dp, if (checked) MintText else OnSurfaceVariant), RoundedCornerShape(2.5.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) Icon(Icons.Filled.Check, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun NoteCard(description: String, onDescriptionChange: (String) -> Unit) {
+    SectionCard(verticalSpacing = 8) {
+        SectionLabel("NOTATKA")
+        InputRow(
+            icon = Icons.AutoMirrored.Outlined.Notes,
+            value = description,
+            placeholder = "Np. Kiełbaski, chleb...",
+            onValueChange = onDescriptionChange,
+            contentDescription = "Notatka",
+            singleLine = false
+        )
+    }
+}
+
+@Composable
+private fun SubmitButton(
+    amountText: String?,
+    isSaving: Boolean,
+    isEnabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(primaryButtonColor(isEnabled || isSaving))
+            .clickable(enabled = !isSaving, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (isSaving) {
+            CircularProgressIndicator(color = DarkButtonText, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else {
+            Icon(Icons.Filled.Payments, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Zatwierdź wydatek", color = DarkButtonText, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+            if (amountText != null) {
+                Text("($amountText)", color = DarkButtonText, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+            }
+        }
+    }
+}
+
+// ---------- small building blocks ----------
+
+/** Primary buttons stay tappable while the form is incomplete (tapping explains what is missing), just dimmed. */
+private fun primaryButtonColor(enabled: Boolean): Color =
+    if (enabled) ElectricEmerald else ElectricEmerald.copy(alpha = 0.55f)
+
+@Composable
+private fun SectionCard(verticalSpacing: Int, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SectionShape)
+            .background(SurfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SectionHeader(icon: ImageVector, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MintText, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(title, color = OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = OnSurfaceVariant,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.55.sp,
+        modifier = Modifier.padding(start = 4.dp)
+    )
+}
+
+@Composable
+private fun InputRow(
+    icon: ImageVector,
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    contentDescription: String,
+    singleLine: Boolean = true
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else 4,
+            textStyle = TextStyle(color = OnSurface, fontSize = 16.sp),
+            cursorBrush = SolidColor(MintText),
+            modifier = Modifier
+                .weight(1f)
+                .semantics { this.contentDescription = contentDescription },
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) Text(placeholder, color = OnSurfaceVariant.copy(alpha = 0.6f), fontSize = 16.sp)
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InitialsAvatar(initials: String, size: Int, modifier: Modifier = Modifier, highlighted: Boolean = false) {
+    Box(
+        modifier = modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(if (highlighted) Color(0xFF0F3B2E) else SurfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            initials,
+            color = if (highlighted) MintText else OnSurface,
+            fontSize = (size * 0.33f).sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun LoadingRow() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = MintText, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+    }
+}
+
+// ---------- preview ----------
+
+@Preview(showBackground = true, backgroundColor = 0xFF111317, heightDp = 1400)
+@Composable
+private fun AddExpenseScreenPreview() {
+    val participants = listOf(
+        ParticipantInput("me", "Ty", "TY"),
+        ParticipantInput("k", "Kasia", "KM"),
+        ParticipantInput("t", "Tomek", "TK"),
+        ParticipantInput("p", "Piotr", "PW")
+    )
+    AddExpenseScreen(
+        state = AddExpenseUiState(
+            group = GroupDashboardState(id = "g", groupName = "Wyjazd w Tatry", currency = "PLN"),
+            title = "Zakupy spożywcze Biedronka",
+            amountText = "184,00",
+            category = "Zakupy",
+            payerId = "me",
+            participants = participants,
+            preview = participants.map { ExpenseShare(it.userId, 4600) }
+        ),
+        userInitials = "JK",
+        onClose = {},
+        onTitleChange = {},
+        onAmountChange = {},
+        onDescriptionChange = {},
+        onCategorySelected = {},
+        onPayerSelected = {},
+        onSplitMethodSelected = {},
+        onParticipantToggled = {},
+        onShareInputChange = { _, _ -> },
+        onSubmit = {}
+    )
+}

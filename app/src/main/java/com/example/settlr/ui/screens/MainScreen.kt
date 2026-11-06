@@ -54,6 +54,7 @@ fun MainScreen(
     var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showJoinQrDialog by remember { mutableStateOf(false) }
+    var addingExpenseGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -127,6 +128,27 @@ fun MainScreen(
             Toast.makeText(context, "Grupa została utworzona!", Toast.LENGTH_SHORT).show()
             groupViewModel.consumeGroupCreatedEvent()
         }
+    }
+
+    // If adding an expense to a group, show the AddExpenseScreen
+    if (addingExpenseGroup != null) {
+        val targetGroup = groupsList.find { it.id == addingExpenseGroup?.id } ?: addingExpenseGroup!!
+        BackHandler {
+            addingExpenseGroup = null
+        }
+
+        AddExpenseRoute(
+            group = targetGroup,
+            userInitials = userInitials,
+            onClose = { addingExpenseGroup = null },
+            onSaved = {
+                addingExpenseGroup = null
+                expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
+                groupViewModel.loadGroups(silent = true)
+                Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
+            }
+        )
+        return
     }
 
     // If adding a participant to a group, show the AddParticipantScreen
@@ -278,7 +300,7 @@ fun MainScreen(
                             managingGroup = group
                         },
                         onAddExpenseClick = { group ->
-                            Toast.makeText(context, "Przejście do ekranu wydatku dla grupy: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            addingExpenseGroup = group
                         },
                         onSettleUpClick = { group ->
                             Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
@@ -326,11 +348,7 @@ fun MainScreen(
             onDismissRequest = { showSelectGroupSheet = false },
             onGroupSelected = { chosenGroup ->
                 showSelectGroupSheet = false
-                Toast.makeText(
-                    context,
-                    "Przejście do ekranu wydatku dla grupy: ${chosenGroup.groupName}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                addingExpenseGroup = chosenGroup
             },
             onQuickPersonSelected = { personName ->
                 showSelectGroupSheet = false

@@ -154,7 +154,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text) from public;
+revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text) from public, anon;
 grant execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text) to authenticated;
 
 -- 5. Let PostgREST pick up the new function and columns immediately

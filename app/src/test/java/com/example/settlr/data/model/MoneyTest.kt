@@ -149,4 +149,25 @@ class MoneyTest {
         assertEquals(EXPENSE_CATEGORIES.size, EXPENSE_CATEGORIES.toSet().size)
         assertEquals(DEFAULT_EXPENSE_CATEGORY, EXPENSE_CATEGORIES.last())
     }
+
+    @Test
+    fun expenseCategories_startWithTheOrderFromTheDesign() {
+        assertEquals(listOf("Zakupy", "Jedzenie", "Paliwo", "Bilety", "Nocleg"), EXPENSE_CATEGORIES.take(5))
+    }
+
+    @Test
+    fun categoryEmoji_everyCategoryHasItsOwnEmoji() {
+        assertEquals("🛒", categoryEmoji("Zakupy"))
+        assertEquals("🍔", categoryEmoji("Jedzenie"))
+        assertEquals("⛽", categoryEmoji("Paliwo"))
+        assertEquals("🎟️", categoryEmoji("Bilety"))
+        assertEquals("🏠", categoryEmoji("Nocleg"))
+        val emojis = EXPENSE_CATEGORIES.map(::categoryEmoji)
+        assertEquals(emojis.size, emojis.toSet().size)
+    }
+
+    @Test
+    fun categoryEmoji_unknownCategory_usesDefaultEmoji() {
+        assertEquals(categoryEmoji(DEFAULT_EXPENSE_CATEGORY), categoryEmoji("Kosmos"))
+    }
 }
