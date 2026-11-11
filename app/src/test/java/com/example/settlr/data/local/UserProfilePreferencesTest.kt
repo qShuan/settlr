@@ -102,5 +102,13 @@ class UserProfilePreferencesTest {
         assertEquals(1, UserProfilePreferences.calculateInSampleSize(800, 600, 512))
         assertEquals(4, UserProfilePreferences.calculateInSampleSize(4000, 3000, 512))
     }
+
+    @Test
+    fun `UserProfileSettings disables biometric lock by default`() {
+        val defaults = UserProfileSettings()
+        assertEquals("PLN", defaults.defaultCurrency)
+        assertTrue(defaults.pushNotificationsEnabled)
+        org.junit.Assert.assertFalse(defaults.biometricsEnabled)
+    }
 }
 

@@ -5,6 +5,7 @@ import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUser
 import kotlinx.coroutines.Dispatchers
@@ -230,14 +231,17 @@ class FakeAuthApiService : AuthApiService {
     var healthResult: Response<Map<String, Any>> = Response.success(emptyMap())
     var signUpResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var loginResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var refreshResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var resolvedEmail: String? = null
 
     var signUpCalled = false
     var loginCalled = false
+    var refreshCalled = false
     var emailForUsernameCalled = false
 
     var lastSignUpRequest: SupabaseSignUpRequest? = null
     var lastLoginRequest: SupabaseLoginRequest? = null
+    var lastRefreshRequest: SupabaseRefreshTokenRequest? = null
     var lastEmailForUsernameRequest: EmailForUsernameRequest? = null
 
     override suspend fun healthCheck(): Response<Map<String, Any>> {
@@ -254,6 +258,12 @@ class FakeAuthApiService : AuthApiService {
         loginCalled = true
         lastLoginRequest = request
         return loginResult
+    }
+
+    override suspend fun refreshToken(request: SupabaseRefreshTokenRequest): Response<SupabaseAuthResponse> {
+        refreshCalled = true
+        lastRefreshRequest = request
+        return refreshResult
     }
 
     override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {

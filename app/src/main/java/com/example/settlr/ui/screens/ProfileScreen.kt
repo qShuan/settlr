@@ -64,8 +64,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.local.BiometricAvailability
+import com.example.settlr.data.local.BiometricLockController
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
+import com.example.settlr.data.local.authenticateWithBiometrics
+import com.example.settlr.data.local.biometricUnavailableMessage
+import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
@@ -165,6 +170,7 @@ fun ProfileScreen(
     }
     val launchAvatarPicker = {
         if (!isUploadingAvatar) {
+            BiometricLockController.suppressNextBackgroundLock()
             photoPickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
@@ -584,7 +590,7 @@ fun ProfileScreen(
             }
         }
 
-        // Section 4: App Preferences (no strike-through options, no border)
+        // Section 4: App Preferences (matched typography with Groups/Payments cards, no border)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -602,65 +608,16 @@ fun ProfileScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Push notifications switch
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Notifications,
-                                        contentDescription = null,
-                                        tint = TextWhite,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Powiadomienia push",
-                                        color = TextWhite,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = 16.sp
-                                    )
-                                    Text(
-                                        text = "Nowe wydatki i przypomnienia",
-                                        color = TextMuted,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp
-                                    )
-                                }
+                        PreferenceSwitchRow(
+                            icon = Icons.Outlined.Notifications,
+                            title = "Powiadomienia push",
+                            subtitle = "Nowe wydatki i przypomnienia",
+                            checked = effectiveSettings.pushNotificationsEnabled,
+                            onCheckedChange = { enabled ->
+                                UserProfilePreferences.savePushNotifications(context, userId, enabled)
+                                updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
                             }
-
-                            Switch(
-                                checked = effectiveSettings.pushNotificationsEnabled,
-                                onCheckedChange = { enabled ->
-                                    UserProfilePreferences.savePushNotifications(context, userId, enabled)
-                                    updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = TextWhite,
-                                    checkedTrackColor = AccentGreen,
-                                    uncheckedThumbColor = TextSecondary,
-                                    uncheckedTrackColor = BtnDark,
-                                    uncheckedBorderColor = Color.Transparent
-                                )
-                            )
-                        }
+                        )
 
                         // Divider
                         Box(
@@ -670,65 +627,69 @@ fun ProfileScreen(
                                 .background(PillBorder)
                         )
 
-                        // Biometrics / security switch
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Fingerprint,
-                                        contentDescription = null,
-                                        tint = TextWhite,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Zabezpieczenia",
-                                        color = TextWhite,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        lineHeight = 16.sp
-                                    )
-                                    Text(
-                                        text = "Biometria (Face ID / Odcisk)",
-                                        color = TextMuted,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp
-                                    )
+                        PreferenceSwitchRow(
+                            icon = Icons.Outlined.Fingerprint,
+                            title = "Zabezpieczenie aplikacji",
+                            subtitle = "Odblokowanie odciskiem palca",
+                            checked = effectiveSettings.biometricsEnabled,
+                            onCheckedChange = { targetEnabled ->
+                                val availability = checkBiometricAvailability(context)
+                                if (targetEnabled) {
+                                    if (availability != BiometricAvailability.Available) {
+                                        Toast.makeText(
+                                            context,
+                                            biometricUnavailableMessage(availability),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    } else {
+                                        authenticateWithBiometrics(
+                                            context = context,
+                                            title = "Włącz zabezpieczenie",
+                                            subtitle = "Potwierdź odciskiem palca, aby włączyć blokadę aplikacji",
+                                            onSuccess = {
+                                                UserProfilePreferences.saveBiometrics(context, userId, true)
+                                                updateSettings(effectiveSettings.copy(biometricsEnabled = true))
+                                                Toast.makeText(
+                                                    context,
+                                                    "Włączono zabezpieczenie odciskiem palca",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            onError = { message ->
+                                                if (!message.isNullOrBlank()) {
+                                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    if (availability == BiometricAvailability.Available) {
+                                        authenticateWithBiometrics(
+                                            context = context,
+                                            title = "Wyłącz zabezpieczenie",
+                                            subtitle = "Potwierdź odciskiem palca, aby wyłączyć blokadę aplikacji",
+                                            onSuccess = {
+                                                UserProfilePreferences.saveBiometrics(context, userId, false)
+                                                updateSettings(effectiveSettings.copy(biometricsEnabled = false))
+                                                Toast.makeText(
+                                                    context,
+                                                    "Wyłączono zabezpieczenie odciskiem palca",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            onError = { message ->
+                                                if (!message.isNullOrBlank()) {
+                                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        )
+                                    } else {
+                                        UserProfilePreferences.saveBiometrics(context, userId, false)
+                                        updateSettings(effectiveSettings.copy(biometricsEnabled = false))
+                                    }
                                 }
                             }
-
-                            Switch(
-                                checked = effectiveSettings.biometricsEnabled,
-                                onCheckedChange = { enabled ->
-                                    UserProfilePreferences.saveBiometrics(context, userId, enabled)
-                                    updateSettings(effectiveSettings.copy(biometricsEnabled = enabled))
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = TextWhite,
-                                    checkedTrackColor = AccentGreen,
-                                    uncheckedThumbColor = TextSecondary,
-                                    uncheckedTrackColor = BtnDark,
-                                    uncheckedBorderColor = Color.Transparent
-                                )
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -920,6 +881,70 @@ private fun ProfileDirectoryCard(
                 modifier = Modifier.size(18.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun PreferenceSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardInnerBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = TextWhite,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = TextWhite,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(1.5.dp))
+                Text(
+                    text = subtitle,
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = TextWhite,
+                checkedTrackColor = AccentGreen,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = BtnDark,
+                uncheckedBorderColor = Color.Transparent
+            )
+        )
     }
 }
 

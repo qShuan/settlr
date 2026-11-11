@@ -323,7 +323,6 @@ fun AuthScreen(
                     },
                     onClick = {
                         onBiometricAuthClick()
-                        Toast.makeText(context, "Autoryzacja biometryczna...", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f)
                 )

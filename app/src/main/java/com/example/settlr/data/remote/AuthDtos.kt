@@ -13,6 +13,11 @@ data class SupabaseLoginRequest(
     val password: String
 )
 
+data class SupabaseRefreshTokenRequest(
+    @SerializedName("refresh_token")
+    val refreshToken: String
+)
+
 data class SupabaseUser(
     val id: String? = null,
     val email: String? = null,
@@ -58,6 +63,10 @@ fun extractInitials(raw: String?): String {
 data class SupabaseAuthResponse(
     @SerializedName("access_token")
     val accessToken: String? = null,
+    @SerializedName("refresh_token")
+    val refreshToken: String? = null,
+    @SerializedName("expires_in")
+    val expiresIn: Long? = null,
     @SerializedName("token_type")
     val tokenType: String? = null,
     val user: SupabaseUser? = null,

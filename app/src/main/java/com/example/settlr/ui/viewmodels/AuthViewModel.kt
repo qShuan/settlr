@@ -1,13 +1,21 @@
 package com.example.settlr.ui.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.settlr.data.local.AuthSessionPreferences
+import com.example.settlr.data.local.PersistedAuthSession
+import com.example.settlr.data.local.SessionStore
+import com.example.settlr.data.local.computeExpiresAtEpochMs
+import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
 import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.google.gson.Gson
@@ -27,20 +35,91 @@ data class AuthUiState(
     val successMessage: String? = null,
     val authenticatedUser: SupabaseUser? = null,
     val token: String? = null,
-    val isServerConnected: Boolean? = null
+    val isServerConnected: Boolean? = null,
+    val isSessionRestored: Boolean = false
 )
 
 /**
- * Manages user authentication (login, registration, and session state) with Supabase.
+ * Manages user authentication (login, registration, and persistent session state) with Supabase.
  */
 class AuthViewModel(
-    private val apiService: AuthApiService = ApiClient.authApiService
+    private val apiService: AuthApiService = ApiClient.authApiService,
+    private val sessionStore: SessionStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private val gson = Gson()
+
+    init {
+        restoreSavedSession()
+    }
+
+    private fun restoreSavedSession() {
+        val saved = sessionStore?.load() ?: return
+        val userId = saved.user.id ?: return
+        SessionManager.setSession(saved.accessToken, userId)
+        _uiState.update {
+            it.copy(
+                authenticatedUser = saved.user,
+                token = saved.accessToken,
+                isSessionRestored = true
+            )
+        }
+
+        val refreshToken = saved.refreshToken
+        if (!refreshToken.isNullOrBlank() && isAccessTokenExpired(saved.expiresAtEpochMs)) {
+            refreshSavedSession(refreshToken = refreshToken, fallbackUser = saved.user)
+        }
+    }
+
+    private fun refreshSavedSession(refreshToken: String, fallbackUser: SupabaseUser) {
+        viewModelScope.launch {
+            try {
+                val response = apiService.refreshToken(SupabaseRefreshTokenRequest(refreshToken))
+                if (response.isSuccessful && response.body() != null) {
+                    val authResponse = response.body()!!
+                    val effectiveUser = authResponse.getEffectiveUser() ?: fallbackUser
+                    persistAuthenticatedSession(
+                        authResponse = authResponse,
+                        user = effectiveUser,
+                        fallbackRefreshToken = refreshToken
+                    )
+                    _uiState.update {
+                        it.copy(
+                            authenticatedUser = effectiveUser,
+                            token = authResponse.accessToken ?: it.token
+                        )
+                    }
+                } else if (response.code() in listOf(400, 401, 403)) {
+                    // Refresh token revoked or expired — clear stored session cleanly
+                    logout()
+                }
+            } catch (_: Exception) {
+                // Keep restored local session when offline so user is not signed out unnecessarily
+            }
+        }
+    }
+
+    private fun persistAuthenticatedSession(
+        authResponse: SupabaseAuthResponse,
+        user: SupabaseUser?,
+        fallbackRefreshToken: String? = null
+    ) {
+        val accessToken = authResponse.accessToken
+        SessionManager.setSession(accessToken, user?.id)
+        if (!accessToken.isNullOrBlank() && user != null && !user.id.isNullOrBlank()) {
+            sessionStore?.save(
+                PersistedAuthSession(
+                    accessToken = accessToken,
+                    refreshToken = authResponse.refreshToken ?: fallbackRefreshToken,
+                    expiresAtEpochMs = computeExpiresAtEpochMs(authResponse.expiresIn),
+                    user = user
+                )
+            )
+        }
+    }
 
     /**
      * Checks if the Supabase server is reachable and updates [AuthUiState.isServerConnected].
@@ -95,8 +174,8 @@ class AuthViewModel(
                     val user = authResponse.getEffectiveUser()
                     val userName = user?.username ?: user?.email ?: "Użytkowniku"
 
-                    // Save session so that subsequent API calls carry the user's JWT
-                    SessionManager.setSession(authResponse.accessToken, user?.id)
+                    // Save session so subsequent requests and app restarts stay authenticated
+                    persistAuthenticatedSession(authResponse, user)
 
                     _uiState.update {
                         it.copy(
@@ -104,7 +183,8 @@ class AuthViewModel(
                             successMessage = "Zalogowano pomyślnie. Witaj $userName!",
                             authenticatedUser = user,
                             token = authResponse.accessToken,
-                            isServerConnected = true
+                            isServerConnected = true,
+                            isSessionRestored = false
                         )
                     }
                 } else {
@@ -170,7 +250,7 @@ class AuthViewModel(
 
                     // Save session if the user is immediately authenticated (no email confirmation)
                     if (!needsConfirmation) {
-                        SessionManager.setSession(authResponse.accessToken, user?.id)
+                        persistAuthenticatedSession(authResponse, user)
                     }
 
                     _uiState.update {
@@ -183,7 +263,8 @@ class AuthViewModel(
                             },
                             authenticatedUser = if (needsConfirmation) null else user,
                             token = authResponse.accessToken,
-                            isServerConnected = true
+                            isServerConnected = true,
+                            isSessionRestored = false
                         )
                     }
                 } else {
@@ -221,12 +302,14 @@ class AuthViewModel(
      */
     fun logout() {
         SessionManager.clear()
+        sessionStore?.clear()
         _uiState.update {
             it.copy(
                 authenticatedUser = null,
                 token = null,
                 successMessage = null,
-                errorMessage = null
+                errorMessage = null,
+                isSessionRestored = false
             )
         }
     }
@@ -274,7 +357,19 @@ class AuthViewModel(
         }
     }
 
-    private companion object {
-        const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
+    companion object {
+        private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
+
+        fun provideFactory(context: Context): ViewModelProvider.Factory {
+            val appContext = context.applicationContext
+            return object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return AuthViewModel(
+                        sessionStore = AuthSessionPreferences.createStore(appContext)
+                    ) as T
+                }
+            }
+        }
     }
 }

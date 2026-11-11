@@ -26,7 +26,7 @@ data class UserProfileSettings(
     val iban: String = "",
     val defaultCurrency: String = "PLN",
     val pushNotificationsEnabled: Boolean = true,
-    val biometricsEnabled: Boolean = true
+    val biometricsEnabled: Boolean = false
 )
 
 /**
@@ -64,7 +64,7 @@ object UserProfilePreferences {
             iban = prefs.getString(userKey(KEY_IBAN, userId), "") ?: "",
             defaultCurrency = safeCurrency,
             pushNotificationsEnabled = prefs.getBoolean(userKey(KEY_PUSH_NOTIFICATIONS, userId), true),
-            biometricsEnabled = prefs.getBoolean(userKey(KEY_BIOMETRICS, userId), true)
+            biometricsEnabled = prefs.getBoolean(userKey(KEY_BIOMETRICS, userId), false)
         )
     }
 

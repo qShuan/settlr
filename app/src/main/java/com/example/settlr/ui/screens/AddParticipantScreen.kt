@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.settlr.data.local.BiometricLockController
 import com.example.settlr.data.local.readPickedPhoneContact
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.PickedPhoneContact
@@ -247,8 +248,10 @@ fun AddParticipantScreen(
 
     val launchContactPicker: () -> Unit = {
         try {
+            BiometricLockController.suppressNextBackgroundLock()
             contactPickerLauncher.launch(null)
         } catch (_: ActivityNotFoundException) {
+            BiometricLockController.consumeBackgroundLockSuppression()
             Toast.makeText(
                 context,
                 "Brak aplikacji Kontakty na tym urządzeniu",
@@ -1206,9 +1209,11 @@ private fun inviteContactViaSmsOrShare(
             putExtra("sms_body", message)
         }
         try {
+            BiometricLockController.suppressNextBackgroundLock()
             context.startActivity(smsIntent)
             return
         } catch (_: ActivityNotFoundException) {
+            BiometricLockController.consumeBackgroundLockSuppression()
             // Fall back to generic share chooser when no SMS app is available
         }
     }
@@ -1228,6 +1233,7 @@ private fun shareInviteLink(context: Context, groupName: String, link: String) {
         putExtra(Intent.EXTRA_TEXT, buildGroupInviteMessage(groupName = groupName, inviteUrl = link))
         type = "text/plain"
     }
+    BiometricLockController.suppressNextBackgroundLock()
     val shareIntent = Intent.createChooser(sendIntent, "Zaproś do grupy $groupName")
     context.startActivity(shareIntent)
 }

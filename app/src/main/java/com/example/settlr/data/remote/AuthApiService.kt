@@ -30,6 +30,14 @@ interface AuthApiService {
     ): Response<SupabaseAuthResponse>
 
     /**
+     * Refreshes an expired access token using a persisted refresh token.
+     */
+    @POST("auth/v1/token?grant_type=refresh_token")
+    suspend fun refreshToken(
+        @Body request: SupabaseRefreshTokenRequest
+    ): Response<SupabaseAuthResponse>
+
+    /**
      * Resolves a username to the login email (public.email_for_username, callable by anon).
      * Body is null when the username does not exist.
      */

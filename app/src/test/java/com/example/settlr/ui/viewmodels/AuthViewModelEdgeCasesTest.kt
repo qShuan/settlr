@@ -5,6 +5,7 @@ import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUser
 import kotlinx.coroutines.CompletableDeferred
@@ -465,6 +466,7 @@ private class ScriptedAuthApi : AuthApiService {
     var healthResult: () -> Response<Map<String, Any>> = { Response.success(emptyMap()) }
     var signUpResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
     var loginResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
+    var refreshResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
     var emailForUsername: () -> Response<String?> = { Response.success(null) }
 
     var loginGate: CompletableDeferred<Unit>? = null
@@ -491,6 +493,10 @@ private class ScriptedAuthApi : AuthApiService {
         lastLogin = request
         loginGate?.await()
         return loginResult()
+    }
+
+    override suspend fun refreshToken(request: SupabaseRefreshTokenRequest): Response<SupabaseAuthResponse> {
+        return refreshResult()
     }
 
     override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {
