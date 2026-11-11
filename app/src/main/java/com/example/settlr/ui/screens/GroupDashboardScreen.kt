@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.BalanceState
 import com.example.settlr.data.model.balanceState
+import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.formatCurrencySymbol
@@ -747,7 +748,7 @@ private fun MainBalanceCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", groupExpenses).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        text = "${formatAmount(groupExpenses)} $currencySymbol",
                         color = TextWhite,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -763,7 +764,7 @@ private fun MainBalanceCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", userContributions).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        text = "${formatAmount(userContributions)} $currencySymbol",
                         color = AccentGreen,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold

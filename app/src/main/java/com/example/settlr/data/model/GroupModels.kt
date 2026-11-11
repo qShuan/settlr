@@ -125,3 +125,10 @@ fun formatSignedBalance(balance: Double): String {
         else -> text
     }
 }
+
+/** Formats a monetary amount with space thousands grouping and comma decimal separator (e.g. "2 480,00"). */
+fun formatAmount(amount: Double): String {
+    return String.format(java.util.Locale.US, "%,.2f", amount)
+        .replace(',', ' ')
+        .replace('.', ',')
+}

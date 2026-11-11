@@ -24,16 +24,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Smartphone
@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,7 @@ import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
 import java.io.File
+import com.example.settlr.ui.components.CountBadge
 import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
@@ -92,10 +94,12 @@ fun ProfileScreen(
     currentUser: SupabaseUser?,
     modifier: Modifier = Modifier,
     groupsCount: Int = 4,
+    friendsCount: Int = 0,
     profileSettings: UserProfileSettings? = null,
     onProfileSettingsChanged: (UserProfileSettings) -> Unit = {},
     onLogout: () -> Unit = {},
-    onManageGroupsClick: () -> Unit = {}
+    onManageGroupsClick: () -> Unit = {},
+    onFriendsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val userId = currentUser?.id
@@ -552,136 +556,31 @@ fun ProfileScreen(
             }
         }
 
-        // Section 3: Groups and Contacts (no border, no avatars, no manage button)
+        // Section 3: Groups and Friends
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Grupy i Kontakty",
+                    text = "Grupy i Znajomi",
                     color = TextWhite,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Tile 1: My groups
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CardInnerBg)
-                                .clickable { onManageGroupsClick() }
-                                .padding(12.dp)
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(AccentGreenContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Group,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "$groupsCount",
-                                        color = TextWhite,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "Moje grupy",
-                                    color = TextWhite,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 16.sp
-                                )
-                                Text(
-                                    text = "Wszystkie aktywne",
-                                    color = TextMuted,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp
-                                )
-                            }
-                        }
+                ProfileDirectoryCard(
+                    icon = Icons.Outlined.Groups,
+                    title = "Moje grupy",
+                    subtitle = "Wszystkie aktywne rozliczenia",
+                    count = groupsCount,
+                    onClick = onManageGroupsClick
+                )
 
-                        // Tile 2: Friends
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CardInnerBg)
-                                .clickable {
-                                    Toast.makeText(context, "Lista kontaktów w przygotowaniu", Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(12.dp)
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(AccentGreenContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Smartphone,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "18",
-                                        color = TextWhite,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "Znajomi",
-                                    color = TextWhite,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 16.sp
-                                )
-                                Text(
-                                    text = "Zapisane kontakty",
-                                    color = TextMuted,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp
-                                )
-                            }
-                        }
-                    }
-                }
+                ProfileDirectoryCard(
+                    icon = Icons.Outlined.Person,
+                    title = "Znajomi",
+                    subtitle = "Osoby ze wspólnych grup",
+                    count = friendsCount,
+                    onClick = onFriendsClick
+                )
             }
         }
 
@@ -955,6 +854,72 @@ fun ProfileScreen(
                 Toast.makeText(context, "Domyślna waluta: $code", Toast.LENGTH_SHORT).show()
             }
         )
+    }
+}
+
+@Composable
+private fun ProfileDirectoryCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    count: Int,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardInnerBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = TextWhite,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = TextWhite,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(1.5.dp))
+                Text(
+                    text = subtitle,
+                    color = TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CountBadge(count = count)
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = title,
+                tint = TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 

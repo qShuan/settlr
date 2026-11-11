@@ -367,12 +367,20 @@ class GroupRepository(
      * Best effort: returns only the names that could be fetched (empty map on any error).
      */
     suspend fun getUserDisplayNames(userIds: Collection<String>): Map<String, String> {
-        val ids = userIds.distinct()
+        return getUsersByIdsMap(userIds).mapValues { it.value.bestName }
+    }
+
+    /**
+     * Fetches user profile DTOs indexed by user id from public.users.
+     * Best effort: returns an empty map on any network or API error.
+     */
+    suspend fun getUsersByIdsMap(userIds: Collection<String>): Map<String, UserSearchResultDto> {
+        val ids = userIds.distinct().filter { it.isNotBlank() }
         if (ids.isEmpty()) return emptyMap()
         return try {
             val response = apiService.getUsersByIds("in.(${ids.joinToString(",")})")
             if (response.isSuccessful) {
-                response.body().orEmpty().associate { it.id to it.bestName }
+                response.body().orEmpty().associateBy { it.id }
             } else {
                 emptyMap()
             }

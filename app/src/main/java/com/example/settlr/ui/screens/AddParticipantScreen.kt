@@ -1,10 +1,16 @@
 package com.example.settlr.ui.screens
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -39,7 +44,6 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.QrCode
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -68,24 +72,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.example.settlr.data.local.readPickedPhoneContact
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.PickedPhoneContact
+import com.example.settlr.data.model.buildContactSearchQueries
+import com.example.settlr.data.model.buildGroupInviteMessage
 import com.example.settlr.data.model.fullInviteUrl
 import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.model.normalizePhoneForSmsUri
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.example.settlr.ui.components.GroupQrCodeDialog
+import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AvatarBgDark
@@ -99,6 +106,8 @@ import com.example.settlr.ui.theme.PillBorder
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ParticipantRole {
     FULL,
@@ -163,6 +172,104 @@ fun AddParticipantScreen(
 
     var searchResults by remember { mutableStateOf<List<UserSearchResultDto>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    var isResolvingPickedContact by remember { mutableStateOf(false) }
+    var unmatchedPickedContact by remember { mutableStateOf<PickedPhoneContact?>(null) }
+
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickContact()
+    ) { contactUri ->
+        if (contactUri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            isResolvingPickedContact = true
+            try {
+                val contact = readPickedPhoneContact(context, contactUri)
+                if (contact == null || contact.isEmpty) {
+                    Toast.makeText(
+                        context,
+                        "Nie udało się odczytać danych wybranego kontaktu",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+
+                val candidateQueries = buildContactSearchQueries(contact)
+                var addableQuery: String? = null
+                var existingQuery: String? = null
+
+                for (candidate in candidateQueries) {
+                    val users = groupRepository.searchUsers(candidate, limit = 10)
+                        .getOrElse { emptyList() }
+                    val addable = users.filter { user ->
+                        user.id !in existingMemberIds &&
+                            !addedDbUserIds.contains(user.id) &&
+                            user.id != currentUserId
+                    }
+                    if (addable.isNotEmpty()) {
+                        addableQuery = candidate
+                        break
+                    }
+                    if (existingQuery == null && users.any { it.id != currentUserId }) {
+                        existingQuery = candidate
+                    }
+                }
+
+                when {
+                    addableQuery != null -> {
+                        searchQuery = addableQuery
+                        Toast.makeText(
+                            context,
+                            "Znaleziono kontakt: ${contact.bestLabel}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    existingQuery != null -> {
+                        searchQuery = existingQuery
+                        Toast.makeText(
+                            context,
+                            "${contact.bestLabel} należy już do tej grupy",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    else -> {
+                        val fallback = contact.primaryEmail
+                            ?: contact.displayName.ifBlank { contact.primaryPhone.orEmpty() }
+                        if (fallback.isNotBlank()) {
+                            searchQuery = fallback
+                        }
+                        unmatchedPickedContact = contact
+                    }
+                }
+            } finally {
+                isResolvingPickedContact = false
+            }
+        }
+    }
+
+    val launchContactPicker: () -> Unit = {
+        try {
+            contactPickerLauncher.launch(null)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                context,
+                "Brak aplikacji Kontakty na tym urządzeniu",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchContactPicker()
+        } else {
+            Toast.makeText(
+                context,
+                "Przyznaj dostęp do kontaktów, aby wybrać osobę z telefonu",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     // Filter out users who are already members of this group or were added in this session
     val filteredSearchResults = remember(searchResults, existingMemberIds, addedDbUserIds) {
@@ -462,43 +569,11 @@ fun AddParticipantScreen(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    // Search text field
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CardInnerBg)
-                            .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                textStyle = TextStyle(color = TextWhite, fontSize = 14.sp),
-                                cursorBrush = SolidColor(AccentGreen),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                decorationBox = { innerTextField ->
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Imię, e-mail lub nr telefonu...",
-                                            color = TextMuted,
-                                            fontSize = 14.sp
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            )
-                        }
-                    }
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Imię, e-mail lub nr telefonu..."
+                    )
 
                     // Live Database Search Results Card (Max 3 most relevant matches)
                     if (searchQuery.isNotBlank()) {
@@ -723,8 +798,16 @@ fun AddParticipantScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(CardBg)
-                            .clickable {
-                                Toast.makeText(context, "Dostęp do książki kontaktów w przygotowaniu", Toast.LENGTH_SHORT).show()
+                            .clickable(enabled = !isResolvingPickedContact) {
+                                val hasPermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.READ_CONTACTS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPermission) {
+                                    launchContactPicker()
+                                } else {
+                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                }
                             }
                             .padding(14.dp)
                     ) {
@@ -757,12 +840,20 @@ fun AddParticipantScreen(
                                 )
                             }
 
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (isResolvingPickedContact) {
+                                CircularProgressIndicator(
+                                    color = AccentGreen,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1043,6 +1134,85 @@ fun AddParticipantScreen(
             }
         )
     }
+
+    unmatchedPickedContact?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { unmatchedPickedContact = null },
+            containerColor = CardBg,
+            title = {
+                Text(
+                    text = "Zaproś ${contact.bestLabel}",
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (contact.detailText.isNotBlank()) {
+                        Text(
+                            text = contact.detailText,
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Text(
+                        text = "Nie znaleziono tej osoby w bazie Settlr. Wyślij jej zaproszenie z linkiem do grupy.",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        unmatchedPickedContact = null
+                        inviteContactViaSmsOrShare(
+                            context = context,
+                            contact = contact,
+                            groupName = group.groupName,
+                            inviteUrl = inviteUrl
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentGreen,
+                        contentColor = DarkBtnText
+                    )
+                ) {
+                    Text(
+                        text = if (contact.primaryPhone != null) "Wyślij SMS" else "Udostępnij link",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { unmatchedPickedContact = null }) {
+                    Text(text = "Zamknij", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+private fun inviteContactViaSmsOrShare(
+    context: Context,
+    contact: PickedPhoneContact,
+    groupName: String,
+    inviteUrl: String
+) {
+    val message = buildGroupInviteMessage(groupName = groupName, inviteUrl = inviteUrl)
+    val phone = contact.primaryPhone?.let(::normalizePhoneForSmsUri).orEmpty()
+    if (phone.isNotEmpty()) {
+        val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
+            putExtra("sms_body", message)
+        }
+        try {
+            context.startActivity(smsIntent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Fall back to generic share chooser when no SMS app is available
+        }
+    }
+    shareInviteLink(context, groupName, inviteUrl)
 }
 
 private fun copyToClipboard(context: Context, text: String) {
@@ -1055,7 +1225,7 @@ private fun copyToClipboard(context: Context, text: String) {
 private fun shareInviteLink(context: Context, groupName: String, link: String) {
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
-        putExtra(Intent.EXTRA_TEXT, "Dołącz do mojej grupy rozliczeniowej \"$groupName\" w Settlr: https://$link")
+        putExtra(Intent.EXTRA_TEXT, buildGroupInviteMessage(groupName = groupName, inviteUrl = link))
         type = "text/plain"
     }
     val shareIntent = Intent.createChooser(sendIntent, "Zaproś do grupy $groupName")

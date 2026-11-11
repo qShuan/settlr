@@ -26,8 +26,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import com.example.settlr.data.local.UserFriendsPreferences
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.collectFriendSharedGroups
+import com.example.settlr.data.model.countUniqueFriends
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.ui.components.BottomNavBar
@@ -53,12 +56,16 @@ fun MainScreen(
     var profileSettings by remember(currentUser?.id) {
         mutableStateOf(UserProfilePreferences.load(context, currentUser?.id))
     }
+    var savedFriends by remember(currentUser?.id) {
+        mutableStateOf(UserFriendsPreferences.load(context, currentUser?.id))
+    }
     val avatarBitmap = remember(profileSettings.avatarPath, profileSettings.avatarVersion) {
         UserProfilePreferences.loadAvatarBitmap(profileSettings.avatarPath)
     }
     var selected by rememberSaveable { mutableStateOf(NavDestination.GROUPS) }
     var showSelectGroupSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
+    var showFriendsScreen by rememberSaveable { mutableStateOf(false) }
     var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
@@ -140,6 +147,16 @@ fun MainScreen(
 
     // The live group list from the backend (replaces old mock defaultGroupsList())
     val groupsList = groupUiState.groups
+    val friendUserIds = remember(groupsList, currentUser?.id) {
+        collectFriendSharedGroups(groupsList, currentUser?.id).keys
+    }
+    val totalFriendsCount = remember(friendUserIds, savedFriends, currentUser?.id) {
+        countUniqueFriends(
+            sharedFriendIds = friendUserIds,
+            savedFriends = savedFriends,
+            currentUserId = currentUser?.id
+        )
+    }
 
     var expandedGroupIds by rememberSaveable {
         mutableStateOf(listOf(groupsList.firstOrNull()?.id ?: "1"))
@@ -271,6 +288,31 @@ fun MainScreen(
         return
     }
 
+    // Friends directory screen opened from Profile -> Znajomi
+    if (showFriendsScreen) {
+        BackHandler {
+            showFriendsScreen = false
+        }
+
+        FriendsScreen(
+            groups = groupsList,
+            currentUserId = currentUser?.id,
+            savedFriends = savedFriends,
+            onAddFriend = { record ->
+                savedFriends = UserFriendsPreferences.addFriend(context, currentUser?.id, record)
+            },
+            onRemoveFriend = { friendUserId ->
+                savedFriends = UserFriendsPreferences.removeFriend(context, currentUser?.id, friendUserId)
+            },
+            onBackClick = { showFriendsScreen = false },
+            onBrowseGroupsClick = {
+                showFriendsScreen = false
+                selected = NavDestination.GROUPS
+            }
+        )
+        return
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = Background,
@@ -346,11 +388,15 @@ fun MainScreen(
                         currentUser = currentUser,
                         modifier = Modifier.padding(padding),
                         groupsCount = groupsList.size,
+                        friendsCount = totalFriendsCount,
                         profileSettings = profileSettings,
                         onProfileSettingsChanged = { profileSettings = it },
                         onLogout = onLogout,
                         onManageGroupsClick = {
                             selected = NavDestination.GROUPS
+                        },
+                        onFriendsClick = {
+                            showFriendsScreen = true
                         }
                     )
                 }
