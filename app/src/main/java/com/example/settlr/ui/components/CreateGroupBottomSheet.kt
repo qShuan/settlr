@@ -69,6 +69,7 @@ private val CURRENCY_OPTIONS = CURRENCY_CODES
 @Composable
 fun CreateGroupBottomSheet(
     isCreating: Boolean,
+    initialCurrency: String = CURRENCY_OPTIONS.first(),
     onDismissRequest: () -> Unit,
     onCreateGroup: (name: String, description: String?, emoji: String, currency: String) -> Unit
 ) {
@@ -98,6 +99,7 @@ fun CreateGroupBottomSheet(
     ) {
         CreateGroupSheetContent(
             isCreating = isCreating,
+            initialCurrency = initialCurrency,
             onCloseClick = onDismissRequest,
             onCreateGroup = onCreateGroup
         )
@@ -108,13 +110,16 @@ fun CreateGroupBottomSheet(
 @Composable
 private fun CreateGroupSheetContent(
     isCreating: Boolean,
+    initialCurrency: String,
     onCloseClick: () -> Unit,
     onCreateGroup: (name: String, description: String?, emoji: String, currency: String) -> Unit
 ) {
     var groupName by remember { mutableStateOf("") }
     var groupDescription by remember { mutableStateOf("") }
     var selectedEmoji by remember { mutableStateOf(EMOJI_OPTIONS.first()) }
-    var selectedCurrency by remember { mutableStateOf(CURRENCY_OPTIONS.first()) }
+    var selectedCurrency by remember(initialCurrency) {
+        mutableStateOf(if (initialCurrency in CURRENCY_OPTIONS) initialCurrency else CURRENCY_OPTIONS.first())
+    }
     var nameError by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()

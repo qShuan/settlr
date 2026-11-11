@@ -1,6 +1,10 @@
 package com.example.settlr.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Group
@@ -50,13 +55,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.local.UserProfilePreferences
+import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
+import com.example.settlr.ui.components.EditIbanBottomSheet
+import com.example.settlr.ui.components.EditPhoneBottomSheet
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AvatarBgDark
@@ -77,20 +88,65 @@ fun ProfileScreen(
     currentUser: SupabaseUser?,
     modifier: Modifier = Modifier,
     groupsCount: Int = 4,
+    profileSettings: UserProfileSettings? = null,
+    onProfileSettingsChanged: (UserProfileSettings) -> Unit = {},
     onLogout: () -> Unit = {},
     onManageGroupsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val userId = currentUser?.id
 
-    var pushNotificationsEnabled by remember { mutableStateOf(true) }
-    var biometricsEnabled by remember { mutableStateOf(true) }
+    var internalSettings by remember(userId) {
+        mutableStateOf(UserProfilePreferences.load(context, userId))
+    }
+    val effectiveSettings = profileSettings ?: internalSettings
+    val updateSettings: (UserProfileSettings) -> Unit = { updated ->
+        internalSettings = updated
+        onProfileSettingsChanged(updated)
+    }
+
+    val avatarBitmap = remember(effectiveSettings.avatarPath, effectiveSettings.avatarVersion) {
+        UserProfilePreferences.loadAvatarBitmap(effectiveSettings.avatarPath)
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val savedPath = UserProfilePreferences.saveAvatarFromUri(context, userId, uri)
+            if (savedPath != null) {
+                updateSettings(
+                    effectiveSettings.copy(
+                        avatarPath = savedPath,
+                        avatarVersion = effectiveSettings.avatarVersion + 1
+                    )
+                )
+                Toast.makeText(context, "Zaktualizowano zdjęcie profilowe", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Nie udało się wczytać wybranego zdjęcia", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val launchAvatarPicker = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showIbanSheet by remember { mutableStateOf(false) }
+    var showPhoneSheet by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
 
     val displayName = currentUser?.username
         ?: currentUser?.email?.substringBefore("@")
         ?: "Jan Kowalski"
     val emailText = currentUser?.email ?: "jan.kowalski@email.com"
     val initials = currentUser?.initials ?: "JK"
+    val phoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Dodaj numer telefonu" }
+    val blikPhoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Nie ustawiono" }
+    val ibanDisplay = UserProfilePreferences.formatIbanForDisplay(effectiveSettings.iban)
+    val currencyDisplay = UserProfilePreferences.currencyDisplayName(effectiveSettings.defaultCurrency)
 
     LazyColumn(
         modifier = modifier
@@ -115,7 +171,9 @@ fun ProfileScreen(
                 ) {
                     // Avatar circle with camera edit badge on the left
                     Box(
-                        modifier = Modifier.size(76.dp),
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clickable(onClick = launchAvatarPicker),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -125,12 +183,21 @@ fun ProfileScreen(
                                 .background(AvatarBgDark),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = initials,
-                                color = AccentGreen,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (avatarBitmap != null) {
+                                Image(
+                                    bitmap = avatarBitmap,
+                                    contentDescription = "Avatar użytkownika",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(
+                                    text = initials,
+                                    color = AccentGreen,
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         // Camera badge
@@ -139,10 +206,7 @@ fun ProfileScreen(
                                 .size(24.dp)
                                 .align(Alignment.BottomEnd)
                                 .clip(CircleShape)
-                                .background(AccentGreen)
-                                .clickable {
-                                    Toast.makeText(context, "Zmiana zdjęcia profilowego wkrótce", Toast.LENGTH_SHORT).show()
-                                },
+                                .background(AccentGreen),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -227,7 +291,10 @@ fun ProfileScreen(
                         }
 
                         // Phone row
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { showPhoneSheet = true }
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Phone,
                                 contentDescription = null,
@@ -236,8 +303,8 @@ fun ProfileScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "+48 501 234 567",
-                                color = TextSecondary,
+                                text = phoneDisplay,
+                                color = if (effectiveSettings.phoneNumber.isBlank()) TextMuted else TextSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -268,6 +335,8 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showIbanSheet = true }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -299,30 +368,15 @@ fun ProfileScreen(
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
-                                        text = "PL 84 1050 •••• 9201",
-                                        color = TextWhite,
+                                        text = ibanDisplay,
+                                        color = if (effectiveSettings.iban.isBlank()) TextSecondary else TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(BtnDark)
-                                    .clickable {
-                                        Toast.makeText(context, "Edycja numeru rachunku w przygotowaniu", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "Zmień",
-                                    color = AccentGreen,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            EditRowIcon(contentDescription = "Zmień numer konta")
                         }
 
                         // Divider
@@ -337,6 +391,8 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showPhoneSheet = true }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -368,36 +424,15 @@ fun ProfileScreen(
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
-                                        text = "+48 501 234 567",
-                                        color = TextWhite,
+                                        text = blikPhoneDisplay,
+                                        color = if (effectiveSettings.phoneNumber.isBlank()) TextSecondary else TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(AccentGreenContainer)
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(AccentGreen)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Aktywna",
-                                        color = AccentGreen,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            EditRowIcon(contentDescription = "Zmień numer telefonu BLIK")
                         }
 
                         // Divider
@@ -408,13 +443,12 @@ fun ProfileScreen(
                                 .background(PillBorder)
                         )
 
-                        // Item 3: Base currency
+                        // Item 3: Default currency
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    Toast.makeText(context, "Domyślna waluta: PLN", Toast.LENGTH_SHORT).show()
-                                }
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showCurrencySheet = true }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -440,13 +474,13 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Waluta bazowa",
+                                        text = "Domyślna waluta aplikacji",
                                         color = TextMuted,
                                         fontSize = 11.sp
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
-                                        text = "PLN (Polski Złoty)",
+                                        text = currencyDisplay,
                                         color = TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -456,7 +490,7 @@ fun ProfileScreen(
 
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
+                                contentDescription = "Zmień domyślną walutę",
                                 tint = TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -662,8 +696,11 @@ fun ProfileScreen(
                             }
 
                             Switch(
-                                checked = pushNotificationsEnabled,
-                                onCheckedChange = { pushNotificationsEnabled = it },
+                                checked = effectiveSettings.pushNotificationsEnabled,
+                                onCheckedChange = { enabled ->
+                                    UserProfilePreferences.savePushNotifications(context, userId, enabled)
+                                    updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
+                                },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = TextWhite,
                                     checkedTrackColor = AccentGreen,
@@ -727,8 +764,11 @@ fun ProfileScreen(
                             }
 
                             Switch(
-                                checked = biometricsEnabled,
-                                onCheckedChange = { biometricsEnabled = it },
+                                checked = effectiveSettings.biometricsEnabled,
+                                onCheckedChange = { enabled ->
+                                    UserProfilePreferences.saveBiometrics(context, userId, enabled)
+                                    updateSettings(effectiveSettings.copy(biometricsEnabled = enabled))
+                                },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = TextWhite,
                                     checkedTrackColor = AccentGreen,
@@ -811,6 +851,75 @@ fun ProfileScreen(
                 }
             },
             containerColor = CardBg
+        )
+    }
+
+    if (showIbanSheet) {
+        EditIbanBottomSheet(
+            currentIban = effectiveSettings.iban,
+            onDismissRequest = { showIbanSheet = false },
+            onSaveIban = { normalizedIban ->
+                UserProfilePreferences.saveIban(context, userId, normalizedIban)
+                updateSettings(effectiveSettings.copy(iban = normalizedIban))
+                showIbanSheet = false
+                Toast.makeText(context, "Zapisano numer konta", Toast.LENGTH_SHORT).show()
+            },
+            onClearIban = {
+                UserProfilePreferences.saveIban(context, userId, "")
+                updateSettings(effectiveSettings.copy(iban = ""))
+                showIbanSheet = false
+                Toast.makeText(context, "Usunięto numer konta", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showPhoneSheet) {
+        EditPhoneBottomSheet(
+            currentPhone = effectiveSettings.phoneNumber,
+            onDismissRequest = { showPhoneSheet = false },
+            onSavePhone = { formattedPhone ->
+                UserProfilePreferences.savePhoneNumber(context, userId, formattedPhone)
+                updateSettings(effectiveSettings.copy(phoneNumber = formattedPhone))
+                showPhoneSheet = false
+                Toast.makeText(context, "Zapisano numer telefonu", Toast.LENGTH_SHORT).show()
+            },
+            onClearPhone = {
+                UserProfilePreferences.savePhoneNumber(context, userId, "")
+                updateSettings(effectiveSettings.copy(phoneNumber = ""))
+                showPhoneSheet = false
+                Toast.makeText(context, "Usunięto numer telefonu", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    if (showCurrencySheet) {
+        DefaultCurrencyBottomSheet(
+            selectedCurrency = effectiveSettings.defaultCurrency,
+            onDismissRequest = { showCurrencySheet = false },
+            onSelectCurrency = { code ->
+                UserProfilePreferences.saveDefaultCurrency(context, userId, code)
+                updateSettings(effectiveSettings.copy(defaultCurrency = code))
+                showCurrencySheet = false
+                Toast.makeText(context, "Domyślna waluta: $code", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditRowIcon(contentDescription: String) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(BtnDark),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Edit,
+            contentDescription = contentDescription,
+            tint = AccentGreen,
+            modifier = Modifier.size(16.dp)
         )
     }
 }

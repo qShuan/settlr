@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.ui.components.BottomNavBar
@@ -47,6 +48,12 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"
+    var profileSettings by remember(currentUser?.id) {
+        mutableStateOf(UserProfilePreferences.load(context, currentUser?.id))
+    }
+    val avatarBitmap = remember(profileSettings.avatarPath, profileSettings.avatarVersion) {
+        UserProfilePreferences.loadAvatarBitmap(profileSettings.avatarPath)
+    }
     var selected by rememberSaveable { mutableStateOf(NavDestination.GROUPS) }
     var showSelectGroupSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
@@ -254,6 +261,7 @@ fun MainScreen(
             if (selected == NavDestination.GROUPS) {
                 GroupDashboardTopBar(
                     userInitials = userInitials,
+                    avatarBitmap = avatarBitmap,
                     onAddGroupClick = {
                         showCreateGroupSheet = true
                     },
@@ -321,6 +329,8 @@ fun MainScreen(
                         currentUser = currentUser,
                         modifier = Modifier.padding(padding),
                         groupsCount = groupsList.size,
+                        profileSettings = profileSettings,
+                        onProfileSettingsChanged = { profileSettings = it },
                         onLogout = onLogout,
                         onManageGroupsClick = {
                             selected = NavDestination.GROUPS
@@ -365,6 +375,7 @@ fun MainScreen(
     if (showCreateGroupSheet) {
         CreateGroupBottomSheet(
             isCreating = groupUiState.isCreatingGroup,
+            initialCurrency = profileSettings.defaultCurrency,
             onDismissRequest = { showCreateGroupSheet = false },
             onCreateGroup = { name, description, emoji, currency ->
                 groupViewModel.createGroup(

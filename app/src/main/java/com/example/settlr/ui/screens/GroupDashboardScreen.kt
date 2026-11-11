@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -335,6 +338,7 @@ fun GroupSectionWidget(
 fun GroupDashboardTopBar(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
+    avatarBitmap: ImageBitmap? = null,
     onAddGroupClick: () -> Unit = {},
     onJoinQrClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
@@ -408,7 +412,7 @@ fun GroupDashboardTopBar(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // User initials badge
+            // User avatar / initials badge
             Box(
                 modifier = Modifier
                     .padding(end = 12.dp)
@@ -418,12 +422,21 @@ fun GroupDashboardTopBar(
                     .clickable(onClick = onProfileClick),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = userInitials,
-                    color = AccentGreen,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (avatarBitmap != null) {
+                    Image(
+                        bitmap = avatarBitmap,
+                        contentDescription = "Profil użytkownika",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = userInitials,
+                        color = AccentGreen,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
