@@ -3,20 +3,24 @@ package com.example.settlr.data.local
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.settlr.data.model.CURRENCY_CODES
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 /**
  * Local user profile and app preferences persisted per signed-in user.
  */
 data class UserProfileSettings(
     val avatarPath: String? = null,
+    val avatarUrl: String? = null,
     val avatarVersion: Int = 0,
     val phoneNumber: String = "",
     val iban: String = "",
@@ -33,6 +37,7 @@ object UserProfilePreferences {
 
     private const val PREFS_NAME = "settlr_profile_prefs"
     private const val KEY_AVATAR_PATH = "avatar_path"
+    private const val KEY_AVATAR_URL = "avatar_url"
     private const val KEY_PHONE = "phone_number"
     private const val KEY_IBAN = "iban"
     private const val KEY_DEFAULT_CURRENCY = "default_currency"
@@ -54,6 +59,7 @@ object UserProfilePreferences {
 
         return UserProfileSettings(
             avatarPath = validAvatarPath,
+            avatarUrl = prefs.getString(userKey(KEY_AVATAR_URL, userId), null),
             phoneNumber = prefs.getString(userKey(KEY_PHONE, userId), "") ?: "",
             iban = prefs.getString(userKey(KEY_IBAN, userId), "") ?: "",
             defaultCurrency = safeCurrency,
@@ -103,12 +109,100 @@ object UserProfilePreferences {
      * remains readable across restarts without requiring persistent URI grants.
      */
     fun saveAvatarFromUri(context: Context, userId: String?, uri: Uri): String? {
-        val resolver = context.contentResolver
-        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, boundsOptions)
-        } ?: return null
+        val tempFile = File.createTempFile("avatar_src_", ".tmp", context.cacheDir)
+        return try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output ->
+                    input.copyTo(output)
+                }
+                true
+            } ?: false
 
+            if (!copied || tempFile.length() <= 0L) return null
+
+            val bitmap = decodeAvatarBitmap(tempFile) ?: return null
+            val targetFile = avatarTargetFile(context, userId)
+
+            try {
+                FileOutputStream(targetFile).use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)) {
+                        return null
+                    }
+                }
+            } finally {
+                bitmap.recycle()
+            }
+
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(userKey(KEY_AVATAR_PATH, userId), targetFile.absolutePath)
+                .apply()
+
+            targetFile.absolutePath
+        } catch (_: Exception) {
+            null
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    /**
+     * Persists the remote Supabase avatar URL for the given user.
+     */
+    fun saveAvatarUrl(context: Context, userId: String?, avatarUrl: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(userKey(KEY_AVATAR_URL, userId), avatarUrl)
+            .apply()
+    }
+
+    /**
+     * Saves downloaded avatar image bytes to local app storage along with its remote URL.
+     */
+    fun saveAvatarBytes(
+        context: Context,
+        userId: String?,
+        bytes: ByteArray,
+        avatarUrl: String?
+    ): String? {
+        if (bytes.isEmpty()) return null
+        return runCatching {
+            val targetFile = avatarTargetFile(context, userId)
+            FileOutputStream(targetFile).use { out ->
+                out.write(bytes)
+            }
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(userKey(KEY_AVATAR_PATH, userId), targetFile.absolutePath)
+                .putString(userKey(KEY_AVATAR_URL, userId), avatarUrl)
+                .apply()
+            targetFile.absolutePath
+        }.getOrNull()
+    }
+
+    private fun avatarTargetFile(context: Context, userId: String?): File {
+        val safeId = (userId?.takeIf { it.isNotBlank() } ?: "default")
+            .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        return File(context.filesDir, "avatar_$safeId.jpg")
+    }
+
+    private fun decodeAvatarBitmap(sourceFile: File): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = ImageDecoder.createSource(sourceFile)
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                // Software allocator is required so Bitmap.compress succeeds reliably.
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val (targetW, targetH) = calculateTargetSize(
+                    width = info.size.width,
+                    height = info.size.height,
+                    maxDim = AVATAR_MAX_DIM_PX
+                )
+                decoder.setTargetSize(targetW, targetH)
+            }
+        }
+
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, boundsOptions)
         if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) return null
 
         val sampleSize = calculateInSampleSize(
@@ -117,38 +211,20 @@ object UserProfilePreferences {
             maxDim = AVATAR_MAX_DIM_PX
         )
         val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOptions)
-        } ?: return null
+        val decoded = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOptions) ?: return null
 
-        val orientation = resolver.openInputStream(uri)?.use { stream ->
-            runCatching {
-                ExifInterface(stream).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        } ?: ExifInterface.ORIENTATION_NORMAL
+        val orientation = runCatching {
+            ExifInterface(sourceFile.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
         val rotated = applyExifOrientation(decoded, orientation)
-        val safeId = (userId?.takeIf { it.isNotBlank() } ?: "default")
-            .replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        val targetFile = File(context.filesDir, "avatar_$safeId.jpg")
-
-        FileOutputStream(targetFile).use { out ->
-            rotated.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        }
         if (rotated !== decoded) {
             decoded.recycle()
         }
-        rotated.recycle()
-
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(userKey(KEY_AVATAR_PATH, userId), targetFile.absolutePath)
-            .apply()
-
-        return targetFile.absolutePath
+        return rotated
     }
 
     fun loadAvatarBitmap(path: String?): ImageBitmap? {
@@ -160,7 +236,20 @@ object UserProfilePreferences {
         }.getOrNull()
     }
 
-    private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
+    /**
+     * Computes scaled dimensions preserving aspect ratio so neither side exceeds [maxDim].
+     */
+    internal fun calculateTargetSize(width: Int, height: Int, maxDim: Int): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return maxDim to maxDim
+        val maxSide = maxOf(width, height)
+        if (maxSide <= maxDim) return width to height
+        val scale = maxDim.toFloat() / maxSide.toFloat()
+        val targetW = (width * scale).roundToInt().coerceAtLeast(1)
+        val targetH = (height * scale).roundToInt().coerceAtLeast(1)
+        return targetW to targetH
+    }
+
+    internal fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         var inSampleSize = 1
         while (width / inSampleSize > maxDim * 2 || height / inSampleSize > maxDim * 2) {
             inSampleSize *= 2

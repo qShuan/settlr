@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Group
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,9 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.repository.ProfileRepository
+import kotlinx.coroutines.launch
+import java.io.File
 import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
@@ -95,6 +99,8 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val userId = currentUser?.id
+    val coroutineScope = rememberCoroutineScope()
+    val profileRepository = remember { ProfileRepository() }
 
     var internalSettings by remember(userId) {
         mutableStateOf(UserProfilePreferences.load(context, userId))
@@ -105,6 +111,7 @@ fun ProfileScreen(
         onProfileSettingsChanged(updated)
     }
 
+    var isUploadingAvatar by remember { mutableStateOf(false) }
     val avatarBitmap = remember(effectiveSettings.avatarPath, effectiveSettings.avatarVersion) {
         UserProfilePreferences.loadAvatarBitmap(effectiveSettings.avatarPath)
     }
@@ -115,22 +122,49 @@ fun ProfileScreen(
         if (uri != null) {
             val savedPath = UserProfilePreferences.saveAvatarFromUri(context, userId, uri)
             if (savedPath != null) {
-                updateSettings(
-                    effectiveSettings.copy(
-                        avatarPath = savedPath,
-                        avatarVersion = effectiveSettings.avatarVersion + 1
-                    )
+                val updatedLocal = effectiveSettings.copy(
+                    avatarPath = savedPath,
+                    avatarVersion = effectiveSettings.avatarVersion + 1
                 )
-                Toast.makeText(context, "Zaktualizowano zdjęcie profilowe", Toast.LENGTH_SHORT).show()
+                updateSettings(updatedLocal)
+
+                if (!userId.isNullOrBlank()) {
+                    coroutineScope.launch {
+                        isUploadingAvatar = true
+                        val result = profileRepository.uploadAndSaveAvatar(
+                            localFile = File(savedPath),
+                            userId = userId
+                        )
+                        isUploadingAvatar = false
+                        result.fold(
+                            onSuccess = { remoteUrl ->
+                                UserProfilePreferences.saveAvatarUrl(context, userId, remoteUrl)
+                                updateSettings(updatedLocal.copy(avatarUrl = remoteUrl))
+                                Toast.makeText(context, "Zaktualizowano zdjęcie profilowe", Toast.LENGTH_SHORT).show()
+                            },
+                            onFailure = { error ->
+                                Toast.makeText(
+                                    context,
+                                    "Zapisano lokalnie, błąd chmury: ${error.localizedMessage ?: "spróbuj ponownie"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        )
+                    }
+                } else {
+                    Toast.makeText(context, "Zaktualizowano zdjęcie profilowe", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 Toast.makeText(context, "Nie udało się wczytać wybranego zdjęcia", Toast.LENGTH_SHORT).show()
             }
         }
     }
     val launchAvatarPicker = {
-        photoPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
+        if (!isUploadingAvatar) {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
     }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -200,7 +234,7 @@ fun ProfileScreen(
                             }
                         }
 
-                        // Camera badge
+                        // Camera badge (shows upload spinner while syncing to Supabase)
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
@@ -209,12 +243,20 @@ fun ProfileScreen(
                                 .background(AccentGreen),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PhotoCamera,
-                                contentDescription = "Zmień avatar",
-                                tint = Color.Black,
-                                modifier = Modifier.size(13.dp)
-                            )
+                            if (isUploadingAvatar) {
+                                CircularProgressIndicator(
+                                    color = Color.Black,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = "Zmień avatar",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
 
@@ -376,7 +418,12 @@ fun ProfileScreen(
                                 }
                             }
 
-                            EditRowIcon(contentDescription = "Zmień numer konta")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Zmień numer konta",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
 
                         // Divider
@@ -411,7 +458,7 @@ fun ProfileScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Smartphone,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = TextWhite,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -432,7 +479,12 @@ fun ProfileScreen(
                                 }
                             }
 
-                            EditRowIcon(contentDescription = "Zmień numer telefonu BLIK")
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Zmień numer telefonu BLIK",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
 
                         // Divider
@@ -902,24 +954,6 @@ fun ProfileScreen(
                 showCurrencySheet = false
                 Toast.makeText(context, "Domyślna waluta: $code", Toast.LENGTH_SHORT).show()
             }
-        )
-    }
-}
-
-@Composable
-private fun EditRowIcon(contentDescription: String) {
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(BtnDark),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Edit,
-            contentDescription = contentDescription,
-            tint = AccentGreen,
-            modifier = Modifier.size(16.dp)
         )
     }
 }

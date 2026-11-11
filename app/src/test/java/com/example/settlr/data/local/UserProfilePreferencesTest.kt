@@ -89,5 +89,18 @@ class UserProfilePreferencesTest {
         assertEquals("Dolar amerykański", UserProfilePreferences.currencyFullLabel("USD"))
         assertEquals("Euro", UserProfilePreferences.currencyFullLabel("EUR"))
     }
+
+    @Test
+    fun `calculateTargetSize downscales large images keeping aspect ratio`() {
+        assertEquals(512 to 256, UserProfilePreferences.calculateTargetSize(4000, 2000, 512))
+        assertEquals(256 to 512, UserProfilePreferences.calculateTargetSize(1500, 3000, 512))
+        assertEquals(300 to 200, UserProfilePreferences.calculateTargetSize(300, 200, 512))
+    }
+
+    @Test
+    fun `calculateInSampleSize returns power of two for large dimensions`() {
+        assertEquals(1, UserProfilePreferences.calculateInSampleSize(800, 600, 512))
+        assertEquals(4, UserProfilePreferences.calculateInSampleSize(4000, 3000, 512))
+    }
 }
 

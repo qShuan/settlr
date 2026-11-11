@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.ui.components.BottomNavBar
 import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
@@ -48,6 +49,7 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"
+    val profileRepository = remember { ProfileRepository() }
     var profileSettings by remember(currentUser?.id) {
         mutableStateOf(UserProfilePreferences.load(context, currentUser?.id))
     }
@@ -95,6 +97,21 @@ fun MainScreen(
     // Load groups from the backend when the screen first appears
     LaunchedEffect(Unit) {
         groupViewModel.loadGroups()
+    }
+
+    // Sync the user's avatar from Supabase Storage / public.users when the signed-in user changes
+    LaunchedEffect(currentUser?.id) {
+        val uid = currentUser?.id
+        if (!uid.isNullOrBlank()) {
+            val synced = profileRepository.syncAvatarFromCloud(
+                context = context,
+                userId = uid,
+                currentSettings = profileSettings
+            )
+            if (synced != null) {
+                profileSettings = synced
+            }
+        }
     }
 
     // Refresh groups silently whenever the app resumes into foreground

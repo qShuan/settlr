@@ -12,4 +12,10 @@
 /captures
 .externalNativeBuild
 .cxx
+.kotlin/
+build/
+*.log
+*.hprof
+hs_err_pid*
+replay_pid*
 local.properties

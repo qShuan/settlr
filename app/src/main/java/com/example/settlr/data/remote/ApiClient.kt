@@ -13,7 +13,11 @@ object ApiClient {
         val original = chain.request()
         val requestBuilder = original.newBuilder()
             .header("apikey", SupabaseConfig.PUBLISHABLE_KEY)
-            .header("Content-Type", "application/json")
+        // Only default to JSON when the request does not already supply a Content-Type
+        // (e.g. binary image uploads to Supabase Storage set image/jpeg on RequestBody).
+        if (original.header("Content-Type") == null && original.body?.contentType() == null) {
+            requestBuilder.header("Content-Type", "application/json")
+        }
 
         // Use the logged-in user's JWT when available so RLS policies
         // can resolve auth.uid(); fall back to the anon key otherwise.
@@ -56,4 +60,5 @@ object ApiClient {
     val authApiService: AuthApiService by lazy { retrofit.create(AuthApiService::class.java) }
     val groupApiService: GroupApiService by lazy { retrofit.create(GroupApiService::class.java) }
     val expenseApiService: ExpenseApiService by lazy { retrofit.create(ExpenseApiService::class.java) }
+    val profileApiService: ProfileApiService by lazy { retrofit.create(ProfileApiService::class.java) }
 }

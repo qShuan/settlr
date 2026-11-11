@@ -99,7 +99,9 @@ data class UserSearchResultDto(
     val username: String? = null,
     val email: String? = null,
     @SerializedName("display_name")
-    val displayName: String? = null
+    val displayName: String? = null,
+    @SerializedName("avatar_url")
+    val avatarUrl: String? = null
 ) {
     val bestName: String
         get() = displayName?.ifBlank { null }
