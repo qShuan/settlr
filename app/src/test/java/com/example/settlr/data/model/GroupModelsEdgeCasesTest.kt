@@ -10,6 +10,25 @@ import org.junit.Test
 class GroupModelsEdgeCasesTest {
 
     @Test
+    fun balanceDisplay_zeroIsSettledNotPositive() {
+        assertEquals(BalanceState.SETTLED, balanceState(0.0))
+        assertEquals(BalanceState.SETTLED, balanceState(0.004))
+        assertEquals(BalanceState.SETTLED, balanceState(-0.004))
+        assertEquals("0,00", formatSignedBalance(0.0))
+        assertEquals("0,00", formatSignedBalance(-0.001))
+    }
+
+    @Test
+    fun balanceDisplay_positiveAndNegative() {
+        assertEquals(BalanceState.POSITIVE, balanceState(20.0))
+        assertEquals(BalanceState.NEGATIVE, balanceState(-5.0))
+        assertEquals("+20,00", formatSignedBalance(20.0))
+        assertEquals("-5,00", formatSignedBalance(-5.0))
+        assertEquals("+0,01", formatSignedBalance(0.006))
+        assertEquals("+1234,50", formatSignedBalance(1234.5))
+    }
+
+    @Test
     fun groupMemberItem_defaults() {
         val member = GroupMemberItem(userId = "u1", name = "Jan", detail = "jan@settlr.app", initials = "J")
         assertEquals("member", member.role)

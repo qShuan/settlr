@@ -8,7 +8,13 @@ enum class SplitMethod(val apiValue: String) {
     EQUAL("equal"),
     EXACT("exact"),
     PERCENT("percent"),
-    SHARES("shares");
+    SHARES("shares"),
+    ADJUSTMENT("adjustment"),
+    ITEMIZED("itemized");
+
+    /** Whether a group can store this method as its default split ([GroupSplitRule]). */
+    val canBeGroupDefault: Boolean
+        get() = this == EQUAL || this == PERCENT || this == SHARES
 
     companion object {
         fun fromApi(value: String?): SplitMethod? = entries.firstOrNull { it.apiValue == value }
@@ -34,14 +40,35 @@ sealed interface SplitInput {
     data class Shares(val weights: Map<String, BigDecimal>) : SplitInput {
         override val method get() = SplitMethod.SHARES
     }
+
+    /** Equal split of what remains after per-person corrections (in cents, may be negative). Keys are the participants. */
+    data class Adjusted(val adjustmentsCents: Map<String, Long>) : SplitInput {
+        override val method get() = SplitMethod.ADJUSTMENT
+    }
+
+    /** Receipt items; each item is split equally between its [ExpenseItem.userIds]. */
+    data class Itemized(val items: List<ExpenseItem>) : SplitInput {
+        override val method get() = SplitMethod.ITEMIZED
+    }
 }
 
-/** One participant's part of an expense. [percent]/[weight] keep the original input for PERCENT/SHARES. */
+/** One receipt position of an itemized expense. */
+data class ExpenseItem(
+    val name: String,
+    val amountCents: Long,
+    val userIds: List<String>
+)
+
+/** How much one person paid towards an expense paid by several people. */
+data class PayerShare(val userId: String, val amountCents: Long)
+
+/** One participant's part of an expense. [percent]/[weight]/[adjustment] keep the original input of the method. */
 data class ExpenseShare(
     val userId: String,
     val amountCents: Long,
     val percent: BigDecimal? = null,
-    val weight: BigDecimal? = null
+    val weight: BigDecimal? = null,
+    val adjustment: Long? = null
 )
 
 sealed interface SplitError {
@@ -52,6 +79,11 @@ sealed interface SplitError {
     data class ExactSumMismatch(val expectedCents: Long, val actualCents: Long) : SplitError
     data class PercentSumNot100(val actual: BigDecimal) : SplitError
     data object ZeroTotalWeight : SplitError
+    data class NegativeShare(val userId: String) : SplitError
+    data object NoItems : SplitError
+    data class InvalidItem(val index: Int) : SplitError
+    data class ItemWithoutParticipants(val index: Int) : SplitError
+    data class ItemsSumMismatch(val expectedCents: Long, val actualCents: Long) : SplitError
 }
 
 sealed interface SplitResult {
@@ -75,7 +107,52 @@ object ExpenseSplitCalculator {
             is SplitInput.Exact -> splitExact(totalCents, input.amountsCents)
             is SplitInput.Percent -> splitPercent(totalCents, input.percents)
             is SplitInput.Shares -> splitShares(totalCents, input.weights)
+            is SplitInput.Adjusted -> splitAdjusted(totalCents, input.adjustmentsCents)
+            is SplitInput.Itemized -> splitItemized(totalCents, input.items)
         }
+    }
+
+    /**
+     * Validates who paid how much for an expense of [totalCents]: amounts must be non-negative and sum
+     * to the total; zero amounts are dropped. Shares in the result are the payments.
+     */
+    fun validatePayers(totalCents: Long, amountsCents: Map<String, Long>): SplitResult =
+        split(totalCents, SplitInput.Exact(amountsCents))
+
+    private fun splitAdjusted(total: Long, adjustments: Map<String, Long>): SplitResult {
+        if (adjustments.isEmpty()) return SplitResult.Failure(SplitError.NoParticipants)
+        val remaining = total - adjustments.values.sum()
+        val count = adjustments.size.toLong()
+        val base = Math.floorDiv(remaining, count)
+        val leftover = Math.floorMod(remaining, count)
+        val shares = adjustments.entries.mapIndexed { index, (id, adjustment) ->
+            ExpenseShare(id, base + (if (index < leftover) 1 else 0) + adjustment, adjustment = adjustment)
+        }
+        shares.firstOrNull { it.amountCents < 0 }?.let {
+            return SplitResult.Failure(SplitError.NegativeShare(it.userId))
+        }
+        return SplitResult.Success(shares)
+    }
+
+    private fun splitItemized(total: Long, items: List<ExpenseItem>): SplitResult {
+        if (items.isEmpty()) return SplitResult.Failure(SplitError.NoItems)
+        items.forEachIndexed { index, item ->
+            if (item.amountCents <= 0) return SplitResult.Failure(SplitError.InvalidItem(index))
+            if (item.userIds.isEmpty()) return SplitResult.Failure(SplitError.ItemWithoutParticipants(index))
+        }
+        val sum = items.sumOf { it.amountCents }
+        if (sum != total) return SplitResult.Failure(SplitError.ItemsSumMismatch(total, sum))
+
+        // Each person's exact (fractional) part, then one largest-remainder pass over the whole total
+        val weights = LinkedHashMap<String, BigDecimal>()
+        items.forEach { item ->
+            val people = item.userIds.distinct()
+            val part = BigDecimal.valueOf(item.amountCents).divide(BigDecimal(people.size), 10, RoundingMode.HALF_EVEN)
+            people.forEach { weights[it] = (weights[it] ?: BigDecimal.ZERO).add(part) }
+        }
+        val weightSum = weights.values.fold(BigDecimal.ZERO, BigDecimal::add)
+        val cents = proportional(total, weights, weightSum)
+        return SplitResult.Success(weights.keys.map { ExpenseShare(it, cents.getValue(it)) })
     }
 
     private fun splitEqual(total: Long, userIds: List<String>): SplitResult {
@@ -148,7 +225,11 @@ object ExpenseSplitCalculator {
     }
 }
 
-/** A validated expense ready to be saved; [shares] must sum to [amountCents]. */
+/**
+ * A validated expense ready to be saved; [shares] must sum to [amountCents].
+ * [paidBy] is the (main) payer; [payers] lists every payer when several people paid (empty = [paidBy] paid all).
+ * [items] are the receipt positions of an itemized split.
+ */
 data class NewExpense(
     val groupId: String,
     val title: String,
@@ -158,7 +239,19 @@ data class NewExpense(
     val paidBy: String,
     val category: String,
     val splitMethod: SplitMethod,
-    val shares: List<ExpenseShare>
+    val shares: List<ExpenseShare>,
+    val payers: List<PayerShare> = emptyList(),
+    val items: List<ExpenseItem> = emptyList()
+)
+
+/**
+ * A group's remembered way of splitting: [values] are the percentages (PERCENT), weights (SHARES)
+ * or just the included members (EQUAL, value 1) keyed by user id.
+ */
+data class GroupSplitRule(
+    val groupId: String,
+    val method: SplitMethod,
+    val values: Map<String, BigDecimal>
 )
 
 const val DEFAULT_EXPENSE_CATEGORY = "Inne"

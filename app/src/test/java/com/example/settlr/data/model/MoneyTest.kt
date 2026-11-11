@@ -47,6 +47,24 @@ class MoneyTest {
         assertNull(parseAmountToCents("99999999999999999999999"))
     }
 
+    // ---------- parseSignedAmountToCents ----------
+
+    @Test
+    fun parseSignedAmount_acceptsOptionalSign() {
+        assertEquals(1550L, parseSignedAmountToCents("15,50"))
+        assertEquals(1500L, parseSignedAmountToCents("+15"))
+        assertEquals(-1550L, parseSignedAmountToCents("-15,50"))
+        assertEquals(-1000L, parseSignedAmountToCents(" - 10 "))
+        assertEquals(-1000L, parseSignedAmountToCents("\u221210"))
+    }
+
+    @Test
+    fun parseSignedAmount_rejectsInvalidInput() {
+        listOf("", "-", "+", "--5", "+-5", "5-", "abc", "-1,234").forEach {
+            assertNull("'$it' should be rejected", parseSignedAmountToCents(it))
+        }
+    }
+
     // ---------- parseDecimalInput ----------
 
     @Test
