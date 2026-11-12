@@ -768,24 +768,13 @@ fun GroupManagementScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             if (isLoadingMembers && membersList.isEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = AccentGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Ładowanie uczestników...",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
-                                    )
+                                    repeat(3) {
+                                        com.example.settlr.ui.components.PersonRowSkeleton(showCardBackground = false)
+                                    }
                                 }
                             } else if (membersList.isEmpty()) {
                                 Text(

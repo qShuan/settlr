@@ -64,7 +64,9 @@ import com.example.settlr.data.model.toSavedFriendRecord
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.CountBadge
+import com.example.settlr.ui.components.PersonRowSkeleton
 import com.example.settlr.ui.components.SearchInputField
+import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AvatarBgDark
@@ -243,10 +245,11 @@ fun FriendsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isSearchingRemote) {
-                                    CircularProgressIndicator(
-                                        color = AccentGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(13.dp)
+                                    SkeletonBox(
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .height(14.dp),
+                                        shape = RoundedCornerShape(999.dp)
                                     )
                                 } else {
                                     Text(
@@ -261,29 +264,9 @@ fun FriendsScreen(
 
                             when {
                                 isSearchingRemote && visibleResults.isEmpty() -> {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardBg)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            CircularProgressIndicator(
-                                                color = AccentGreen,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = "Wyszukiwanie w bazie...",
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
-                                            )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(2) {
+                                            PersonRowSkeleton()
                                         }
                                     }
                                 }
@@ -373,19 +356,8 @@ fun FriendsScreen(
 
             when {
                 isLoadingProfiles && allFriends.isNotEmpty() -> {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 20.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                color = AccentGreen,
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
+                    items(3) {
+                        PersonRowSkeleton()
                     }
                 }
                 allFriends.isEmpty() && !showRemoteSearch -> {

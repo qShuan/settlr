@@ -219,23 +219,12 @@ fun AddExpenseScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(R.drawable.settlr_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Dodaj Wydatek", color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                    Text("Dodaj Wydatek", color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
                     IconButton(onClick = actions.onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć", tint = OnSurface)
                     }
-                },
-                actions = {
-                    InitialsAvatar(userInitials, size = 32, modifier = Modifier.padding(end = 16.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceBase)
             )
@@ -310,22 +299,10 @@ private fun ActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(SurfaceContainerHighest)
-                .clickable(role = Role.Button, onClick = onClose)
-                .semantics { contentDescription = "Anuluj" },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Close, contentDescription = null, tint = OnSurface, modifier = Modifier.size(18.dp))
-        }
-
         Row(
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.Start
         ) {
             Icon(Icons.Outlined.Groups, contentDescription = null, tint = MintText, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
@@ -1182,8 +1159,13 @@ private fun InitialsAvatar(initials: String, size: Int, modifier: Modifier = Mod
 
 @Composable
 private fun LoadingRow() {
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = MintText, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        repeat(3) {
+            com.example.settlr.ui.components.PersonRowSkeleton(showCardBackground = false)
+        }
     }
 }
 

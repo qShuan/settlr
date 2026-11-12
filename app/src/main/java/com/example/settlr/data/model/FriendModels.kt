@@ -228,3 +228,61 @@ fun buildRecentParticipantCandidates(
 
     return (fromSharedGroups + fromFriends).take(limit)
 }
+
+/**
+ * Candidate user shown in the 1-on-1 quick expense section, prioritized by saved friends first,
+ * then members of shared groups.
+ */
+data class QuickExpenseCandidate(
+    val userId: String,
+    val name: String,
+    val initials: String,
+    val subtitle: String,
+    val isFriend: Boolean
+)
+
+/**
+ * Builds up to [limit] candidates for 1-on-1 quick expenses:
+ * 1) Saved friends (in saved order)
+ * 2) Members of shared groups not already in saved friends (alphabetical by resolved name)
+ */
+fun buildQuickExpenseCandidates(
+    savedFriends: List<SavedFriendRecord>,
+    groups: List<GroupDashboardState>,
+    profilesByUserId: Map<String, UserSearchResultDto> = emptyMap(),
+    currentUserId: String? = null,
+    limit: Int = 3
+): List<QuickExpenseCandidate> {
+    val fromFriends = savedFriends
+        .filter { it.userId.isNotBlank() && it.userId != currentUserId }
+        .distinctBy { it.userId }
+        .map { friend ->
+            val profile = profilesByUserId[friend.userId]
+            QuickExpenseCandidate(
+                userId = friend.userId,
+                name = profile?.bestName ?: friend.name.ifBlank { "Znajomy" },
+                initials = profile?.initials ?: friend.initials.ifBlank { "U" },
+                subtitle = "Znajomy",
+                isFriend = true
+            )
+        }
+
+    val friendIds = fromFriends.map { it.userId }.toSet()
+    val sharedByUserId = collectFriendSharedGroups(groups, currentUserId)
+
+    val fromSharedGroups = sharedByUserId
+        .filterKeys { it.isNotBlank() && it != currentUserId && it !in friendIds }
+        .map { (userId, sharedGroups) ->
+            val profile = profilesByUserId[userId]
+            QuickExpenseCandidate(
+                userId = userId,
+                name = profile?.bestName ?: "Uczestnik",
+                initials = profile?.initials ?: "U",
+                subtitle = sharedGroups.firstOrNull()?.groupName ?: "Wspólna grupa",
+                isFriend = false
+            )
+        }
+        .sortedBy { it.name.lowercase() }
+
+    return (fromFriends + fromSharedGroups).take(limit)
+}

@@ -581,10 +581,11 @@ fun AddParticipantScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isSearching) {
-                                    CircularProgressIndicator(
-                                        color = AccentGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(13.dp)
+                                    com.example.settlr.ui.components.SkeletonBox(
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .height(14.dp),
+                                        shape = RoundedCornerShape(999.dp)
                                     )
                                 } else {
                                     val count = filteredSearchResults.take(5).size
@@ -605,29 +606,9 @@ fun AddParticipantScreen(
 
                             when {
                                 isSearching && searchResults.isEmpty() -> {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardBg)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            CircularProgressIndicator(
-                                                color = AccentGreen,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = "Wyszukiwanie w bazie...",
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
-                                            )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(2) {
+                                            com.example.settlr.ui.components.PersonRowSkeleton()
                                         }
                                     }
                                 }
@@ -891,24 +872,15 @@ fun AddParticipantScreen(
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = CardBg)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 20.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                CircularProgressIndicator(
-                                    color = AccentGreen,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Ładowanie ostatnio rozliczanych...",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp
-                                )
+                                repeat(3) {
+                                    com.example.settlr.ui.components.PersonRowSkeleton(showCardBackground = false)
+                                }
                             }
                         }
                     } else if (recentCandidates.isEmpty()) {

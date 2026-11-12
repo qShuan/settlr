@@ -129,19 +129,8 @@ fun GroupDashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (isLoading && groups.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = AccentGreen,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+            items(2) {
+                com.example.settlr.ui.components.GroupCardSkeleton()
             }
         } else if (groups.isEmpty()) {
             item {

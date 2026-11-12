@@ -172,4 +172,45 @@ class FriendModelsTest {
         )
         assertTrue(candidates.isEmpty())
     }
+
+    @Test
+    fun buildQuickExpenseCandidates_emptyWhenNoFriendsOrSharedMembers() {
+        val result = buildQuickExpenseCandidates(
+            savedFriends = emptyList(),
+            groups = emptyList(),
+            currentUserId = "me"
+        )
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
+    fun buildQuickExpenseCandidates_prioritizesFriendsThenSharedGroupsMaxThree() {
+        val result = buildQuickExpenseCandidates(
+            savedFriends = listOf(
+                SavedFriendRecord(userId = "me", name = "Me"),
+                SavedFriendRecord(userId = "f1", name = "Anna"),
+                SavedFriendRecord(userId = "f2", name = "Bartek")
+            ),
+            groups = listOf(
+                GroupDashboardState(
+                    id = "g1",
+                    groupName = "Wyjazd",
+                    emoji = "✈️",
+                    memberUserIds = listOf("me", "f1", "g1_user", "g2_user")
+                )
+            ),
+            profilesByUserId = mapOf(
+                "g1_user" to UserSearchResultDto(id = "g1_user", username = "Celina"),
+                "g2_user" to UserSearchResultDto(id = "g2_user", username = "Damian")
+            ),
+            currentUserId = "me",
+            limit = 3
+        )
+
+        assertEquals(listOf("f1", "f2", "g1_user"), result.map { it.userId })
+        assertTrue(result[0].isFriend)
+        assertTrue(result[1].isFriend)
+        assertEquals(false, result[2].isFriend)
+        assertEquals("Wyjazd", result[2].subtitle)
+    }
 }

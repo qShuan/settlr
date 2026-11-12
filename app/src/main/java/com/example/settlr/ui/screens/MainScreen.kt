@@ -35,9 +35,12 @@ import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.local.shouldLockOnForegroundResume
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.remote.UserSearchResultDto
+import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.ui.components.BiometricLockOverlay
 import com.example.settlr.ui.components.BottomNavBar
@@ -45,7 +48,9 @@ import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.JoinGroupQrDialog
 import com.example.settlr.ui.components.NavDestination
+import com.example.settlr.ui.components.QuickPersonItem
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
+import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.viewmodels.GroupViewModel
@@ -82,6 +87,9 @@ fun MainScreen(
     var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showJoinQrDialog by remember { mutableStateOf(false) }
     var addingExpenseGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var quickExpensePerson by remember { mutableStateOf<QuickPersonItem?>(null) }
+    val groupRepository = remember { GroupRepository() }
+    var quickProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
     val initialLockNeeded = remember(currentUser?.id, requireInitialBiometricUnlock) {
         val biometricsEnabled = UserProfilePreferences.load(context, currentUser?.id).biometricsEnabled
         requireInitialBiometricUnlock &&
@@ -201,6 +209,33 @@ fun MainScreen(
     val friendUserIds = remember(groupsList, currentUser?.id) {
         collectFriendSharedGroups(groupsList, currentUser?.id).keys
     }
+    LaunchedEffect(showSelectGroupSheet, friendUserIds, savedFriends, currentUser?.id) {
+        if (showSelectGroupSheet) {
+            val candidateIds = (savedFriends.map { it.userId } + friendUserIds)
+                .filter { it.isNotBlank() && it != currentUser?.id }
+                .distinct()
+            if (candidateIds.isNotEmpty()) {
+                quickProfilesByUserId = groupRepository.getUsersByIdsMap(candidateIds)
+            }
+        }
+    }
+    val quickPeople = remember(savedFriends, groupsList, quickProfilesByUserId, currentUser?.id) {
+        buildQuickExpenseCandidates(
+            savedFriends = savedFriends,
+            groups = groupsList,
+            profilesByUserId = quickProfilesByUserId,
+            currentUserId = currentUser?.id,
+            limit = 3
+        ).map { candidate ->
+            QuickPersonItem(
+                userId = candidate.userId,
+                name = candidate.name,
+                initial = candidate.initials,
+                balanceText = candidate.subtitle,
+                balanceColor = if (candidate.isFriend) AccentGreen else TextSecondary
+            )
+        }
+    }
     val totalFriendsCount = remember(friendUserIds, savedFriends, currentUser?.id) {
         countUniqueFriends(
             sharedFriendIds = friendUserIds,
@@ -224,6 +259,19 @@ fun MainScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         when {
+            quickExpensePerson != null -> {
+                val targetPerson = quickExpensePerson!!
+                BackHandler(enabled = !isAppLocked) {
+                    quickExpensePerson = null
+                }
+
+                QuickExpenseScreen(
+                    person = targetPerson,
+                    profileSettings = profileSettings,
+                    onBackClick = { quickExpensePerson = null }
+                )
+            }
+
             addingExpenseGroup != null -> {
                 val targetGroup = groupsList.find { it.id == addingExpenseGroup?.id } ?: addingExpenseGroup!!
                 BackHandler(enabled = !isAppLocked) {
@@ -494,18 +542,15 @@ fun MainScreen(
     if (!isAppLocked && showSelectGroupSheet) {
         SelectExpenseGroupBottomSheet(
             groups = groupsList,
+            quickPeople = quickPeople,
             onDismissRequest = { showSelectGroupSheet = false },
             onGroupSelected = { chosenGroup ->
                 showSelectGroupSheet = false
                 addingExpenseGroup = chosenGroup
             },
-            onQuickPersonSelected = { personName ->
+            onQuickPersonSelected = { person ->
                 showSelectGroupSheet = false
-                Toast.makeText(
-                    context,
-                    "Przejście do ekranu wydatku 1-na-1 z: $personName",
-                    Toast.LENGTH_SHORT
-                ).show()
+                quickExpensePerson = person
             }
         )
     }
