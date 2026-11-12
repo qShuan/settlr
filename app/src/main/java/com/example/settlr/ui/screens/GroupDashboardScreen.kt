@@ -145,7 +145,10 @@ fun GroupDashboardScreen(
             }
         } else if (groups.isEmpty()) {
             item {
-                EmptyGroupsCard(onAddGroupClick = onAddGroupClick)
+                EmptyGroupsCard(
+                    onAddGroupClick = onAddGroupClick,
+                    onJoinQrClick = onJoinQrClick
+                )
             }
         } else {
             // 2. Expandable Group Sections (as independent widgets for each group)
@@ -1124,6 +1127,7 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
 @Composable
 private fun EmptyGroupsCard(
     onAddGroupClick: () -> Unit,
+    onJoinQrClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -1186,6 +1190,29 @@ private fun EmptyGroupsCard(
                     text = "Utwórz pierwszą grupę",
                     color = DarkBtnText,
                     fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onJoinQrClick,
+                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.QrCodeScanner,
+                    contentDescription = null,
+                    tint = AccentGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Dołącz kodem lub QR",
+                    color = TextWhite,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

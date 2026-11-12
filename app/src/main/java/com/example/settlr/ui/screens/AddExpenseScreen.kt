@@ -146,7 +146,12 @@ fun AddExpenseRoute(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
 
-    LaunchedEffect(group.id) { viewModel.start(group) }
+    LaunchedEffect(group.id) {
+        viewModel.start(
+            group = group,
+            excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
+        )
+    }
 
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let {

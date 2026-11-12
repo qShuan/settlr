@@ -21,7 +21,7 @@ data class GroupDashboardState(
 )
 
 /**
- * Model representing a member of a group with display info and role.
+ * Model representing a member of a group with display info, role, and join metadata.
  */
 data class GroupMemberItem(
     val userId: String,
@@ -30,8 +30,34 @@ data class GroupMemberItem(
     val initials: String,
     val role: String = "member",
     val isCurrentUser: Boolean = false,
-    val canRemove: Boolean = false
+    val canRemove: Boolean = false,
+    val canEditRole: Boolean = false,
+    val joinedAt: String? = null
 )
+
+/**
+ * Aggregated balance and expense activity statistics for a single participant within a group.
+ */
+data class ParticipantGroupStats(
+    val balanceCents: Long = 0L,
+    val expensesPaidCount: Int = 0,
+    val expensesParticipatedCount: Int = 0,
+    val totalPaidCents: Long = 0L,
+    val totalShareCents: Long = 0L
+)
+
+/**
+ * Formats an ISO-8601 timestamp (e.g. `2026-11-12T10:00:00Z`) to `dd.MM.yyyy` for display.
+ */
+fun formatMemberJoinedDate(isoTimestamp: String?): String {
+    val datePart = isoTimestamp?.trim()?.takeIf { it.length >= 10 }?.substring(0, 10)
+        ?: return "Brak danych"
+    val parts = datePart.split("-")
+    if (parts.size != 3 || parts[0].length != 4 || parts[1].length != 2 || parts[2].length != 2) {
+        return "Brak danych"
+    }
+    return "${parts[2]}.${parts[1]}.${parts[0]}"
+}
 
 data class MemberBalanceItem(
     val id: String,
@@ -90,6 +116,13 @@ val GROUP_EMOJI_OPTIONS: List<String> = listOf(
     "🏔️", "🏠", "🍕", "✈️", "🛒", "🍻",
     "🚗", "🎉", "🎬", "💼", "⚽", "☕"
 )
+
+/**
+ * Short 8-character uppercase group invitation code copied, shared, and encoded in QR codes
+ * for joining this group directly in-app.
+ */
+val GroupDashboardState.inviteCode: String
+    get() = id.replace("-", "").trim().take(8).uppercase()
 
 /**
  * Invite URL for joining this group (e.g. settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab).

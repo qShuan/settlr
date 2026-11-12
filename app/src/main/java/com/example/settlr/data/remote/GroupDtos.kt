@@ -34,6 +34,55 @@ data class AddGroupMemberRequest(
 )
 
 /**
+ * Request body for updating a member's role via PATCH /rest/v1/group_members.
+ */
+data class UpdateGroupMemberRoleRequest(
+    val role: String
+)
+
+/**
+ * Request body for searching users via RPC POST /rest/v1/rpc/search_users.
+ */
+data class SearchUsersRpcRequest(
+    @SerializedName("p_query")
+    val query: String,
+    @SerializedName("p_limit")
+    val limit: Int = 10
+)
+
+/**
+ * Request body for fetching user profiles by IDs via RPC POST /rest/v1/rpc/get_users_by_ids.
+ */
+data class GetUsersByIdsRpcRequest(
+    @SerializedName("p_user_ids")
+    val userIds: List<String>
+)
+
+/**
+ * Request body for adding a member via RPC POST /rest/v1/rpc/add_group_member.
+ */
+data class AddGroupMemberRpcRequest(
+    @SerializedName("p_group_id")
+    val groupId: String,
+    @SerializedName("p_user_id")
+    val userId: String,
+    @SerializedName("p_role")
+    val role: String = "member"
+)
+
+/**
+ * Request body for updating a member's role via RPC POST /rest/v1/rpc/update_group_member_role.
+ */
+data class UpdateGroupMemberRoleRpcRequest(
+    @SerializedName("p_group_id")
+    val groupId: String,
+    @SerializedName("p_user_id")
+    val userId: String,
+    @SerializedName("p_role")
+    val role: String
+)
+
+/**
  * Request body for deleting a group via RPC POST /rest/v1/rpc/delete_group.
  */
 data class DeleteGroupRpcRequest(
@@ -47,6 +96,26 @@ data class DeleteGroupRpcRequest(
 data class JoinGroupRpcRequest(
     @SerializedName("p_group_id")
     val groupId: String
+)
+
+/**
+ * Request body for joining a group by short 8-char invite code (or UUID)
+ * via RPC POST /rest/v1/rpc/join_group_by_code.
+ */
+data class JoinGroupByCodeRpcRequest(
+    @SerializedName("p_code")
+    val code: String
+)
+
+/**
+ * Response body returned by RPC POST /rest/v1/rpc/join_group_by_code.
+ */
+data class JoinGroupByCodeRpcResponse(
+    val status: String? = null,
+    @SerializedName("group_id")
+    val groupId: String? = null,
+    @SerializedName("group_name")
+    val groupName: String? = null
 )
 
 /**

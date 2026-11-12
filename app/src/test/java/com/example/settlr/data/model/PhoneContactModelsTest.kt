@@ -68,14 +68,14 @@ class PhoneContactModelsTest {
     }
 
     @Test
-    fun `buildGroupInviteMessage formats link cleanly`() {
+    fun `buildGroupInviteMessage formats group invitation code cleanly`() {
         assertEquals(
-            "Dołącz do mojej grupy rozliczeniowej \"Tatry\" w Settlr: https://settlr.app/join/abc",
-            buildGroupInviteMessage("Tatry", "https://settlr.app/join/abc")
+            "Dołącz do mojej grupy rozliczeniowej \"Tatry\" w Settlr. Kod zaproszenia: 3f82a1bc-78d1",
+            buildGroupInviteMessage("Tatry", "3f82a1bc-78d1")
         )
         assertEquals(
-            "Dołącz do mojej grupy rozliczeniowej \"Tatry\" w Settlr: https://settlr.app/join/abc",
-            buildGroupInviteMessage("Tatry", "settlr.app/join/abc")
+            "Dołącz do mojej grupy rozliczeniowej \"Tatry\" w Settlr. Kod zaproszenia: abc",
+            buildGroupInviteMessage("Tatry", "https://settlr.app/join/abc")
         )
     }
 }

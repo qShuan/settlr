@@ -34,6 +34,7 @@ import com.example.settlr.data.local.authenticateWithBiometrics
 import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.local.shouldLockOnForegroundResume
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
 import com.example.settlr.data.remote.SupabaseUser
@@ -43,7 +44,6 @@ import com.example.settlr.ui.components.BottomNavBar
 import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.JoinGroupQrDialog
-import com.example.settlr.ui.components.startGoogleQrScanner
 import com.example.settlr.ui.components.NavDestination
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
 import com.example.settlr.ui.theme.Background
@@ -75,6 +75,7 @@ fun MainScreen(
     var showCreateGroupSheet by remember { mutableStateOf(false) }
     var showFriendsScreen by rememberSaveable { mutableStateOf(false) }
     var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var editingParticipant by remember { mutableStateOf<Pair<GroupDashboardState, GroupMemberItem>?>(null) }
     var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showJoinQrDialog by remember { mutableStateOf(false) }
@@ -123,25 +124,7 @@ fun MainScreen(
     val groupUiState by groupViewModel.uiState.collectAsState()
 
     val handleJoinQrClick = {
-        BiometricLockController.suppressNextBackgroundLock()
-        startGoogleQrScanner(
-            context = context,
-            onSuccess = { scanned ->
-                groupViewModel.joinGroup(
-                    groupIdOrLink = scanned,
-                    onSuccess = { joined ->
-                        Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            },
-            onFailure = { err ->
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                showJoinQrDialog = true
-            }
-        )
+        showJoinQrDialog = true
     }
 
     // Load groups once unlocked and reload automatically if the restored access token is refreshed
@@ -258,6 +241,30 @@ fun MainScreen(
                 )
             }
 
+            editingParticipant != null -> {
+                val (targetGroup, targetMember) = editingParticipant!!
+                val currentGroup = groupsList.find { it.id == targetGroup.id } ?: targetGroup
+                BackHandler(enabled = !isAppLocked) {
+                    editingParticipant = null
+                }
+
+                EditParticipantScreen(
+                    group = currentGroup,
+                    member = targetMember,
+                    onBackClick = {
+                        editingParticipant = null
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onMemberUpdated = {
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onMemberRemoved = {
+                        editingParticipant = null
+                        groupViewModel.loadGroups(silent = true)
+                    }
+                )
+            }
+
             addingParticipantGroup != null -> {
                 val targetGroup = groupsList.find { it.id == addingParticipantGroup?.id } ?: addingParticipantGroup!!
                 BackHandler(enabled = !isAppLocked) {
@@ -266,7 +273,8 @@ fun MainScreen(
 
                 AddParticipantScreen(
                     group = targetGroup,
-                    userInitials = userInitials,
+                    allGroups = groupsList,
+                    savedFriends = savedFriends,
                     onBackClick = {
                         addingParticipantGroup = null
                         groupViewModel.loadGroups(silent = true)
@@ -299,6 +307,9 @@ fun MainScreen(
                     onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
                     onAddParticipantClick = {
                         addingParticipantGroup = currentGroup
+                    },
+                    onEditParticipantClick = { member ->
+                        editingParticipant = currentGroup to member
                     },
                     onSaveGroup = { name, description, emoji, currency ->
                         groupViewModel.updateGroup(

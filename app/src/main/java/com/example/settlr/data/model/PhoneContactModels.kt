@@ -58,12 +58,14 @@ fun normalizePhoneForSmsUri(phone: String): String {
 }
 
 /**
- * Builds the default invitation message sent when inviting a phone contact to a group.
+ * Builds the invitation message containing the in-app group invite code.
  */
-fun buildGroupInviteMessage(groupName: String, inviteUrl: String): String {
-    val cleanLink = inviteUrl.trim()
+fun buildGroupInviteMessage(groupName: String, inviteCode: String): String {
+    val cleanCode = inviteCode.trim()
         .removePrefix("https://")
         .removePrefix("http://")
-    return "Dołącz do mojej grupy rozliczeniowej \"$groupName\" w Settlr: https://$cleanLink"
+        .removePrefix("settlr://join/")
+        .removePrefix("settlr.app/join/")
+    return "Dołącz do mojej grupy rozliczeniowej \"$groupName\" w Settlr. Kod zaproszenia: $cleanCode"
 }
 

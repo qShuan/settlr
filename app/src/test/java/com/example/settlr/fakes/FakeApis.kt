@@ -1,6 +1,7 @@
 package com.example.settlr.fakes
 
 import com.example.settlr.data.remote.AddGroupMemberRequest
+import com.example.settlr.data.remote.AddGroupMemberRpcRequest
 import com.example.settlr.data.remote.CreateExpenseRpcRequest
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.DeleteGroupRpcRequest
@@ -10,9 +11,15 @@ import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
 import com.example.settlr.data.remote.GroupMemberDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
+import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
+import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
+import com.example.settlr.data.remote.JoinGroupByCodeRpcResponse
 import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
+import com.example.settlr.data.remote.SearchUsersRpcRequest
 import com.example.settlr.data.remote.SettlementDto
+import com.example.settlr.data.remote.UpdateGroupMemberRoleRequest
+import com.example.settlr.data.remote.UpdateGroupMemberRoleRpcRequest
 import com.example.settlr.data.remote.UpdateGroupRequest
 import com.example.settlr.data.remote.UserSearchResultDto
 import kotlinx.coroutines.CompletableDeferred
@@ -71,6 +78,24 @@ class FakeGroupApiService : GroupApiService {
     var groups: () -> Response<List<GroupDto>> = { Response.success(emptyList()) }
     var groupById: (String) -> Response<List<GroupDto>> = { Response.success(emptyList()) }
     var users: (String) -> Response<List<UserSearchResultDto>> = { Response.success(emptyList()) }
+    var joinGroupByCode: (JoinGroupByCodeRpcRequest) -> Response<JoinGroupByCodeRpcResponse> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
+    var updateMemberRole: (String, String, UpdateGroupMemberRoleRequest) -> Response<List<GroupMemberDto>> = { _, _, _ ->
+        Response.success(emptyList())
+    }
+    var onSearchUsersRpc: (SearchUsersRpcRequest) -> Response<List<UserSearchResultDto>> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
+    var onGetUsersByIdsRpc: (GetUsersByIdsRpcRequest) -> Response<List<UserSearchResultDto>> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
+    var onAddGroupMemberRpc: (AddGroupMemberRpcRequest) -> Response<Void> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
+    var onUpdateGroupMemberRoleRpc: (UpdateGroupMemberRoleRpcRequest) -> Response<Void> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
     val userFilters = mutableListOf<String>()
 
     override suspend fun getGroups() = groups()
@@ -85,10 +110,25 @@ class FakeGroupApiService : GroupApiService {
     override suspend fun deleteGroup(idFilter: String): Response<List<GroupDto>> = TODO()
     override suspend fun deleteGroupRpc(request: DeleteGroupRpcRequest): Response<Void> = TODO()
     override suspend fun joinGroupRpc(request: JoinGroupRpcRequest): Response<Map<String, Any>?> = TODO()
+    override suspend fun joinGroupByCodeRpc(request: JoinGroupByCodeRpcRequest): Response<JoinGroupByCodeRpcResponse> =
+        joinGroupByCode(request)
     override suspend fun deleteGroupMembers(groupIdFilter: String): Response<Void> = TODO()
     override suspend fun leaveGroup(groupIdFilter: String, userIdFilter: String): Response<List<GroupMemberDto>> = TODO()
     override suspend fun addGroupMember(member: AddGroupMemberRequest): Response<Void> = TODO()
+    override suspend fun addGroupMemberRpc(request: AddGroupMemberRpcRequest): Response<Void> =
+        onAddGroupMemberRpc(request)
+    override suspend fun updateGroupMemberRole(
+        groupIdFilter: String,
+        userIdFilter: String,
+        request: UpdateGroupMemberRoleRequest
+    ): Response<List<GroupMemberDto>> = updateMemberRole(groupIdFilter, userIdFilter, request)
+    override suspend fun updateGroupMemberRoleRpc(request: UpdateGroupMemberRoleRpcRequest): Response<Void> =
+        onUpdateGroupMemberRoleRpc(request)
     override suspend fun searchUsers(orFilter: String, select: String, limit: Int): Response<List<UserSearchResultDto>> = TODO()
+    override suspend fun searchUsersRpc(request: SearchUsersRpcRequest): Response<List<UserSearchResultDto>> =
+        onSearchUsersRpc(request)
+    override suspend fun getUsersByIdsRpc(request: GetUsersByIdsRpcRequest): Response<List<UserSearchResultDto>> =
+        onGetUsersByIdsRpc(request)
     override suspend fun removeGroupMemberRpc(request: RemoveGroupMemberRpcRequest): Response<Void> = TODO()
 }
 

@@ -3,14 +3,20 @@ package com.example.settlr.data.repository
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.remote.AddGroupMemberRequest
+import com.example.settlr.data.remote.AddGroupMemberRpcRequest
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.DeleteGroupRpcRequest
 import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
+import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
+import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
 import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
+import com.example.settlr.data.remote.SearchUsersRpcRequest
 import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.UpdateGroupMemberRoleRequest
+import com.example.settlr.data.remote.UpdateGroupMemberRoleRpcRequest
 import com.example.settlr.data.remote.UpdateGroupRequest
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.google.gson.JsonParser
@@ -253,6 +259,33 @@ class GroupRepository(
             val matchedUuid = uuidRegex.find(groupIdOrLink)?.value
                 ?: uuidRegex.find(cleanInput)?.value
 
+            // 1a. Short 8-char invite code: call join_group_by_code RPC first
+            if (matchedUuid == null && !rawHex32Regex.matches(cleanInput) && hex8Regex.matches(cleanInput)) {
+                val codeRpcResponse = try {
+                    apiService.joinGroupByCodeRpc(JoinGroupByCodeRpcRequest(code = cleanInput))
+                } catch (_: Exception) {
+                    null
+                }
+
+                if (codeRpcResponse != null && codeRpcResponse.isSuccessful) {
+                    val rpcBody = codeRpcResponse.body()
+                    val joinedGroupId = rpcBody?.groupId?.takeIf { uuidRegex.matches(it) }
+                    if (joinedGroupId != null) {
+                        val groupResp = try { apiService.getGroupById("eq.$joinedGroupId") } catch (_: Exception) { null }
+                        if (groupResp != null && groupResp.isSuccessful && !groupResp.body().isNullOrEmpty()) {
+                            return Result.success(groupResp.body()!!.first().toGroupDashboardState())
+                        }
+                        val fallbackName = rpcBody.groupName?.takeIf { it.isNotBlank() } ?: "Dołączono do grupy"
+                        return Result.success(GroupDashboardState(id = joinedGroupId, groupName = fallbackName))
+                    }
+                } else if (codeRpcResponse != null && codeRpcResponse.code() != 404) {
+                    val rpcError = codeRpcResponse.errorBody()?.string().orEmpty()
+                    if (rpcError.isNotBlank() && !rpcError.contains("function public.join_group_by_code", ignoreCase = true)) {
+                        return Result.failure(Exception(formatErrorMessage(rpcError)))
+                    }
+                }
+            }
+
             val resolvedGroupId: String? = when {
                 matchedUuid != null -> matchedUuid.lowercase()
                 rawHex32Regex.matches(cleanInput) -> {
@@ -325,11 +358,27 @@ class GroupRepository(
 
     /**
      * Searches users in Supabase public.users by username, email or display_name.
+     * Prefers the security-definer `search_users` RPC so RLS on `public.users` does not hide non-group users.
      */
     suspend fun searchUsers(query: String, limit: Int = 10): Result<List<UserSearchResultDto>> {
         val clean = query.trim()
         if (clean.isBlank()) return Result.success(emptyList())
         return try {
+            val rpcResponse = try {
+                apiService.searchUsersRpc(SearchUsersRpcRequest(query = clean, limit = limit))
+            } catch (_: Exception) {
+                null
+            }
+            if (rpcResponse != null && rpcResponse.isSuccessful) {
+                return Result.success(rpcResponse.body() ?: emptyList())
+            }
+            if (rpcResponse != null && rpcResponse.code() != 404) {
+                val rpcError = rpcResponse.errorBody()?.string().orEmpty()
+                if (rpcError.isNotBlank() && !rpcError.contains("function public.search_users", ignoreCase = true)) {
+                    return Result.failure(Exception(formatErrorMessage(rpcError)))
+                }
+            }
+
             val encodedQuery = clean.replace(" ", "%20")
             val filter = "(username.ilike.*$encodedQuery*,email.ilike.*$encodedQuery*,display_name.ilike.*$encodedQuery*)"
             val response = apiService.searchUsers(orFilter = filter, limit = limit)
@@ -378,6 +427,15 @@ class GroupRepository(
         val ids = userIds.distinct().filter { it.isNotBlank() }
         if (ids.isEmpty()) return emptyMap()
         return try {
+            val rpcResponse = try {
+                apiService.getUsersByIdsRpc(GetUsersByIdsRpcRequest(userIds = ids))
+            } catch (_: Exception) {
+                null
+            }
+            if (rpcResponse != null && rpcResponse.isSuccessful) {
+                return rpcResponse.body().orEmpty().associateBy { it.id }
+            }
+
             val response = apiService.getUsersByIds("in.(${ids.joinToString(",")})")
             if (response.isSuccessful) {
                 response.body().orEmpty().associateBy { it.id }
@@ -391,6 +449,7 @@ class GroupRepository(
 
     /**
      * Adds an existing user to public.group_members.
+     * Prefers the security-definer `add_group_member` RPC to avoid RLS blocks when adding another user.
      */
     suspend fun addMemberToGroup(
         groupId: String,
@@ -398,6 +457,23 @@ class GroupRepository(
         role: String = "member"
     ): Result<Unit> {
         return try {
+            val rpcResponse = try {
+                apiService.addGroupMemberRpc(
+                    AddGroupMemberRpcRequest(groupId = groupId, userId = userId, role = role)
+                )
+            } catch (_: Exception) {
+                null
+            }
+            if (rpcResponse != null && rpcResponse.isSuccessful) {
+                return Result.success(Unit)
+            }
+            if (rpcResponse != null && rpcResponse.code() != 404) {
+                val rpcError = rpcResponse.errorBody()?.string().orEmpty()
+                if (rpcError.isNotBlank() && !rpcError.contains("function public.add_group_member", ignoreCase = true)) {
+                    return Result.failure(Exception(formatErrorMessage(rpcError)))
+                }
+            }
+
             val response = apiService.addGroupMember(
                 AddGroupMemberRequest(
                     groupId = groupId,
@@ -475,7 +551,9 @@ class GroupRepository(
                             initials = initials,
                             role = if (isOwner) "owner" else (member.role ?: "member"),
                             isCurrentUser = isYou,
-                            canRemove = canRemove
+                            canRemove = canRemove,
+                            canEditRole = canRemove,
+                            joinedAt = member.joinedAt
                         )
                     )
                 }
@@ -490,7 +568,9 @@ class GroupRepository(
                         initials = profile?.initials ?: "WZ",
                         role = "owner",
                         isCurrentUser = isYou,
-                        canRemove = false
+                        canRemove = false,
+                        canEditRole = false,
+                        joinedAt = groupDto.createdAt
                     )
                 )
             }
@@ -532,6 +612,54 @@ class GroupRepository(
                 Result.success(Unit)
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Błąd usuwania członka (kod ${response.code()})"
+                Result.failure(Exception(formatErrorMessage(errorMsg)))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Updates a member's role in the group (`member` or `viewer`).
+     * Prefers the security-definer `update_group_member_role` RPC to avoid RLS blocks.
+     */
+    suspend fun updateMemberRole(groupId: String, userId: String, role: String): Result<Unit> {
+        val normalizedRole = role.trim().lowercase()
+        if (normalizedRole !in setOf("member", "viewer")) {
+            return Result.failure(Exception("Nieprawidłowa rola uczestnika"))
+        }
+        return try {
+            val rpcResponse = try {
+                apiService.updateGroupMemberRoleRpc(
+                    UpdateGroupMemberRoleRpcRequest(groupId = groupId, userId = userId, role = normalizedRole)
+                )
+            } catch (_: Exception) {
+                null
+            }
+            if (rpcResponse != null && rpcResponse.isSuccessful) {
+                return Result.success(Unit)
+            }
+            if (rpcResponse != null && rpcResponse.code() != 404) {
+                val rpcError = rpcResponse.errorBody()?.string().orEmpty()
+                if (rpcError.isNotBlank() && !rpcError.contains("function public.update_group_member_role", ignoreCase = true)) {
+                    return Result.failure(Exception(formatErrorMessage(rpcError)))
+                }
+            }
+
+            val response = apiService.updateGroupMemberRole(
+                groupIdFilter = "eq.$groupId",
+                userIdFilter = "eq.$userId",
+                request = UpdateGroupMemberRoleRequest(role = normalizedRole)
+            )
+            if (response.isSuccessful) {
+                val updated = response.body().orEmpty()
+                if (updated.isNotEmpty()) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(Exception("Brak uprawnień do zmiany roli tego uczestnika"))
+                }
+            } else {
+                val errorMsg = response.errorBody()?.string() ?: "Błąd zmiany roli (kod ${response.code()})"
                 Result.failure(Exception(formatErrorMessage(errorMsg)))
             }
         } catch (e: Exception) {

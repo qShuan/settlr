@@ -142,3 +142,89 @@ fun filterFriendItems(
             friend.sharedGroups.any { it.groupName.contains(cleanQuery, ignoreCase = true) }
     }
 }
+
+/**
+ * Candidate shown in the "Ostatnio rozliczani" quick-add section when adding participants to a group.
+ */
+data class RecentParticipantCandidate(
+    val userId: String,
+    val name: String,
+    val detail: String,
+    val initials: String,
+    val infoTag: String,
+    val isFromSharedGroup: Boolean
+)
+
+/**
+ * Builds up to [limit] real quick-add candidates for a target group, prioritizing users who
+ * share other groups with the current user (sorted by shared-group count descending), followed by
+ * saved friends not yet in the target group.
+ */
+fun buildRecentParticipantCandidates(
+    existingMemberIds: Set<String>,
+    currentUserId: String?,
+    allGroups: List<GroupDashboardState>,
+    savedFriends: List<SavedFriendRecord>,
+    profilesByUserId: Map<String, UserSearchResultDto> = emptyMap(),
+    limit: Int = 3
+): List<RecentParticipantCandidate> {
+    if (limit <= 0) return emptyList()
+
+    val savedById = savedFriends.associateBy { it.userId }
+    val sharedGroupsByUserId = collectFriendSharedGroups(allGroups, currentUserId)
+
+    val fromSharedGroups = sharedGroupsByUserId.entries
+        .filter { (userId, _) -> userId !in existingMemberIds && userId != currentUserId }
+        .map { (userId, sharedGroups) ->
+            val profile = profilesByUserId[userId]
+            val saved = savedById[userId]
+            val name = profile?.bestName ?: saved?.name?.takeIf { it.isNotBlank() } ?: "Użytkownik ${userId.take(6)}"
+            val detail = profile?.detail ?: saved?.detail?.takeIf { it.isNotBlank() } ?: "Ze wspólnych grup"
+            val initials = profile?.initials ?: saved?.initials?.takeIf { it.isNotBlank() } ?: "U"
+            val groupCount = sharedGroups.size
+            val tag = when (groupCount) {
+                1 -> "1 wspólna grupa"
+                in 2..4 -> "$groupCount wspólne grupy"
+                else -> "$groupCount wspólnych grup"
+            }
+            Triple(
+                groupCount,
+                name.lowercase(),
+                RecentParticipantCandidate(
+                    userId = userId,
+                    name = name,
+                    detail = detail,
+                    initials = initials,
+                    infoTag = tag,
+                    isFromSharedGroup = true
+                )
+            )
+        }
+        .sortedWith(compareByDescending<Triple<Int, String, RecentParticipantCandidate>> { it.first }.thenBy { it.second })
+        .map { it.third }
+
+    val sharedIds = fromSharedGroups.map { it.userId }.toSet()
+
+    val fromFriends = savedFriends
+        .filter { friend ->
+            friend.userId.isNotBlank() &&
+                friend.userId != currentUserId &&
+                friend.userId !in existingMemberIds &&
+                friend.userId !in sharedIds
+        }
+        .distinctBy { it.userId }
+        .map { friend ->
+            val profile = profilesByUserId[friend.userId]
+            RecentParticipantCandidate(
+                userId = friend.userId,
+                name = profile?.bestName ?: friend.name,
+                detail = profile?.detail ?: friend.detail.ifBlank { "Ze znajomych" },
+                initials = profile?.initials ?: friend.initials,
+                infoTag = "Ze znajomych",
+                isFromSharedGroup = false
+            )
+        }
+        .sortedBy { it.name.lowercase() }
+
+    return (fromSharedGroups + fromFriends).take(limit)
+}

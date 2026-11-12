@@ -92,8 +92,7 @@ import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.SUPPORTED_CURRENCIES
 import com.example.settlr.data.model.formatCurrencySymbol
-import com.example.settlr.data.model.fullInviteUrl
-import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.AccentGreen
@@ -150,6 +149,7 @@ fun GroupManagementScreen(
     onDeleteGroup: (groupId: String) -> Unit,
     onLeaveGroup: (groupId: String) -> Unit = {},
     onAddParticipantClick: () -> Unit = {},
+    onEditParticipantClick: (GroupMemberItem) -> Unit = {},
     onRefreshGroup: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -492,12 +492,12 @@ fun GroupManagementScreen(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Link dołączenia",
+                                        text = "Kod zaproszenia",
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
                                     Text(
-                                        text = group.inviteUrl,
+                                        text = group.inviteCode,
                                         color = TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
@@ -514,9 +514,9 @@ fun GroupManagementScreen(
                                         .background(ChipUnselected)
                                         .clickable {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("Link zaproszenia", group.fullInviteUrl)
+                                            val clip = ClipData.newPlainText("Kod zaproszenia", group.inviteCode)
                                             clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "Skopiowano link do schowka", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Skopiowano kod zaproszenia do schowka", Toast.LENGTH_SHORT).show()
                                         }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
@@ -798,7 +798,7 @@ fun GroupManagementScreen(
                                 membersList.forEach { memberItem ->
                                     GroupMemberRow(
                                         item = memberItem,
-                                        onRemoveClick = { memberToRemove = memberItem }
+                                        onEditClick = { onEditParticipantClick(memberItem) }
                                     )
                                 }
                             }
@@ -1304,10 +1304,14 @@ fun GroupManagementScreen(
 @Composable
 private fun GroupMemberRow(
     item: GroupMemberItem,
-    onRemoveClick: () -> Unit
+    onEditClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onEditClick)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1357,6 +1361,21 @@ private fun GroupMemberRow(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    } else if (item.role == "viewer") {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ChipUnselected)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Podgląd",
+                                color = TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))
@@ -1370,30 +1389,28 @@ private fun GroupMemberRow(
             }
         }
 
-        if (item.canRemove) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ExpenseRed.copy(alpha = 0.12f))
-                    .clickable(onClick = onRemoveClick)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Usuń z grupy",
-                        tint = ExpenseRed,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Usuń",
-                        color = ExpenseRed,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(ChipUnselected)
+                .clickable(onClick = onEditClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edytuj uczestnika",
+                    tint = AccentGreen,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Edytuj",
+                    color = TextWhite,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

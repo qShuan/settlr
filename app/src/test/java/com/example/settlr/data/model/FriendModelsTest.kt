@@ -130,4 +130,46 @@ class FriendModelsTest {
             Locale.setDefault(previous)
         }
     }
+
+    @Test
+    fun buildRecentParticipantCandidates_prioritizesSharedGroupsThenFriendsWithLimit3() {
+        val g1 = GroupDashboardState(id = "g1", groupName = "Tatry", memberUserIds = listOf("me", "u1", "u2"))
+        val g2 = GroupDashboardState(id = "g2", groupName = "Mazury", memberUserIds = listOf("me", "u2"))
+        val savedFriends = listOf(
+            SavedFriendRecord(userId = "u3", name = "Zosia", detail = "@zosia", initials = "ZO"),
+            SavedFriendRecord(userId = "u4", name = "Adam", detail = "@adam", initials = "AD"),
+            SavedFriendRecord(userId = "u-existing", name = "Już w grupie", detail = "@ex", initials = "JW")
+        )
+        val profiles = mapOf(
+            "u1" to com.example.settlr.data.remote.UserSearchResultDto("u1", "kasia", "k@test.pl", "Kasia"),
+            "u2" to com.example.settlr.data.remote.UserSearchResultDto("u2", "tomek", "t@test.pl", "Tomek")
+        )
+
+        val candidates = buildRecentParticipantCandidates(
+            existingMemberIds = setOf("me", "u-existing"),
+            currentUserId = "me",
+            allGroups = listOf(g1, g2),
+            savedFriends = savedFriends,
+            profilesByUserId = profiles,
+            limit = 3
+        )
+
+        // u2 (2 shared groups) -> u1 (1 shared group) -> u4 ("Adam", sorted alphabetically among friends)
+        assertEquals(listOf("u2", "u1", "u4"), candidates.map { it.userId })
+        assertEquals("2 wspólne grupy", candidates[0].infoTag)
+        assertEquals("1 wspólna grupa", candidates[1].infoTag)
+        assertEquals("Ze znajomych", candidates[2].infoTag)
+    }
+
+    @Test
+    fun buildRecentParticipantCandidates_returnsEmptyWhenNoEligibleUsers() {
+        val candidates = buildRecentParticipantCandidates(
+            existingMemberIds = setOf("me", "u1"),
+            currentUserId = "me",
+            allGroups = listOf(GroupDashboardState(id = "g1", memberUserIds = listOf("me", "u1"))),
+            savedFriends = listOf(SavedFriendRecord(userId = "u1", name = "Kasia")),
+            limit = 3
+        )
+        assertTrue(candidates.isEmpty())
+    }
 }

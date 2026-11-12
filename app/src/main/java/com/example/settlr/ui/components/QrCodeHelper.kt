@@ -62,8 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
-import com.example.settlr.data.model.fullInviteUrl
-import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.model.buildGroupInviteMessage
+import com.example.settlr.data.model.inviteCode
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.BtnDark
@@ -150,8 +150,7 @@ fun GroupQrCodeDialog(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
-    val joinUrl = group.fullInviteUrl
-    val displayUrl = group.inviteUrl
+    val inviteCode = group.inviteCode
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -251,14 +250,14 @@ fun GroupQrCodeDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     QrCodeImage(
-                        content = joinUrl,
+                        content = inviteCode,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Link pill box
+                // Invite code pill box
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -273,7 +272,7 @@ fun GroupQrCodeDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = displayUrl,
+                            text = inviteCode,
                             color = AccentGreen,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -288,8 +287,8 @@ fun GroupQrCodeDialog(
                                 .background(BtnDark)
                                 .clickable {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("Settlr Link", joinUrl))
-                                    Toast.makeText(context, "Skopiowano link do schowka!", Toast.LENGTH_SHORT).show()
+                                    cm.setPrimaryClip(ClipData.newPlainText("Kod zaproszenia Settlr", inviteCode))
+                                    Toast.makeText(context, "Skopiowano kod zaproszenia do schowka!", Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
@@ -314,14 +313,14 @@ fun GroupQrCodeDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Share link button
+                // Share button
                 Button(
                     onClick = {
                         val sendIntent = Intent().apply {
                             action = Intent.ACTION_SEND
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "Dołącz do grupy ${group.groupName} w Settlr: $joinUrl"
+                                buildGroupInviteMessage(group.groupName, inviteCode)
                             )
                             type = "text/plain"
                         }
@@ -342,7 +341,7 @@ fun GroupQrCodeDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Udostępnij link",
+                        text = "Udostępnij",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -559,7 +558,7 @@ fun JoinGroupQrDialog(
 
                 // Manual input or paste
                 Text(
-                    text = "Wklej link lub wpisz identyfikator grupy:",
+                    text = "Wpisz lub wklej kod zaproszenia grupy:",
                     color = TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.Start)
@@ -570,29 +569,41 @@ fun JoinGroupQrDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(CardInnerBg)
                         .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     BasicTextField(
                         value = inputCode,
                         onValueChange = {
                             inputCode = it
                         },
-                        textStyle = TextStyle(color = TextWhite, fontSize = 13.sp),
+                        textStyle = TextStyle(
+                            color = TextWhite,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        ),
                         cursorBrush = SolidColor(AccentGreen),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         decorationBox = { innerTextField ->
-                            if (inputCode.isEmpty()) {
-                                Text(
-                                    text = "np. settlr.app/join/tatry lub ID...",
-                                    color = TextMuted,
-                                    fontSize = 13.sp
-                                )
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (inputCode.isEmpty()) {
+                                    Text(
+                                        text = "np. 3F82A1BC",
+                                        color = TextMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                                innerTextField()
                             }
-                            innerTextField()
                         }
                     )
                 }

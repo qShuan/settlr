@@ -24,14 +24,23 @@ class GroupModelsTest {
     }
 
     @Test
-    fun groupDashboardState_inviteUrlGeneratesCorrectFormat() {
+    fun groupDashboardState_inviteCodeAndUrlsGenerateExpectedFormats() {
         val state = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab")
+        assertEquals("3F82A1BC", state.inviteCode)
         assertEquals("settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.inviteUrl)
         assertEquals("https://settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.fullInviteUrl)
 
-        val shortIdState = GroupDashboardState(id = "abcd")
-        assertEquals("settlr.app/join/abcd", shortIdState.inviteUrl)
-        assertEquals("https://settlr.app/join/abcd", shortIdState.fullInviteUrl)
+        val paddedState = GroupDashboardState(id = " abcd ")
+        assertEquals("ABCD", paddedState.inviteCode)
+    }
+
+    @Test
+    fun formatMemberJoinedDate_formatsIsoTimestampsAndHandlesMissingValues() {
+        assertEquals("12.11.2026", formatMemberJoinedDate("2026-11-12T10:30:00Z"))
+        assertEquals("05.01.2025", formatMemberJoinedDate("2025-01-05"))
+        assertEquals("Brak danych", formatMemberJoinedDate(null))
+        assertEquals("Brak danych", formatMemberJoinedDate(""))
+        assertEquals("Brak danych", formatMemberJoinedDate("invalid"))
     }
 
     @Test

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -134,7 +136,7 @@ fun FriendsScreen(
         isSearchingRemote = true
         remoteSearchError = null
         delay(300)
-        val result = groupRepository.searchUsers(trimmed, limit = 10)
+        val result = groupRepository.searchUsers(trimmed, limit = 5)
         isSearchingRemote = false
         result.fold(
             onSuccess = { users ->
@@ -257,15 +259,13 @@ fun FriendsScreen(
                                 }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CardBg)
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                when {
-                                    isSearchingRemote && visibleResults.isEmpty() -> {
+                            when {
+                                isSearchingRemote && visibleResults.isEmpty() -> {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                    ) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -286,7 +286,13 @@ fun FriendsScreen(
                                             )
                                         }
                                     }
-                                    remoteSearchError != null -> {
+                                }
+                                remoteSearchError != null -> {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                    ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -301,7 +307,13 @@ fun FriendsScreen(
                                             )
                                         }
                                     }
-                                    visibleResults.isEmpty() -> {
+                                }
+                                visibleResults.isEmpty() -> {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                    ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -316,9 +328,15 @@ fun FriendsScreen(
                                             )
                                         }
                                     }
-                                    else -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            visibleResults.forEach { user ->
+                                }
+                                else -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        visibleResults.forEach { user ->
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(16.dp),
+                                                colors = CardDefaults.cardColors(containerColor = CardBg)
+                                            ) {
                                                 SearchUserResultRow(
                                                     user = user,
                                                     isAlreadyFriend = friendIds.contains(user.id),
