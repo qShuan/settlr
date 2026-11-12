@@ -18,6 +18,17 @@ data class SupabaseRefreshTokenRequest(
     val refreshToken: String
 )
 
+data class SupabaseUpdateUserRequest(
+    val email: String? = null,
+    val password: String? = null,
+    val data: Map<String, String>? = null
+)
+
+data class ChangeEmailRpcRequest(
+    @SerializedName("new_email")
+    val newEmail: String
+)
+
 data class SupabaseUser(
     val id: String? = null,
     val email: String? = null,

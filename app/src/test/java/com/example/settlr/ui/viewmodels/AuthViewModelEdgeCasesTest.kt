@@ -504,4 +504,16 @@ private class ScriptedAuthApi : AuthApiService {
         lastLookup = request
         return emailForUsername()
     }
+
+    override suspend fun updateUser(
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+    ): Response<com.example.settlr.data.remote.SupabaseUser> {
+        return Response.success(com.example.settlr.data.remote.SupabaseUser())
+    }
+
+    override suspend fun changeMyEmail(
+        request: com.example.settlr.data.remote.ChangeEmailRpcRequest
+    ): Response<Void> {
+        return Response.success(null)
+    }
 }

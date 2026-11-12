@@ -28,9 +28,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Paid
 import androidx.compose.material.icons.outlined.Person
@@ -75,8 +77,11 @@ import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
 import java.io.File
+import com.example.settlr.ui.components.ChangePasswordBottomSheet
 import com.example.settlr.ui.components.CountBadge
 import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
+import com.example.settlr.ui.components.EditAccountEmailBottomSheet
+import com.example.settlr.ui.components.EditAccountNameBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
 import com.example.settlr.ui.theme.AccentGreen
@@ -102,6 +107,8 @@ fun ProfileScreen(
     friendsCount: Int = 0,
     profileSettings: UserProfileSettings? = null,
     onProfileSettingsChanged: (UserProfileSettings) -> Unit = {},
+    onUpdateAccountProfile: (String?, String?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdatePassword: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onLogout: () -> Unit = {},
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
@@ -181,6 +188,9 @@ fun ProfileScreen(
     var showIbanSheet by remember { mutableStateOf(false) }
     var showPhoneSheet by remember { mutableStateOf(false) }
     var showCurrencySheet by remember { mutableStateOf(false) }
+    var showEditNameSheet by remember { mutableStateOf(false) }
+    var showEditEmailSheet by remember { mutableStateOf(false) }
+    var showChangePasswordSheet by remember { mutableStateOf(false) }
 
     val displayName = currentUser?.username
         ?: currentUser?.email?.substringBefore("@")
@@ -200,29 +210,54 @@ fun ProfileScreen(
         contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Section 1: User Header Card (Avatar on the left, details on the right, no border)
+        // Section 1: User Header Card (Centered hero layout with soft halo and quick contact strip, no border)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(CardBg)
-                    .padding(16.dp)
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
             ) {
+                // Quick "Edytuj" pill in top-right corner
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(CardInnerBg)
+                        .clickable { showEditNameSheet = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Avatar circle with camera edit badge on the left
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Edytuj nazwę",
+                        tint = AccentGreen,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Edytuj",
+                        color = TextWhite,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Avatar + camera badge
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(86.dp)
                             .clickable(onClick = launchAvatarPicker),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(76.dp)
+                                .size(86.dp)
                                 .clip(CircleShape)
                                 .background(AvatarBgDark),
                             contentAlignment = Alignment.Center
@@ -238,7 +273,7 @@ fun ProfileScreen(
                                 Text(
                                     text = initials,
                                     color = AccentGreen,
-                                    fontSize = 28.sp,
+                                    fontSize = 30.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -247,7 +282,7 @@ fun ProfileScreen(
                         // Camera badge (shows upload spinner while syncing to Supabase)
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .align(Alignment.BottomEnd)
                                 .clip(CircleShape)
                                 .background(AccentGreen),
@@ -257,80 +292,93 @@ fun ProfileScreen(
                                 CircularProgressIndicator(
                                     color = Color.Black,
                                     strokeWidth = 2.dp,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.PhotoCamera,
                                     contentDescription = "Zmień avatar",
                                     tint = Color.Black,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // User details on the right with tight vertical spacing
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    // Display name + verified checkmark
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        // Name + verified checkmark
+                        Text(
+                            text = displayName,
+                            color = TextWhite,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "Zweryfikowany",
+                            tint = AccentGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Verified status pill
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(AccentGreenContainer)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = displayName,
-                                color = TextWhite,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(AccentGreen)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "Zweryfikowany",
-                                tint = AccentGreen,
-                                modifier = Modifier.size(16.dp)
+                            Text(
+                                text = "KONTO ZWERYFIKOWANE",
+                                color = AccentGreen,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp
                             )
                         }
+                    }
 
-                        // Account verified tag
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(AccentGreenContainer)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(AccentGreen)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "KONTO ZWERYFIKOWANE",
-                                    color = AccentGreen,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-                        }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                        // Email row
+                    // Contact info strip (Email + Phone)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(CardInnerBg)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showEditEmailSheet = true },
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 2.dp)
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Email,
                                 contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(13.dp)
+                                tint = AccentGreen,
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -342,22 +390,34 @@ fun ProfileScreen(
                             )
                         }
 
-                        // Phone row
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .width(1.dp)
+                                .height(18.dp)
+                                .background(PillBorder)
+                        )
+
                         Row(
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .clickable { showPhoneSheet = true },
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { showPhoneSheet = true }
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Phone,
                                 contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(13.dp)
+                                tint = if (effectiveSettings.phoneNumber.isBlank()) TextMuted else AccentGreen,
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = phoneDisplay,
                                 color = if (effectiveSettings.phoneNumber.isBlank()) TextMuted else TextSecondary,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -695,6 +755,63 @@ fun ProfileScreen(
             }
         }
 
+        // Section 4b: Account & Security (username, email, password, no border)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Konto i bezpieczeństwo",
+                    color = TextWhite,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(CardBg)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AccountActionRow(
+                            icon = Icons.Outlined.Person,
+                            title = "Nazwa użytkownika",
+                            subtitle = displayName,
+                            onClick = { showEditNameSheet = true }
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(PillBorder)
+                        )
+
+                        AccountActionRow(
+                            icon = Icons.Outlined.Email,
+                            title = "Adres e-mail",
+                            subtitle = emailText,
+                            onClick = { showEditEmailSheet = true }
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(PillBorder)
+                        )
+
+                        AccountActionRow(
+                            icon = Icons.Outlined.Lock,
+                            title = "Zmień hasło",
+                            subtitle = "Ustaw nowe hasło logowania",
+                            onClick = { showChangePasswordSheet = true }
+                        )
+                    }
+                }
+            }
+        }
+
         // Section 5: Log out of account
         item {
             Box(
@@ -814,6 +931,113 @@ fun ProfileScreen(
                 showCurrencySheet = false
                 Toast.makeText(context, "Domyślna waluta: $code", Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    if (showEditNameSheet) {
+        EditAccountNameBottomSheet(
+            currentName = displayName,
+            onDismiss = { showEditNameSheet = false },
+            onSave = { newName, onResult ->
+                onUpdateAccountProfile(newName, null) { result ->
+                    onResult(result)
+                    result.onSuccess { message ->
+                        showEditNameSheet = false
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showEditEmailSheet) {
+        EditAccountEmailBottomSheet(
+            currentEmail = emailText,
+            onDismiss = { showEditEmailSheet = false },
+            onSave = { newEmail, onResult ->
+                onUpdateAccountProfile(null, newEmail) { result ->
+                    onResult(result)
+                    result.onSuccess { message ->
+                        showEditEmailSheet = false
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showChangePasswordSheet) {
+        ChangePasswordBottomSheet(
+            onDismiss = { showChangePasswordSheet = false },
+            onSave = { newPassword, confirmPassword, onResult ->
+                onUpdatePassword(newPassword, confirmPassword) { result ->
+                    onResult(result)
+                    result.onSuccess { message ->
+                        showChangePasswordSheet = false
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AccountActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardInnerBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = TextWhite,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = TextWhite,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(1.5.dp))
+                Text(
+                    text = subtitle,
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = title,
+            tint = TextSecondary,
+            modifier = Modifier.size(18.dp)
         )
     }
 }

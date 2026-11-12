@@ -21,6 +21,16 @@ data class UpdateAvatarUrlRequest(
 )
 
 /**
+ * Request body for updating public.users account fields via PostgREST.
+ */
+data class UpdateUserProfileRequest(
+    val username: String? = null,
+    @SerializedName("display_name")
+    val displayName: String? = null,
+    val email: String? = null
+)
+
+/**
  * Retrofit endpoints for Supabase Storage avatar uploads and public.users profile sync.
  */
 interface ProfileApiService {
@@ -52,6 +62,16 @@ interface ProfileApiService {
     suspend fun getUserProfile(
         @Query(value = "id", encoded = true) idFilter: String,
         @Query("select") select: String = "id,username,email,display_name,avatar_url"
+    ): Response<List<UserSearchResultDto>>
+
+    /**
+     * Updates account fields (username, display_name, email) on the user's row in public.users.
+     */
+    @PATCH("rest/v1/users")
+    @Headers("Prefer: return=representation")
+    suspend fun updateUserProfileFields(
+        @Query(value = "id", encoded = true) idFilter: String,
+        @Body request: UpdateUserProfileRequest
     ): Response<List<UserSearchResultDto>>
 }
 

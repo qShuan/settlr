@@ -11,13 +11,17 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.ChangeEmailRpcRequest
 import com.example.settlr.data.remote.EmailForUsernameRequest
+import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
 import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
+import com.example.settlr.data.remote.SupabaseUpdateUserRequest
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.remote.UpdateUserProfileRequest
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +48,8 @@ data class AuthUiState(
  */
 class AuthViewModel(
     private val apiService: AuthApiService = ApiClient.authApiService,
-    private val sessionStore: SessionStore? = null
+    private val sessionStore: SessionStore? = null,
+    private val profileApiService: ProfileApiService? = ApiClient.profileApiService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -315,6 +320,186 @@ class AuthViewModel(
     }
 
     /**
+     * Updates the authenticated user's display name / username and/or email in Supabase Auth,
+     * syncs public.users on a best-effort basis, and updates local session state.
+     */
+    fun updateAccountProfile(
+        newDisplayName: String? = null,
+        newEmail: String? = null,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        val currentUser = _uiState.value.authenticatedUser
+        val cleanName = newDisplayName?.trim()
+        val cleanEmail = newEmail?.trim()
+
+        if (cleanName != null && cleanName.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Nazwa użytkownika nie może być pusta")))
+            return
+        }
+        if (cleanEmail != null && (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains("."))) {
+            onResult(Result.failure(IllegalArgumentException("Podaj prawidłowy adres e-mail")))
+            return
+        }
+
+        val nameChanged = cleanName != null && cleanName != currentUser?.username
+        val emailChanged = cleanEmail != null && !cleanEmail.equals(currentUser?.email, ignoreCase = true)
+
+        if (!nameChanged && !emailChanged) {
+            onResult(Result.success("Brak zmian do zapisania"))
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                var updatedMetadata = currentUser?.userMetadata ?: emptyMap()
+                var updatedId = currentUser?.id
+                var updatedCreatedAt = currentUser?.createdAt
+                var updatedEmail = currentUser?.email
+
+                if (emailChanged) {
+                    val normalizedEmail = cleanEmail!!.lowercase()
+                    val emailResponse = executeWithAutoRefresh {
+                        apiService.changeMyEmail(ChangeEmailRpcRequest(normalizedEmail))
+                    }
+                    if (!emailResponse.isSuccessful) {
+                        val errorBody = emailResponse.errorBody()?.string()
+                        val errorMsg = parseErrorMessage(errorBody)
+                            ?: "Nie udało się zmienić adresu e-mail (kod ${emailResponse.code()})"
+                        onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                        return@launch
+                    }
+                    updatedEmail = normalizedEmail
+                }
+
+                if (nameChanged) {
+                    val metadata = mapOf("username" to cleanName!!, "display_name" to cleanName)
+                    val nameResponse = executeWithAutoRefresh {
+                        apiService.updateUser(SupabaseUpdateUserRequest(data = metadata))
+                    }
+                    if (!nameResponse.isSuccessful || nameResponse.body() == null) {
+                        val errorBody = nameResponse.errorBody()?.string()
+                        val errorMsg = parseErrorMessage(errorBody)
+                            ?: "Nie udało się zaktualizować nazwy (kod ${nameResponse.code()})"
+                        onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                        return@launch
+                    }
+                    val returnedUser = nameResponse.body()!!
+                    updatedId = returnedUser.id ?: updatedId
+                    updatedCreatedAt = returnedUser.createdAt ?: updatedCreatedAt
+                    updatedMetadata = updatedMetadata + (returnedUser.userMetadata ?: emptyMap()) + metadata
+
+                    if (!updatedId.isNullOrBlank()) {
+                        try {
+                            profileApiService?.updateUserProfileFields(
+                                idFilter = "eq.$updatedId",
+                                request = UpdateUserProfileRequest(
+                                    username = cleanName,
+                                    displayName = cleanName
+                                )
+                            )
+                        } catch (_: Exception) {
+                            // Auth update succeeded; public.users sync is best-effort
+                        }
+                    }
+                }
+
+                val mergedUser = SupabaseUser(
+                    id = updatedId,
+                    email = updatedEmail,
+                    userMetadata = updatedMetadata,
+                    createdAt = updatedCreatedAt
+                )
+
+                _uiState.update { it.copy(authenticatedUser = mergedUser) }
+                sessionStore?.load()?.let { saved ->
+                    sessionStore.save(saved.copy(user = mergedUser))
+                }
+
+                val message = when {
+                    nameChanged && emailChanged -> "Zaktualizowano nazwę i adres e-mail"
+                    nameChanged -> "Zaktualizowano nazwę użytkownika"
+                    else -> "Zaktualizowano adres e-mail"
+                }
+                onResult(Result.success(message))
+            } catch (e: Exception) {
+                onResult(
+                    Result.failure(
+                        Exception("Błąd połączenia z Supabase: ${e.localizedMessage ?: "spróbuj ponownie"}")
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Updates the authenticated user's password in Supabase Auth.
+     */
+    fun updatePassword(
+        newPassword: String,
+        confirmPassword: String,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        if (newPassword.length < 6) {
+            onResult(Result.failure(IllegalArgumentException("Hasło musi mieć minimum 6 znaków")))
+            return
+        }
+        if (newPassword != confirmPassword) {
+            onResult(Result.failure(IllegalArgumentException("Hasła nie są takie same")))
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val response = executeWithAutoRefresh {
+                    apiService.updateUser(SupabaseUpdateUserRequest(password = newPassword))
+                }
+                if (response.isSuccessful) {
+                    onResult(Result.success("Hasło zostało zmienione"))
+                } else {
+                    val errorBody = response.errorBody()?.string()
+                    val errorMsg = parseErrorMessage(errorBody) ?: "Nie udało się zmienić hasła (kod ${response.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                }
+            } catch (e: Exception) {
+                onResult(
+                    Result.failure(
+                        Exception("Błąd połączenia z Supabase: ${e.localizedMessage ?: "spróbuj ponownie"}")
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Executes an authenticated request and retries once after refreshing the session token on HTTP 401.
+     */
+    private suspend fun <T> executeWithAutoRefresh(
+        call: suspend () -> retrofit2.Response<T>
+    ): retrofit2.Response<T> {
+        val firstResponse = call()
+        if (firstResponse.code() != 401) return firstResponse
+
+        val refreshToken = sessionStore?.load()?.refreshToken ?: return firstResponse
+        val refreshResponse = apiService.refreshToken(SupabaseRefreshTokenRequest(refreshToken))
+        if (!refreshResponse.isSuccessful || refreshResponse.body() == null) return firstResponse
+
+        val refreshed = refreshResponse.body()!!
+        val refreshedUser = refreshed.getEffectiveUser() ?: _uiState.value.authenticatedUser
+        persistAuthenticatedSession(
+            authResponse = refreshed,
+            user = refreshedUser,
+            fallbackRefreshToken = refreshToken
+        )
+        _uiState.update {
+            it.copy(
+                authenticatedUser = refreshedUser,
+                token = refreshed.accessToken ?: it.token
+            )
+        }
+        return call()
+    }
+
+    /**
      * Looks up the login email for a username via the public.email_for_username RPC.
      * Returns null when the username does not exist; network errors propagate to the caller.
      */
@@ -345,13 +530,27 @@ class AuthViewModel(
                 INVALID_CREDENTIALS_MESSAGE
             message.contains("Email not confirmed", ignoreCase = true) ->
                 "Adres e-mail nie został jeszcze potwierdzony. Kliknij link w wiadomości od nas."
-            message.contains("User already registered", ignoreCase = true) ->
+            message.contains("User already registered", ignoreCase = true) ||
+                message.contains("already been registered", ignoreCase = true) ||
+                message.contains("email_exists", ignoreCase = true) ->
                 "Użytkownik z tym adresem e-mail jest już zarejestrowany"
             message.contains("Password should be at least", ignoreCase = true) ->
                 "Hasło musi mieć minimum 6 znaków"
-            message.contains("rate limit", ignoreCase = true) || message.contains("over_email_send_rate_limit", ignoreCase = true) ->
+            message.contains("same_password", ignoreCase = true) ||
+                message.contains("different from the old password", ignoreCase = true) ->
+                "Nowe hasło musi różnić się od obecnego"
+            message.contains("rate limit", ignoreCase = true) ||
+                message.contains("over_email_send_rate_limit", ignoreCase = true) ->
                 "Przekroczono limit wysyłania wiadomości e-mail. Spróbuj ponownie za chwilę."
-            message.contains("is invalid", ignoreCase = true) || message.contains("email_address_invalid", ignoreCase = true) ->
+            message.contains("invalid JWT", ignoreCase = true) ||
+                message.contains("bad_jwt", ignoreCase = true) ||
+                message.contains("session_not_found", ignoreCase = true) ||
+                message.contains("token is expired", ignoreCase = true) ->
+                "Sesja wygasła. Wyloguj się i zaloguj ponownie."
+            message.contains("email_address_invalid", ignoreCase = true) ||
+                message.contains("invalid_email", ignoreCase = true) ||
+                message.contains("Unable to validate email address", ignoreCase = true) ||
+                (message.contains("email", ignoreCase = true) && message.contains("is invalid", ignoreCase = true)) ->
                 "Podany adres e-mail jest nieprawidłowy"
             else -> message
         }

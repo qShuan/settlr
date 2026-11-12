@@ -232,5 +232,13 @@ private class StubRefreshAuthApi : AuthApiService {
         return refreshResponse()
     }
     override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> = Response.success(null)
+    override suspend fun updateUser(
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+    ): Response<com.example.settlr.data.remote.SupabaseUser> =
+        Response.success(com.example.settlr.data.remote.SupabaseUser())
+
+    override suspend fun changeMyEmail(
+        request: com.example.settlr.data.remote.ChangeEmailRpcRequest
+    ): Response<Void> = Response.success(null)
 }
 

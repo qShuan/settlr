@@ -4,6 +4,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 
 interface AuthApiService {
 
@@ -45,4 +46,14 @@ interface AuthApiService {
     suspend fun emailForUsername(
         @Body request: EmailForUsernameRequest
     ): Response<String?>
+
+    @PUT("auth/v1/user")
+    suspend fun updateUser(
+        @Body request: SupabaseUpdateUserRequest
+    ): Response<SupabaseUser>
+
+    @POST("rest/v1/rpc/change_my_email")
+    suspend fun changeMyEmail(
+        @Body request: ChangeEmailRpcRequest
+    ): Response<Void>
 }

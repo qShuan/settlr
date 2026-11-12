@@ -60,6 +60,12 @@ fun SettlrApp() {
                     currentUser = uiState.authenticatedUser,
                     sessionToken = uiState.token,
                     requireInitialBiometricUnlock = uiState.isSessionRestored,
+                    onUpdateAccountProfile = { newName, newEmail, onResult ->
+                        viewModel.updateAccountProfile(newName, newEmail, onResult)
+                    },
+                    onUpdatePassword = { newPassword, confirmPassword, onResult ->
+                        viewModel.updatePassword(newPassword, confirmPassword, onResult)
+                    },
                     onLogout = { viewModel.logout() }
                 )
             } else {
