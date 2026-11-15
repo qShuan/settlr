@@ -29,6 +29,13 @@ data class ChangeEmailRpcRequest(
     val newEmail: String
 )
 
+data class UpdateAccountProfileRpcRequest(
+    @SerializedName("p_new_username")
+    val newUsername: String? = null,
+    @SerializedName("p_new_email")
+    val newEmail: String? = null
+)
+
 data class SupabaseUser(
     val id: String? = null,
     val email: String? = null,

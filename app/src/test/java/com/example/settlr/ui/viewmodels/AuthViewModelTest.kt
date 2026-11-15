@@ -3,6 +3,7 @@ package com.example.settlr.ui.viewmodels
 import com.example.settlr.data.remote.AuthApiService
 import com.example.settlr.data.remote.ChangeEmailRpcRequest
 import com.example.settlr.data.remote.EmailForUsernameRequest
+import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
@@ -252,13 +253,7 @@ class AuthViewModelTest {
         vm.login("old@settlr.app", "secret123")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        fakeApiService.updateUserResult = Response.success(
-            SupabaseUser(
-                id = "u-1",
-                email = "new@settlr.app",
-                userMetadata = mapOf("username" to "NewName", "display_name" to "NewName")
-            )
-        )
+        fakeApiService.updateAccountProfileResult = Response.success(null)
 
         var updateResult: Result<String>? = null
         vm.updateAccountProfile(newDisplayName = "NewName", newEmail = "new@settlr.app") {
@@ -266,14 +261,43 @@ class AuthViewModelTest {
         }
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue(fakeApiService.changeMyEmailCalled)
-        assertEquals("new@settlr.app", fakeApiService.lastChangeMyEmailRequest?.newEmail)
-        assertTrue(fakeApiService.updateUserCalled)
-        assertEquals(null, fakeApiService.lastUpdateUserRequest?.email)
-        assertEquals("NewName", fakeApiService.lastUpdateUserRequest?.data?.get("username"))
+        assertTrue(fakeApiService.updateAccountProfileCalled)
+        assertEquals("new@settlr.app", fakeApiService.lastUpdateAccountProfileRequest?.newEmail)
+        assertEquals("NewName", fakeApiService.lastUpdateAccountProfileRequest?.newUsername)
         assertTrue(updateResult?.isSuccess == true)
         assertEquals("NewName", vm.uiState.value.authenticatedUser?.username)
         assertEquals("new@settlr.app", vm.uiState.value.authenticatedUser?.email)
+    }
+
+    @Test
+    fun updateAccountProfile_duplicateUsername_failsWithoutMutatingLocalState() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        val initialUser = SupabaseUser(
+            id = "u-1",
+            email = "old@settlr.app",
+            userMetadata = mapOf("username" to "OldName", "display_name" to "OldName")
+        )
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok", user = initialUser)
+        )
+        vm.login("old@settlr.app", "secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        fakeApiService.updateAccountProfileResult = Response.error(
+            409,
+            "{\"message\":\"username_exists\"}".toResponseBody("application/json".toMediaType())
+        )
+
+        var updateResult: Result<String>? = null
+        vm.updateAccountProfile(newDisplayName = "TakenName", newEmail = "new@settlr.app") {
+            updateResult = it
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(updateResult?.isFailure == true)
+        assertEquals("Ta nazwa użytkownika jest już zajęta", updateResult?.exceptionOrNull()?.message)
+        assertEquals("OldName", vm.uiState.value.authenticatedUser?.username)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
     }
 
     @Test
@@ -351,7 +375,7 @@ class AuthViewModelTest {
         vm.login("old@settlr.app", "secret123")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        fakeApiService.changeMyEmailResult = Response.error(
+        fakeApiService.updateAccountProfileResult = Response.error(
             400,
             "{\"message\":\"Redirect URL is invalid\"}".toResponseBody("application/json".toMediaType())
         )
@@ -375,6 +399,7 @@ class FakeAuthApiService : AuthApiService {
     var refreshResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var updateUserResult: Response<SupabaseUser> = Response.success(SupabaseUser())
     var changeMyEmailResult: Response<Void> = Response.success(null)
+    var updateAccountProfileResult: Response<Void> = Response.success(null)
     var resolvedEmail: String? = null
 
     var signUpCalled = false
@@ -383,6 +408,7 @@ class FakeAuthApiService : AuthApiService {
     var emailForUsernameCalled = false
     var updateUserCalled = false
     var changeMyEmailCalled = false
+    var updateAccountProfileCalled = false
 
     var lastSignUpRequest: SupabaseSignUpRequest? = null
     var lastLoginRequest: SupabaseLoginRequest? = null
@@ -390,6 +416,7 @@ class FakeAuthApiService : AuthApiService {
     var lastEmailForUsernameRequest: EmailForUsernameRequest? = null
     var lastUpdateUserRequest: SupabaseUpdateUserRequest? = null
     var lastChangeMyEmailRequest: ChangeEmailRpcRequest? = null
+    var lastUpdateAccountProfileRequest: UpdateAccountProfileRpcRequest? = null
 
     override suspend fun healthCheck(): Response<Map<String, Any>> {
         return healthResult
@@ -429,6 +456,12 @@ class FakeAuthApiService : AuthApiService {
         changeMyEmailCalled = true
         lastChangeMyEmailRequest = request
         return changeMyEmailResult
+    }
+
+    override suspend fun updateAccountProfile(request: UpdateAccountProfileRpcRequest): Response<Void> {
+        updateAccountProfileCalled = true
+        lastUpdateAccountProfileRequest = request
+        return updateAccountProfileResult
     }
 }
 

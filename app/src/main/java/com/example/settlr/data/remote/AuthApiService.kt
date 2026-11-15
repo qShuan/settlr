@@ -56,4 +56,9 @@ interface AuthApiService {
     suspend fun changeMyEmail(
         @Body request: ChangeEmailRpcRequest
     ): Response<Void>
+
+    @POST("rest/v1/rpc/update_my_account_profile")
+    suspend fun updateAccountProfile(
+        @Body request: UpdateAccountProfileRpcRequest
+    ): Response<Void>
 }

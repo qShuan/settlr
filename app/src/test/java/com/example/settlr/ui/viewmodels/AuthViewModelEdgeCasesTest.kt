@@ -516,4 +516,10 @@ private class ScriptedAuthApi : AuthApiService {
     ): Response<Void> {
         return Response.success(null)
     }
+
+    override suspend fun updateAccountProfile(
+        request: com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
+    ): Response<Void> {
+        return Response.success(null)
+    }
 }

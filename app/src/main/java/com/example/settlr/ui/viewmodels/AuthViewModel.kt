@@ -21,6 +21,7 @@ import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
 import com.example.settlr.data.remote.UpdateUserProfileRequest
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -390,63 +391,37 @@ class AuthViewModel(
 
         viewModelScope.launch {
             try {
-                var updatedMetadata = currentUser?.userMetadata ?: emptyMap()
-                var updatedId = currentUser?.id
-                var updatedCreatedAt = currentUser?.createdAt
-                var updatedEmail = currentUser?.email
+                val normalizedEmail = if (emailChanged) cleanEmail!!.lowercase() else null
+                val nextUsername = if (nameChanged) cleanName!! else null
 
-                if (emailChanged) {
-                    val normalizedEmail = cleanEmail!!.lowercase()
-                    val emailResponse = executeWithAutoRefresh {
-                        apiService.changeMyEmail(ChangeEmailRpcRequest(normalizedEmail))
-                    }
-                    if (!emailResponse.isSuccessful) {
-                        val errorBody = emailResponse.errorBody()?.string()
-                        val errorMsg = parseErrorMessage(errorBody)
-                            ?: "Nie udało się zmienić adresu e-mail (kod ${emailResponse.code()})"
-                        onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
-                        return@launch
-                    }
-                    updatedEmail = normalizedEmail
+                val response = executeWithAutoRefresh {
+                    apiService.updateAccountProfile(
+                        UpdateAccountProfileRpcRequest(
+                            newUsername = nextUsername,
+                            newEmail = normalizedEmail
+                        )
+                    )
                 }
 
-                if (nameChanged) {
-                    val metadata = mapOf("username" to cleanName!!, "display_name" to cleanName)
-                    val nameResponse = executeWithAutoRefresh {
-                        apiService.updateUser(SupabaseUpdateUserRequest(data = metadata))
-                    }
-                    if (!nameResponse.isSuccessful || nameResponse.body() == null) {
-                        val errorBody = nameResponse.errorBody()?.string()
-                        val errorMsg = parseErrorMessage(errorBody)
-                            ?: "Nie udało się zaktualizować nazwy (kod ${nameResponse.code()})"
-                        onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
-                        return@launch
-                    }
-                    val returnedUser = nameResponse.body()!!
-                    updatedId = returnedUser.id ?: updatedId
-                    updatedCreatedAt = returnedUser.createdAt ?: updatedCreatedAt
-                    updatedMetadata = updatedMetadata + (returnedUser.userMetadata ?: emptyMap()) + metadata
-
-                    if (!updatedId.isNullOrBlank()) {
-                        try {
-                            profileApiService?.updateUserProfileFields(
-                                idFilter = "eq.$updatedId",
-                                request = UpdateUserProfileRequest(
-                                    username = cleanName,
-                                    displayName = cleanName
-                                )
-                            )
-                        } catch (_: Exception) {
-                            // Auth update succeeded; public.users sync is best-effort
-                        }
-                    }
+                if (!response.isSuccessful) {
+                    val errorBody = response.errorBody()?.string()
+                    val errorMsg = parseErrorMessage(errorBody)
+                        ?: "Nie udało się zaktualizować konta (kod ${response.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                    return@launch
                 }
 
+                val updatedMetadata = (currentUser?.userMetadata ?: emptyMap()) +
+                    if (nextUsername != null) {
+                        mapOf("username" to nextUsername, "display_name" to nextUsername)
+                    } else {
+                        emptyMap()
+                    }
                 val mergedUser = SupabaseUser(
-                    id = updatedId,
-                    email = updatedEmail,
+                    id = currentUser?.id,
+                    email = normalizedEmail ?: currentUser?.email,
                     userMetadata = updatedMetadata,
-                    createdAt = updatedCreatedAt
+                    createdAt = currentUser?.createdAt
                 )
 
                 _uiState.update { it.copy(authenticatedUser = mergedUser) }
@@ -604,6 +579,11 @@ class AuthViewModel(
                 message.contains("already been registered", ignoreCase = true) ||
                 message.contains("email_exists", ignoreCase = true) ->
                 "Użytkownik z tym adresem e-mail jest już zarejestrowany"
+            message.contains("username_exists", ignoreCase = true) ||
+                message.contains("duplicate key", ignoreCase = true) ->
+                "Ta nazwa użytkownika jest już zajęta"
+            message.contains("invalid_username", ignoreCase = true) ->
+                "Nazwa użytkownika nie może być pusta"
             message.contains("Password should be at least", ignoreCase = true) ->
                 "Hasło musi mieć minimum 6 znaków"
             message.contains("same_password", ignoreCase = true) ||
