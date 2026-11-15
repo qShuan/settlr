@@ -68,12 +68,28 @@ interface GroupApiService {
 
     /**
      * Joins a group via RPC join_group_by_code (security definer in Supabase)
-     * using an 8-character invite code prefix or full UUID.
+     * using a dedicated random invite code (rate-limited server-side).
      */
     @POST("rest/v1/rpc/join_group_by_code")
     suspend fun joinGroupByCodeRpc(
         @Body request: JoinGroupByCodeRpcRequest
     ): Response<JoinGroupByCodeRpcResponse>
+
+    /**
+     * Rotates the group's invite code to a new random token (owner-only RPC).
+     */
+    @POST("rest/v1/rpc/regenerate_group_invite_code")
+    suspend fun regenerateGroupInviteCodeRpc(
+        @Body request: ManageInviteCodeRpcRequest
+    ): Response<ManageInviteCodeRpcResponse>
+
+    /**
+     * Revokes the group's invite code so it can no longer be used to join (owner-only RPC).
+     */
+    @POST("rest/v1/rpc/revoke_group_invite_code")
+    suspend fun revokeGroupInviteCodeRpc(
+        @Body request: ManageInviteCodeRpcRequest
+    ): Response<ManageInviteCodeRpcResponse>
 
     /**
      * Deletes members associated with a group from public.group_members.

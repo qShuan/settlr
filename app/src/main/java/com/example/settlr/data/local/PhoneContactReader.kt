@@ -35,11 +35,11 @@ suspend fun readPickedPhoneContact(context: Context, contactUri: Uri): PickedPho
                     if (nameIdx >= 0) displayName = cursor.getString(nameIdx).orEmpty().trim()
                 }
             }
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             return@withContext null
         }
 
-        val resolvedId = contactId ?: return@withContext null
+        val resolvedId = contactId?.takeIf { it.isNotBlank() } ?: return@withContext null
         val emails = mutableListOf<String>()
         val phones = mutableListOf<String>()
 
@@ -61,8 +61,8 @@ suspend fun readPickedPhoneContact(context: Context, contactUri: Uri): PickedPho
                     }
                 }
             }
-        } catch (_: SecurityException) {
-            // Keep display name even if detailed email lookup is blocked
+        } catch (_: Exception) {
+            // Keep display name even if detailed email lookup is blocked or unsupported
         }
 
         try {
@@ -83,8 +83,8 @@ suspend fun readPickedPhoneContact(context: Context, contactUri: Uri): PickedPho
                     }
                 }
             }
-        } catch (_: SecurityException) {
-            // Keep display name/emails even if phone lookup is blocked
+        } catch (_: Exception) {
+            // Keep display name/emails even if phone lookup is blocked or unsupported
         }
 
         PickedPhoneContact(

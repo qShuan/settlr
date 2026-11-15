@@ -119,6 +119,24 @@ data class JoinGroupByCodeRpcResponse(
 )
 
 /**
+ * Request body for regenerating or revoking a group's invite code.
+ */
+data class ManageInviteCodeRpcRequest(
+    @SerializedName("p_group_id")
+    val groupId: String
+)
+
+/**
+ * Response body returned by regenerate_group_invite_code / revoke_group_invite_code RPCs.
+ */
+data class ManageInviteCodeRpcResponse(
+    @SerializedName("group_id")
+    val groupId: String? = null,
+    @SerializedName("invite_code")
+    val inviteCode: String? = null
+)
+
+/**
  * Request body for removing a member from a group via RPC POST /rest/v1/rpc/remove_group_member.
  */
 data class RemoveGroupMemberRpcRequest(
@@ -156,6 +174,8 @@ data class GroupDto(
     val createdAt: String?,
     @SerializedName("updated_at")
     val updatedAt: String?,
+    @SerializedName("invite_code")
+    val inviteCode: String? = null,
     @SerializedName("group_members")
     val members: List<GroupMemberDto>? = null
 )

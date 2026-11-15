@@ -1,6 +1,7 @@
 package com.example.settlr.data.repository
 
 import com.example.settlr.data.remote.JoinGroupByCodeRpcResponse
+import com.example.settlr.data.remote.ManageInviteCodeRpcResponse
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.fakes.FakeGroupApiService
 import com.example.settlr.fakes.groupDto
@@ -8,6 +9,7 @@ import com.example.settlr.fakes.jsonError
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,7 +33,7 @@ class GroupRepositoryJoinTest {
     }
 
     @Test
-    fun joinGroup_with8CharCode_usesJoinGroupByCodeRpcAndReturnsGroup() = runTest {
+    fun joinGroup_withRandomInviteCode_usesJoinGroupByCodeRpcAndReturnsGroup() = runTest {
         val fullGroupId = "3f82a1bc-78d1-4bb2-80de-6785123490ab"
         var capturedCode: String? = null
 
@@ -55,25 +57,56 @@ class GroupRepositoryJoinTest {
             }
         }
 
-        val result = repository.joinGroup("3F82A1BC")
+        val result = repository.joinGroup("k9m2p4q7x8z3")
 
         assertTrue(result.isSuccess)
-        assertEquals("3F82A1BC", capturedCode)
+        assertEquals("K9M2P4Q7X8Z3", capturedCode)
         val group = result.getOrThrow()
         assertEquals(fullGroupId, group.id)
         assertEquals("Wyjazd w Tatry", group.groupName)
     }
 
     @Test
-    fun joinGroup_with8CharCode_propagatesRpcBusinessError() = runTest {
+    fun joinGroup_withCode_propagatesRateLimitOrRevokedErrorWithoutPrefixFallback() = runTest {
+        var groupByIdCalled = false
         api.joinGroupByCode = {
-            jsonError(400, """{"message":"Nie znaleziono grupy dla podanego kodu."}""")
+            jsonError(400, """{"message":"Zbyt wiele nieudanych prób dołączenia. Spróbuj ponownie za 15 minut."}""")
+        }
+        api.groupById = {
+            groupByIdCalled = true
+            Response.success(emptyList())
         }
 
         val result = repository.joinGroup("ABCDEF12")
 
         assertTrue(result.isFailure)
-        assertEquals("Nie znaleziono grupy dla podanego kodu.", result.exceptionOrNull()?.message)
+        assertFalse(groupByIdCalled)
+        assertEquals("Zbyt wiele nieudanych prób dołączenia. Spróbuj ponownie za 15 minut.", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun regenerateInviteCode_returnsNewUppercaseCode() = runTest {
+        api.onRegenerateInviteCode = { req ->
+            assertEquals("g1", req.groupId)
+            Response.success(ManageInviteCodeRpcResponse(groupId = "g1", inviteCode = "x7y8z9a2b3c4"))
+        }
+
+        val result = repository.regenerateInviteCode("g1")
+
+        assertTrue(result.isSuccess)
+        assertEquals("X7Y8Z9A2B3C4", result.getOrThrow())
+    }
+
+    @Test
+    fun revokeInviteCode_succeedsOnValidResponse() = runTest {
+        api.onRevokeInviteCode = { req ->
+            assertEquals("g1", req.groupId)
+            Response.success(ManageInviteCodeRpcResponse(groupId = "g1", inviteCode = null))
+        }
+
+        val result = repository.revokeInviteCode("g1")
+
+        assertTrue(result.isSuccess)
     }
 }
 

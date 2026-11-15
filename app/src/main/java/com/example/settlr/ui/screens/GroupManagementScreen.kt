@@ -158,6 +158,8 @@ fun GroupManagementScreen(
     var groupName by remember(group.groupName) { mutableStateOf(group.groupName) }
     var groupDescription by remember(group.description) { mutableStateOf(group.description) }
     var selectedEmoji by remember(group.emoji) { mutableStateOf(group.emoji.ifBlank { "🏔️" }) }
+    var currentInviteCode by remember(group.inviteCode) { mutableStateOf(group.inviteCode) }
+    var isUpdatingInviteCode by remember { mutableStateOf(false) }
     var selectedCurrency by remember(group.currency) { mutableStateOf(group.currency.ifBlank { "PLN" }) }
     var simplifyDebts by remember { mutableStateOf(true) }
 
@@ -497,8 +499,8 @@ fun GroupManagementScreen(
                                         fontSize = 11.sp
                                     )
                                     Text(
-                                        text = group.inviteCode,
-                                        color = TextWhite,
+                                        text = currentInviteCode.ifBlank { "Kod unieważniony" },
+                                        color = if (currentInviteCode.isBlank()) TextMuted else TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -508,33 +510,106 @@ fun GroupManagementScreen(
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
+                                if (currentInviteCode.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(ChipUnselected)
+                                            .clickable {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                val clip = ClipData.newPlainText("Kod zaproszenia", currentInviteCode)
+                                                clipboard.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Skopiowano kod zaproszenia do schowka", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                tint = AccentGreen,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Kopiuj",
+                                                color = AccentGreen,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CardInnerBg)
+                                    .clickable(enabled = !isUpdatingInviteCode) {
+                                        isUpdatingInviteCode = true
+                                        coroutineScope.launch {
+                                            groupRepository.regenerateInviteCode(group.id).fold(
+                                                onSuccess = { newCode ->
+                                                    currentInviteCode = newCode
+                                                    onRefreshGroup()
+                                                    Toast.makeText(context, "Wygenerowano nowy kod zaproszenia", Toast.LENGTH_SHORT).show()
+                                                },
+                                                onFailure = { err ->
+                                                    Toast.makeText(context, err.localizedMessage ?: "Błąd zmiany kodu", Toast.LENGTH_SHORT).show()
+                                                }
+                                            )
+                                            isUpdatingInviteCode = false
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (currentInviteCode.isBlank()) "Wygeneruj kod" else "Zmień kod",
+                                    color = AccentGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            if (currentInviteCode.isNotBlank()) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(ChipUnselected)
-                                        .clickable {
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("Kod zaproszenia", group.inviteCode)
-                                            clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "Skopiowano kod zaproszenia do schowka", Toast.LENGTH_SHORT).show()
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CardInnerBg)
+                                        .clickable(enabled = !isUpdatingInviteCode) {
+                                            isUpdatingInviteCode = true
+                                            coroutineScope.launch {
+                                                groupRepository.revokeInviteCode(group.id).fold(
+                                                    onSuccess = {
+                                                        currentInviteCode = ""
+                                                        onRefreshGroup()
+                                                        Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onFailure = { err ->
+                                                        Toast.makeText(context, err.localizedMessage ?: "Błąd unieważniania kodu", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                )
+                                                isUpdatingInviteCode = false
+                                            }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Kopiuj",
-                                            color = AccentGreen,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                    Text(
+                                        text = "Unieważnij",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }

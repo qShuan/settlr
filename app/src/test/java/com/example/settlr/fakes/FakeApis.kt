@@ -15,6 +15,8 @@ import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcResponse
 import com.example.settlr.data.remote.JoinGroupRpcRequest
+import com.example.settlr.data.remote.ManageInviteCodeRpcRequest
+import com.example.settlr.data.remote.ManageInviteCodeRpcResponse
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
 import com.example.settlr.data.remote.SearchUsersRpcRequest
 import com.example.settlr.data.remote.SettlementDto
@@ -81,6 +83,12 @@ class FakeGroupApiService : GroupApiService {
     var joinGroupByCode: (JoinGroupByCodeRpcRequest) -> Response<JoinGroupByCodeRpcResponse> = {
         Response.error(404, "".toResponseBody("application/json".toMediaType()))
     }
+    var onRegenerateInviteCode: (ManageInviteCodeRpcRequest) -> Response<ManageInviteCodeRpcResponse> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
+    var onRevokeInviteCode: (ManageInviteCodeRpcRequest) -> Response<ManageInviteCodeRpcResponse> = {
+        Response.error(404, "".toResponseBody("application/json".toMediaType()))
+    }
     var updateMemberRole: (String, String, UpdateGroupMemberRoleRequest) -> Response<List<GroupMemberDto>> = { _, _, _ ->
         Response.success(emptyList())
     }
@@ -112,6 +120,10 @@ class FakeGroupApiService : GroupApiService {
     override suspend fun joinGroupRpc(request: JoinGroupRpcRequest): Response<Map<String, Any>?> = TODO()
     override suspend fun joinGroupByCodeRpc(request: JoinGroupByCodeRpcRequest): Response<JoinGroupByCodeRpcResponse> =
         joinGroupByCode(request)
+    override suspend fun regenerateGroupInviteCodeRpc(request: ManageInviteCodeRpcRequest): Response<ManageInviteCodeRpcResponse> =
+        onRegenerateInviteCode(request)
+    override suspend fun revokeGroupInviteCodeRpc(request: ManageInviteCodeRpcRequest): Response<ManageInviteCodeRpcResponse> =
+        onRevokeInviteCode(request)
     override suspend fun deleteGroupMembers(groupIdFilter: String): Response<Void> = TODO()
     override suspend fun leaveGroup(groupIdFilter: String, userIdFilter: String): Response<List<GroupMemberDto>> = TODO()
     override suspend fun addGroupMember(member: AddGroupMemberRequest): Response<Void> = TODO()

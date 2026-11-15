@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -230,6 +231,12 @@ fun AddParticipantScreen(
                         unmatchedPickedContact = contact
                     }
                 }
+            } catch (_: Exception) {
+                Toast.makeText(
+                    context,
+                    "Nie udało się odczytać danych wybranego kontaktu",
+                    Toast.LENGTH_SHORT
+                ).show()
             } finally {
                 isResolvingPickedContact = false
             }
@@ -246,6 +253,14 @@ fun AddParticipantScreen(
                 context,
                 "Brak aplikacji Kontakty na tym urządzeniu",
                 Toast.LENGTH_SHORT
+            ).show()
+        } catch (e: Exception) {
+            BiometricLockController.consumeBackgroundLockSuppression()
+            Log.e("AddParticipantScreen", "Failed to launch contact picker", e)
+            Toast.makeText(
+                context,
+                "Nie udało się otworzyć listy kontaktów (${e.localizedMessage ?: e::class.java.simpleName})",
+                Toast.LENGTH_LONG
             ).show()
         }
     }
@@ -790,7 +805,15 @@ fun AddParticipantScreen(
                                 if (hasPermission) {
                                     launchContactPicker()
                                 } else {
-                                    contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                    try {
+                                        BiometricLockController.suppressNextBackgroundLock()
+                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                    } catch (e: Exception) {
+                                        BiometricLockController.consumeBackgroundLockSuppression()
+                                        Log.e("AddParticipantScreen", "Failed to request READ_CONTACTS, falling back to picker", e)
+                                        // System contact picker can still return a single contact URI without READ_CONTACTS
+                                        launchContactPicker()
+                                    }
                                 }
                             }
                             .padding(14.dp)

@@ -245,14 +245,23 @@ fun GroupQrCodeDialog(
                     modifier = Modifier
                         .size(200.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White)
+                        .background(if (inviteCode.isBlank()) CardInnerBg else Color.White)
                         .padding(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    QrCodeImage(
-                        content = inviteCode,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    if (inviteCode.isNotBlank()) {
+                        QrCodeImage(
+                            content = inviteCode,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = "Kod zaproszenia został unieważniony. Wygeneruj nowy w ustawieniach grupy.",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

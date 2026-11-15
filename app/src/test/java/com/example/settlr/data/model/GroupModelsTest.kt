@@ -25,13 +25,17 @@ class GroupModelsTest {
 
     @Test
     fun groupDashboardState_inviteCodeAndUrlsGenerateExpectedFormats() {
-        val state = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab")
-        assertEquals("3F82A1BC", state.inviteCode)
-        assertEquals("settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.inviteUrl)
-        assertEquals("https://settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.fullInviteUrl)
+        val state = GroupDashboardState(
+            id = "3f82a1bc-78d1-4bb2-80de-6785123490ab",
+            rawInviteCode = "k9m2p4q7x8z3"
+        )
+        assertEquals("K9M2P4Q7X8Z3", state.inviteCode)
+        assertEquals("settlr.app/join/K9M2P4Q7X8Z3", state.inviteUrl)
+        assertEquals("https://settlr.app/join/K9M2P4Q7X8Z3", state.fullInviteUrl)
 
-        val paddedState = GroupDashboardState(id = " abcd ")
-        assertEquals("ABCD", paddedState.inviteCode)
+        val revokedState = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab", rawInviteCode = null)
+        assertEquals("", revokedState.inviteCode)
+        assertEquals("settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", revokedState.inviteUrl)
     }
 
     @Test

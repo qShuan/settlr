@@ -1,9 +1,16 @@
 package com.example.settlr
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -39,6 +46,28 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun SettlrApp() {
     val context = LocalContext.current
+    val startupContactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("app_startup_prefs", Context.MODE_PRIVATE)
+        val alreadyPrompted = prefs.getBoolean("contacts_permission_prompted", false)
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!alreadyPrompted && !hasPermission) {
+            prefs.edit().putBoolean("contacts_permission_prompted", true).apply()
+            try {
+                startupContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            } catch (_: Exception) {
+                // Ignored if system permission dialog is unavailable on the device
+            }
+        }
+    }
+
     val viewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.provideFactory(context.applicationContext)
     )

@@ -17,7 +17,8 @@ data class GroupDashboardState(
     val balances: List<MemberBalanceItem> = emptyList(),
     val expenses: List<GroupExpenseItem> = emptyList(),
     val memberUserIds: List<String> = emptyList(),
-    val createdBy: String? = null
+    val createdBy: String? = null,
+    val rawInviteCode: String? = null
 )
 
 /**
@@ -118,17 +119,17 @@ val GROUP_EMOJI_OPTIONS: List<String> = listOf(
 )
 
 /**
- * Short 8-character uppercase group invitation code copied, shared, and encoded in QR codes
- * for joining this group directly in-app.
+ * Dedicated random group invitation code copied, shared, and encoded in QR codes
+ * for joining this group directly in-app. Empty when revoked or not yet issued.
  */
 val GroupDashboardState.inviteCode: String
-    get() = id.replace("-", "").trim().take(8).uppercase()
+    get() = rawInviteCode?.trim()?.uppercase().orEmpty()
 
 /**
- * Invite URL for joining this group (e.g. settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab).
+ * Invite URL for joining this group (prefers the revocable invite code when present).
  */
 val GroupDashboardState.inviteUrl: String
-    get() = "settlr.app/join/$id"
+    get() = "settlr.app/join/${inviteCode.ifBlank { id }}"
 
 /**
  * Full invite URL with https protocol for joining this group.
