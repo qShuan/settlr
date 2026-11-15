@@ -582,7 +582,9 @@ class GroupRepository(
                         profile?.detail ?: (if (isOwner) "Administrator" else "Członek grupy")
                     }
                     val initials = profile?.initials ?: (if (isYou) "TY" else "U")
+                    val isCreator = member.userId == groupDto.createdBy
                     val canRemove = isCurrentOwner && !isYou && !isOwner
+                    val canEditRole = isCurrentOwner && !isYou && !isCreator
 
                     resultList.add(
                         GroupMemberItem(
@@ -593,7 +595,7 @@ class GroupRepository(
                             role = if (isOwner) "owner" else (member.role ?: "member"),
                             isCurrentUser = isYou,
                             canRemove = canRemove,
-                            canEditRole = canRemove,
+                            canEditRole = canEditRole,
                             joinedAt = member.joinedAt
                         )
                     )
@@ -661,12 +663,12 @@ class GroupRepository(
     }
 
     /**
-     * Updates a member's role in the group (`member` or `viewer`).
+     * Updates a member's role in the group (`owner`, `member`, or `viewer`).
      * Prefers the security-definer `update_group_member_role` RPC to avoid RLS blocks.
      */
     suspend fun updateMemberRole(groupId: String, userId: String, role: String): Result<Unit> {
         val normalizedRole = role.trim().lowercase()
-        if (normalizedRole !in setOf("member", "viewer")) {
+        if (normalizedRole !in setOf("owner", "member", "viewer")) {
             return Result.failure(Exception("Nieprawidłowa rola uczestnika"))
         }
         return try {

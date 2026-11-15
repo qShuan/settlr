@@ -78,10 +78,12 @@ begin
         raise exception 'Brak autoryzacji (użytkownik niezalogowany).';
     end if;
 
-    if v_role not in ('member', 'viewer') then
+    if v_role not in ('owner', 'member', 'viewer') then
         v_role := 'member';
     end if;
 
+    -- Only group creator/owner or full member (not viewer) can add participants;
+    -- only an owner can add someone directly with the 'owner' role.
     select exists (
         select 1
         from public.groups g
@@ -93,12 +95,16 @@ begin
                   from public.group_members gm
                   where gm.group_id = p_group_id
                     and gm.user_id = v_caller_id
+                    and (
+                        (v_role = 'owner' and lower(coalesce(gm.role, 'member')) = 'owner')
+                        or (v_role <> 'owner' and lower(coalesce(gm.role, 'member')) in ('owner', 'member'))
+                    )
               )
           )
     ) into v_is_allowed;
 
     if not v_is_allowed then
-        raise exception 'Brak uprawnień do dodawania uczestników do tej grupy.';
+        raise exception 'Brak uprawnień (rola obserwatora nie pozwala dodawać uczestników).';
     end if;
 
     insert into public.group_members (group_id, user_id, role)
@@ -107,7 +113,7 @@ begin
 end;
 $$;
 
-revoke all on function public.add_group_member(uuid, uuid, text) from public;
+revoke all on function public.add_group_member(uuid, uuid, text) from public, anon;
 grant execute on function public.add_group_member(uuid, uuid, text) to authenticated;
 
 -- 3. Zmiana roli uczestnika w grupie przez właściciela/administratora grupy
@@ -130,7 +136,7 @@ begin
         raise exception 'Brak autoryzacji (użytkownik niezalogowany).';
     end if;
 
-    if v_role not in ('member', 'viewer') then
+    if v_role not in ('owner', 'member', 'viewer') then
         raise exception 'Nieprawidłowa rola uczestnika.';
     end if;
 
@@ -154,15 +160,23 @@ begin
         raise exception 'Tylko administrator grupy może zmieniać role uczestników.';
     end if;
 
+    -- Prevent demoting the original group creator
+    if exists (
+        select 1 from public.groups g
+        where g.id = p_group_id
+          and g.created_by = p_user_id
+    ) and v_role <> 'owner' then
+        raise exception 'Nie można odebrać roli właściciela twórcy grupy.';
+    end if;
+
     update public.group_members
     set role = v_role
     where group_id = p_group_id
-      and user_id = p_user_id
-      and role <> 'owner';
+      and user_id = p_user_id;
 end;
 $$;
 
-revoke all on function public.update_group_member_role(uuid, uuid, text) from public;
+revoke all on function public.update_group_member_role(uuid, uuid, text) from public, anon;
 grant execute on function public.update_group_member_role(uuid, uuid, text) to authenticated;
 
 

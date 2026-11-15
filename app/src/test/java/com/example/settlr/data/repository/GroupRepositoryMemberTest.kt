@@ -48,6 +48,22 @@ class GroupRepositoryMemberTest {
     }
 
     @Test
+    fun updateMemberRole_updatesToOwnerWhenAuthorized() = runTest {
+        var capturedRole: String? = null
+        api.onUpdateGroupMemberRoleRpc = { req ->
+            assertEquals("g1", req.groupId)
+            assertEquals("u2", req.userId)
+            capturedRole = req.role
+            Response.success(null)
+        }
+
+        val result = repository.updateMemberRole("g1", "u2", "owner")
+
+        assertTrue(result.isSuccess)
+        assertEquals("owner", capturedRole)
+    }
+
+    @Test
     fun updateMemberRole_rejectsInvalidRole() = runTest {
         val result = repository.updateMemberRole("g1", "u2", "superadmin")
         assertTrue(result.isFailure)

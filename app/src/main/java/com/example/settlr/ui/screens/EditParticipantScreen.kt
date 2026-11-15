@@ -131,7 +131,11 @@ fun EditParticipantScreen(
             isSavingRole = false
             res.fold(
                 onSuccess = {
-                    val label = if (newRole == "viewer") "Tylko podgląd" else "Pełny uczestnik"
+                    val label = when (newRole) {
+                        "owner" -> "Administrator"
+                        "viewer" -> "Obserwator"
+                        else -> "Pełny uczestnik"
+                    }
                     Toast.makeText(context, "Zmieniono rolę na: $label", Toast.LENGTH_SHORT).show()
                     onMemberUpdated()
                 },
@@ -420,42 +424,25 @@ fun EditParticipantScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Security,
-                                    contentDescription = null,
-                                    tint = EditParticipantAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Rola w grupie ${group.groupName}",
-                                    color = EditParticipantTextWhite,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Security,
+                                contentDescription = null,
+                                tint = EditParticipantAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier.size(18.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isSavingRole) {
-                                    CircularProgressIndicator(
-                                        color = EditParticipantAccent,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "Rola w grupie ${group.groupName}",
+                                color = EditParticipantTextWhite,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
 
-                        if (currentRole == "owner") {
+                        if (currentRole == "owner" && !member.canEditRole) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -471,11 +458,21 @@ fun EditParticipantScreen(
                                 )
                             }
                         } else {
-                            val isFullSelected = currentRole != "viewer"
+                            val isOwnerSelected = currentRole == "owner"
+                            RoleOptionRow(
+                                title = "Administrator",
+                                badge = "Pełna kontrola",
+                                description = "Może zarządzać grupą, kodem zaproszenia, uczestnikami oraz nadawać role.",
+                                selected = isOwnerSelected,
+                                enabled = member.canEditRole && !isSavingRole,
+                                onClick = { updateRole("owner") }
+                            )
+
+                            val isFullSelected = currentRole == "member" || (currentRole != "owner" && currentRole != "viewer")
                             RoleOptionRow(
                                 title = "Pełny uczestnik",
                                 badge = "Domyślna",
-                                description = "Może swobodnie dodawać nowe rachunki, edytować swoje wpisy i zatwierdzać zwroty gotówki.",
+                                description = "Może dodawać rachunki, zapraszać znajomych i zatwierdzać zwroty gotówki.",
                                 selected = isFullSelected,
                                 enabled = member.canEditRole && !isSavingRole,
                                 onClick = { updateRole("member") }
@@ -483,7 +480,7 @@ fun EditParticipantScreen(
 
                             val isViewSelected = currentRole == "viewer"
                             RoleOptionRow(
-                                title = "Tylko podgląd (Obserwator)",
+                                title = "Obserwator",
                                 badge = null,
                                 description = "Widzi aktualne saldo i podsumowanie kosztów wyprawy, bez możliwości dodawania transakcji.",
                                 selected = isViewSelected,
@@ -758,7 +755,7 @@ private fun RoleOptionRow(
             )
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = title,
