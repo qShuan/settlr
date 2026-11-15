@@ -62,7 +62,7 @@ fun MainScreen(
     sessionToken: String? = null,
     requireInitialBiometricUnlock: Boolean = false,
     onUpdateAccountProfile: (String?, String?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
-    onUpdatePassword: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current

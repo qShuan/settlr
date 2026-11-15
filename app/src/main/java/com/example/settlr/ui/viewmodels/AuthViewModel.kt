@@ -471,15 +471,24 @@ class AuthViewModel(
     }
 
     /**
-     * Updates the authenticated user's password in Supabase Auth.
+     * Re-authenticates the user with [currentPassword] and updates their password in Supabase Auth.
      */
     fun updatePassword(
+        currentPassword: String,
         newPassword: String,
         confirmPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
-        if (newPassword.length < 6) {
-            onResult(Result.failure(IllegalArgumentException("Hasło musi mieć minimum 6 znaków")))
+        if (currentPassword.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
+            return
+        }
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+            onResult(Result.failure(IllegalArgumentException("Nowe hasło musi mieć minimum $MIN_PASSWORD_LENGTH znaków")))
+            return
+        }
+        if (newPassword == currentPassword) {
+            onResult(Result.failure(IllegalArgumentException("Nowe hasło musi różnić się od obecnego")))
             return
         }
         if (newPassword != confirmPassword) {
@@ -487,8 +496,40 @@ class AuthViewModel(
             return
         }
 
+        val currentEmail = _uiState.value.authenticatedUser?.email?.trim()
+        if (currentEmail.isNullOrBlank()) {
+            onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
+            return
+        }
+
         viewModelScope.launch {
             try {
+                // Re-authenticate with current password before changing credentials
+                val reauthResponse = apiService.login(
+                    SupabaseLoginRequest(email = currentEmail, password = currentPassword)
+                )
+                val reauthBody = reauthResponse.body()
+                if (!reauthResponse.isSuccessful || reauthBody == null) {
+                    val msg = if (reauthResponse.code() in listOf(400, 401)) {
+                        "Obecne hasło jest nieprawidłowe"
+                    } else {
+                        val errorBody = reauthResponse.errorBody()?.string()
+                        parseErrorMessage(errorBody)?.let(::translateSupabaseError)
+                            ?: "Nie udało się potwierdzić obecnego hasła (kod ${reauthResponse.code()})"
+                    }
+                    onResult(Result.failure(Exception(msg)))
+                    return@launch
+                }
+
+                val effectiveUser = reauthBody.getEffectiveUser() ?: _uiState.value.authenticatedUser
+                persistAuthenticatedSession(reauthBody, effectiveUser)
+                _uiState.update {
+                    it.copy(
+                        authenticatedUser = effectiveUser,
+                        token = reauthBody.accessToken ?: it.token
+                    )
+                }
+
                 val response = executeWithAutoRefresh {
                     apiService.updateUser(SupabaseUpdateUserRequest(password = newPassword))
                 }
@@ -587,6 +628,7 @@ class AuthViewModel(
 
     companion object {
         private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
+        private const val MIN_PASSWORD_LENGTH = 8
 
         fun provideFactory(context: Context): ViewModelProvider.Factory {
             val appContext = context.applicationContext

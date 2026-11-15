@@ -218,9 +218,10 @@ fun EditAccountEmailBottomSheet(
 @Composable
 fun ChangePasswordBottomSheet(
     onDismiss: () -> Unit,
-    onSave: (String, String, (Result<String>) -> Unit) -> Unit
+    onSave: (String, String, String, (Result<String>) -> Unit) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -246,18 +247,18 @@ fun ChangePasswordBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Hasło musi mieć co najmniej 6 znaków.",
+                text = "Potwierdź zmianę obecnym hasłem. Nowe hasło musi mieć co najmniej 8 znaków.",
                 color = TextSecondary,
                 fontSize = 13.sp
             )
 
             OutlinedTextField(
-                value = newPassword,
+                value = currentPassword,
                 onValueChange = {
-                    newPassword = it
+                    currentPassword = it
                     errorMessage = null
                 },
-                label = { Text("Nowe hasło", color = TextSecondary) },
+                label = { Text("Obecne hasło", color = TextSecondary) },
                 singleLine = true,
                 enabled = !isSaving,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -271,6 +272,22 @@ fun ChangePasswordBottomSheet(
                         )
                     }
                 },
+                shape = RoundedCornerShape(14.dp),
+                colors = accountTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = newPassword,
+                onValueChange = {
+                    newPassword = it
+                    errorMessage = null
+                },
+                label = { Text("Nowe hasło", color = TextSecondary) },
+                singleLine = true,
+                enabled = !isSaving,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 shape = RoundedCornerShape(14.dp),
                 colors = accountTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
@@ -306,8 +323,16 @@ fun ChangePasswordBottomSheet(
                 onCancel = onDismiss,
                 onSave = {
                     when {
-                        newPassword.length < 6 -> {
-                            errorMessage = "Hasło musi mieć minimum 6 znaków"
+                        currentPassword.isBlank() -> {
+                            errorMessage = "Podaj obecne hasło"
+                            return@SheetActionButtons
+                        }
+                        newPassword.length < 8 -> {
+                            errorMessage = "Nowe hasło musi mieć minimum 8 znaków"
+                            return@SheetActionButtons
+                        }
+                        newPassword == currentPassword -> {
+                            errorMessage = "Nowe hasło musi różnić się od obecnego"
                             return@SheetActionButtons
                         }
                         newPassword != confirmPassword -> {
@@ -317,7 +342,7 @@ fun ChangePasswordBottomSheet(
                     }
                     isSaving = true
                     errorMessage = null
-                    onSave(newPassword, confirmPassword) { result ->
+                    onSave(currentPassword, newPassword, confirmPassword) { result ->
                         isSaving = false
                         result.onFailure { errorMessage = it.message ?: "Nie udało się zmienić hasła" }
                     }

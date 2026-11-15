@@ -108,7 +108,7 @@ fun ProfileScreen(
     profileSettings: UserProfileSettings? = null,
     onProfileSettingsChanged: (UserProfileSettings) -> Unit = {},
     onUpdateAccountProfile: (String?, String?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
-    onUpdatePassword: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
@@ -969,8 +969,8 @@ fun ProfileScreen(
     if (showChangePasswordSheet) {
         ChangePasswordBottomSheet(
             onDismiss = { showChangePasswordSheet = false },
-            onSave = { newPassword, confirmPassword, onResult ->
-                onUpdatePassword(newPassword, confirmPassword) { result ->
+            onSave = { currentPassword, newPassword, confirmPassword, onResult ->
+                onUpdatePassword(currentPassword, newPassword, confirmPassword) { result ->
                     onResult(result)
                     result.onSuccess { message ->
                         showChangePasswordSheet = false

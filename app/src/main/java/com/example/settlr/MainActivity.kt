@@ -63,8 +63,8 @@ fun SettlrApp() {
                     onUpdateAccountProfile = { newName, newEmail, onResult ->
                         viewModel.updateAccountProfile(newName, newEmail, onResult)
                     },
-                    onUpdatePassword = { newPassword, confirmPassword, onResult ->
-                        viewModel.updatePassword(newPassword, confirmPassword, onResult)
+                    onUpdatePassword = { currentPassword, newPassword, confirmPassword, onResult ->
+                        viewModel.updatePassword(currentPassword, newPassword, confirmPassword, onResult)
                     },
                     onLogout = { viewModel.logout() }
                 )

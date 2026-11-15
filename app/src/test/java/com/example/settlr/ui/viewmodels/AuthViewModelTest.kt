@@ -277,20 +277,61 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun updatePassword_validationAndSuccess_behavesCorrectly() = runTest(testDispatcher) {
+    fun updatePassword_validationAndReauthAndSuccess_behavesCorrectly() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-initial",
+                user = SupabaseUser(id = "u-1", email = "user@settlr.app")
+            )
+        )
+        vm.login("user@settlr.app", "OldPass123")
+        testDispatcher.scheduler.advanceUntilIdle()
+        fakeApiService.loginCalled = false
+
+        var blankCurrent: Result<String>? = null
+        vm.updatePassword("", "NewPass123", "NewPass123") { blankCurrent = it }
+        assertTrue(blankCurrent?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
         var shortResult: Result<String>? = null
-        viewModel.updatePassword("123", "123") { shortResult = it }
+        vm.updatePassword("OldPass123", "1234567", "1234567") { shortResult = it }
         assertTrue(shortResult?.isFailure == true)
         assertFalse(fakeApiService.updateUserCalled)
 
+        var sameResult: Result<String>? = null
+        vm.updatePassword("OldPass123", "OldPass123", "OldPass123") { sameResult = it }
+        assertTrue(sameResult?.isFailure == true)
+        assertFalse(fakeApiService.updateUserCalled)
+
         var mismatchResult: Result<String>? = null
-        viewModel.updatePassword("123456", "654321") { mismatchResult = it }
+        vm.updatePassword("OldPass123", "NewPass123", "OtherPass123") { mismatchResult = it }
         assertTrue(mismatchResult?.isFailure == true)
         assertFalse(fakeApiService.updateUserCalled)
 
-        fakeApiService.updateUserResult = Response.success(SupabaseUser(id = "u-1"))
+        // Wrong current password fails re-authentication without calling updateUser
+        fakeApiService.loginResult = Response.error(
+            400,
+            "{\"msg\":\"Invalid login credentials\"}".toResponseBody("application/json".toMediaType())
+        )
+        var wrongCurrentResult: Result<String>? = null
+        vm.updatePassword("WrongOld1", "NewPass123", "NewPass123") { wrongCurrentResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+        assertEquals("Obecne hasło jest nieprawidłowe", wrongCurrentResult?.exceptionOrNull()?.message)
+
+        // Valid re-authentication succeeds and updates password
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-fresh",
+                user = SupabaseUser(id = "u-1", email = "user@settlr.app")
+            )
+        )
+        fakeApiService.updateUserResult = Response.success(SupabaseUser(id = "u-1", email = "user@settlr.app"))
         var successResult: Result<String>? = null
-        viewModel.updatePassword("NewPass123", "NewPass123") { successResult = it }
+        vm.updatePassword("OldPass123", "NewPass123", "NewPass123") { successResult = it }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(fakeApiService.updateUserCalled)
