@@ -746,6 +746,12 @@ private fun formatErrorMessage(raw: String): String {
 fun GroupDto.toGroupDashboardState(): GroupDashboardState {
     val (extractedEmoji, cleanName) = extractEmojiAndName(name)
     val userIds = members?.map { it.userId } ?: listOfNotNull(createdBy)
+    val currentUserId = SessionManager.currentUserId
+    val resolvedRole = when {
+        currentUserId != null && currentUserId == createdBy -> "owner"
+        currentUserId != null -> members?.firstOrNull { it.userId == currentUserId }?.role?.lowercase() ?: "member"
+        else -> "member"
+    }
 
     return GroupDashboardState(
         id = id,
@@ -762,7 +768,8 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         expenses = emptyList(),
         memberUserIds = userIds,
         createdBy = createdBy,
-        rawInviteCode = inviteCode
+        rawInviteCode = inviteCode,
+        currentUserRole = resolvedRole
     )
 }
 

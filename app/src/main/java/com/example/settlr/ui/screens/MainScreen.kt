@@ -35,6 +35,8 @@ import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.local.shouldLockOnForegroundResume
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.canAddExpenses
+import com.example.settlr.data.model.canAddParticipants
 import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
@@ -489,19 +491,35 @@ fun MainScreen(
                             managingGroup = group
                         },
                         onAddExpenseClick = { group ->
-                            addingExpenseGroup = group
+                            if (group.canAddExpenses) {
+                                addingExpenseGroup = group
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onSettleUpClick = { group ->
-                            Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
+                            if (group.canAddExpenses) {
+                                Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onScanOcrClick = { group ->
-                            Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            if (group.canAddExpenses) {
+                                Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onShareQrClick = { group ->
                             showingQrGroup = group
                         },
                         onInviteFriendsClick = { group ->
-                            addingParticipantGroup = group
+                            if (group.canAddParticipants) {
+                                addingParticipantGroup = group
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie uczestników", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
                 }
@@ -541,12 +559,16 @@ fun MainScreen(
     // Select group for a new expense
     if (!isAppLocked && showSelectGroupSheet) {
         SelectExpenseGroupBottomSheet(
-            groups = groupsList,
+            groups = groupsList.filter { it.canAddExpenses },
             quickPeople = quickPeople,
             onDismissRequest = { showSelectGroupSheet = false },
             onGroupSelected = { chosenGroup ->
                 showSelectGroupSheet = false
-                addingExpenseGroup = chosenGroup
+                if (chosenGroup.canAddExpenses) {
+                    addingExpenseGroup = chosenGroup
+                } else {
+                    Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                }
             },
             onQuickPersonSelected = { person ->
                 showSelectGroupSheet = false

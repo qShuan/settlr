@@ -18,8 +18,24 @@ data class GroupDashboardState(
     val expenses: List<GroupExpenseItem> = emptyList(),
     val memberUserIds: List<String> = emptyList(),
     val createdBy: String? = null,
-    val rawInviteCode: String? = null
+    val rawInviteCode: String? = null,
+    val currentUserRole: String = "member"
 )
+
+val GroupDashboardState.isCurrentUserOwner: Boolean
+    get() = currentUserRole.equals("owner", ignoreCase = true)
+
+val GroupDashboardState.isCurrentUserViewer: Boolean
+    get() = currentUserRole.equals("viewer", ignoreCase = true)
+
+val GroupDashboardState.canAddExpenses: Boolean
+    get() = !isCurrentUserViewer
+
+val GroupDashboardState.canAddParticipants: Boolean
+    get() = !isCurrentUserViewer
+
+val GroupDashboardState.canManageGroup: Boolean
+    get() = isCurrentUserOwner
 
 /**
  * Model representing a member of a group with display info, role, and join metadata.

@@ -39,6 +39,30 @@ class GroupModelsTest {
     }
 
     @Test
+    fun groupDashboardState_rolePermissions_matchOwnerMemberAndViewer() {
+        val owner = GroupDashboardState(currentUserRole = "owner")
+        assertTrue(owner.isCurrentUserOwner)
+        assertFalse(owner.isCurrentUserViewer)
+        assertTrue(owner.canAddExpenses)
+        assertTrue(owner.canAddParticipants)
+        assertTrue(owner.canManageGroup)
+
+        val member = GroupDashboardState(currentUserRole = "member")
+        assertFalse(member.isCurrentUserOwner)
+        assertFalse(member.isCurrentUserViewer)
+        assertTrue(member.canAddExpenses)
+        assertTrue(member.canAddParticipants)
+        assertFalse(member.canManageGroup)
+
+        val viewer = GroupDashboardState(currentUserRole = "viewer")
+        assertFalse(viewer.isCurrentUserOwner)
+        assertTrue(viewer.isCurrentUserViewer)
+        assertFalse(viewer.canAddExpenses)
+        assertFalse(viewer.canAddParticipants)
+        assertFalse(viewer.canManageGroup)
+    }
+
+    @Test
     fun formatMemberJoinedDate_formatsIsoTimestampsAndHandlesMissingValues() {
         assertEquals("12.11.2026", formatMemberJoinedDate("2026-11-12T10:30:00Z"))
         assertEquals("05.01.2025", formatMemberJoinedDate("2025-01-05"))

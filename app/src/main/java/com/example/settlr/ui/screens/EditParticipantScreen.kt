@@ -231,8 +231,8 @@ fun EditParticipantScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     val (roleBadgeText, roleBadgeBg, roleBadgeFg) = when (currentRole) {
-                                        "owner" -> Triple("Admin", EditParticipantAccentContainer, EditParticipantAccent)
-                                        "viewer" -> Triple("Podgląd", Color(0xFF262930), EditParticipantTextSecondary)
+                                        "owner" -> Triple("Administrator", EditParticipantAccentContainer, EditParticipantAccent)
+                                        "viewer" -> Triple("Obserwator", Color(0xFF262930), EditParticipantTextSecondary)
                                         else -> Triple("Uczestnik", Color(0xFF202632), Color(0xFF7DD3FC))
                                     }
                                     Box(
@@ -451,7 +451,7 @@ fun EditParticipantScreen(
                                     .padding(12.dp)
                             ) {
                                 Text(
-                                    text = "Administrator (Właściciel grupy) posiada pełne uprawnienia zarządzania grupą i jej uczestnikami.",
+                                    text = "Administrator grupy posiada pełne uprawnienia zarządzania grupą i jej uczestnikami.",
                                     color = EditParticipantTextSecondary,
                                     fontSize = 12.sp,
                                     lineHeight = 17.sp

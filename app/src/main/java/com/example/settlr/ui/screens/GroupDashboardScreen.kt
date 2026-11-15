@@ -75,6 +75,8 @@ import com.example.settlr.data.model.balanceState
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.canAddExpenses
+import com.example.settlr.data.model.isCurrentUserViewer
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
@@ -256,12 +258,22 @@ fun GroupSectionWidget(
                     currency = state.currency
                 )
 
-                // Quick action buttons
-                QuickActionsBar(
-                    onAddExpenseClick = onAddExpenseClick,
-                    onSettleUpClick = onSettleUpClick,
-                    onScanOcrClick = onScanOcrClick
-                )
+                // Quick action buttons (hidden for read-only viewer role)
+                if (state.canAddExpenses) {
+                    QuickActionsBar(
+                        onAddExpenseClick = onAddExpenseClick,
+                        onSettleUpClick = onSettleUpClick,
+                        onScanOcrClick = onScanOcrClick
+                    )
+                } else if (state.isCurrentUserViewer) {
+                    Text(
+                        text = "Tryb obserwatora — tylko podgląd sald i wydatków",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
 
                 // Tab switcher: Balance (X) / Expenses
                 SegmentedTabsHeader(

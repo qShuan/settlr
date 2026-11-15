@@ -91,6 +91,8 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.SUPPORTED_CURRENCIES
+import com.example.settlr.data.model.canAddParticipants
+import com.example.settlr.data.model.canManageGroup
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.repository.GroupRepository
@@ -229,48 +231,50 @@ fun GroupManagementScreen(
                     }
                 },
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreen)
-                            .clickable(enabled = !isSaving) {
-                                if (groupName.trim().isBlank()) {
-                                    Toast.makeText(context, "Nazwa grupy nie może być pusta", Toast.LENGTH_SHORT).show()
+                    if (group.canManageGroup) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(AccentGreen)
+                                .clickable(enabled = !isSaving) {
+                                    if (groupName.trim().isBlank()) {
+                                        Toast.makeText(context, "Nazwa grupy nie może być pusta", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onSaveGroup(
+                                            groupName.trim(),
+                                            groupDescription.trim(),
+                                            selectedEmoji,
+                                            selectedCurrency
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isSaving) {
+                                    CircularProgressIndicator(
+                                        color = DarkBtnText,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 } else {
-                                    onSaveGroup(
-                                        groupName.trim(),
-                                        groupDescription.trim(),
-                                        selectedEmoji,
-                                        selectedCurrency
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = DarkBtnText,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isSaving) {
-                                CircularProgressIndicator(
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Zapisz",
                                     color = DarkBtnText,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = DarkBtnText,
-                                    modifier = Modifier.size(16.dp)
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Zapisz",
-                                color = DarkBtnText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 },
@@ -288,6 +292,40 @@ fun GroupManagementScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!group.canManageGroup) {
+                item {
+                    val roleInfoText = if (group.currentUserRole.equals("viewer", ignoreCase = true)) {
+                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
+                    } else {
+                        "Twoja rola: Pełny uczestnik — możesz dodawać wydatki i zapraszać osoby. Edycja ustawień, zmiana ról i usunięcie grupy wymagają roli Administratora."
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CardBg)
+                            .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(14.dp))
+                            .padding(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = AccentGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = roleInfoText,
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+
             //Card: Group emoji, name and description
             item {
                 Card(
@@ -543,10 +581,11 @@ fun GroupManagementScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        if (group.canManageGroup) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -612,6 +651,7 @@ fun GroupManagementScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -807,28 +847,30 @@ fun GroupManagementScreen(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onAddParticipantClick()
-                                }
-                                .padding(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PersonAdd,
-                                contentDescription = null,
-                                tint = AccentGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Dodaj osobę",
-                                color = AccentGreen,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        if (group.canAddParticipants) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onAddParticipantClick()
+                                    }
+                                    .padding(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PersonAdd,
+                                    contentDescription = null,
+                                    tint = AccentGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Dodaj osobę",
+                                    color = AccentGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
@@ -996,10 +1038,11 @@ fun GroupManagementScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(18.dp))
+                            if (group.canManageGroup) {
+                                Spacer(modifier = Modifier.height(18.dp))
 
-                            // Delete group
-                            Box(
+                                // Delete group
+                                Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
@@ -1069,6 +1112,7 @@ fun GroupManagementScreen(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -1419,7 +1463,7 @@ private fun GroupMemberRow(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "Admin",
+                                text = "Administrator",
                                 color = AccentGreen,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -1434,7 +1478,7 @@ private fun GroupMemberRow(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "Podgląd",
+                                text = "Obserwator",
                                 color = TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -1544,7 +1588,7 @@ private fun OwnerParticipantRow(
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
-                        text = "Właściciel",
+                        text = "Administrator",
                         color = AccentGreen,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold

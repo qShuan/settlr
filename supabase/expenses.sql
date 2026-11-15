@@ -77,6 +77,18 @@ begin
     raise exception 'Nie jesteś członkiem tej grupy';
   end if;
 
+  if exists (
+    select 1 from public.group_members gm
+    where gm.group_id = p_group_id
+      and gm.user_id = v_user_id
+      and lower(coalesce(gm.role, 'member')) = 'viewer'
+  ) and not exists (
+    select 1 from public.groups g
+    where g.id = p_group_id and g.created_by = v_user_id
+  ) then
+    raise exception 'Rola obserwatora nie pozwala na dodawanie wydatków';
+  end if;
+
   if coalesce(trim(p_title), '') = '' then
     raise exception 'Nazwa wydatku jest wymagana';
   end if;
