@@ -7,8 +7,11 @@
 alter table public.users
   add column if not exists avatar_url text;
 
--- 2. Grant table privileges required for PostgREST SELECT and PATCH (with Prefer: return=representation)
-grant select, update on table public.users to authenticated;
+-- 2. Grant table/column privileges required for PostgREST SELECT and avatar_url PATCH
+--    (restrict UPDATE strictly to avatar_url so email/username cannot be bypassed via REST)
+revoke update on table public.users from public, anon, authenticated;
+grant select on table public.users to authenticated;
+grant update (avatar_url) on table public.users to authenticated;
 
 -- 3. Allow authenticated users to update only their own profile row
 drop policy if exists "Users can update own profile" on public.users;
@@ -19,7 +22,7 @@ to authenticated
 using (auth.uid() = id)
 with check (auth.uid() = id);
 
--- 3. Create public "avatars" storage bucket (2 MB limit, JPEG/PNG/WEBP)
+-- 4. Create public "avatars" storage bucket (2 MB limit, JPEG/PNG/WEBP)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'avatars',
@@ -33,7 +36,7 @@ set public = excluded.public,
     file_size_limit = excluded.file_size_limit,
     allowed_mime_types = excluded.allowed_mime_types;
 
--- 4. Public read access for avatar objects
+-- 5. Public read access for avatar objects
 drop policy if exists "Public read access for avatars" on storage.objects;
 create policy "Public read access for avatars"
 on storage.objects
@@ -41,7 +44,7 @@ for select
 to public
 using (bucket_id = 'avatars');
 
--- 5. Authenticated users can upload, overwrite, or delete only inside <auth.uid()>/
+-- 6. Authenticated users can upload, overwrite, or delete only inside <auth.uid()>/
 drop policy if exists "Users can upload own avatar" on storage.objects;
 create policy "Users can upload own avatar"
 on storage.objects
