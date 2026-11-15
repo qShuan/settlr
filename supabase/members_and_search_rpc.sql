@@ -18,34 +18,44 @@ as $$
 declare
     v_user_id uuid := auth.uid();
     v_clean text := trim(coalesce(p_query, ''));
-    v_limit int := greatest(1, least(coalesce(p_limit, 10), 50));
+    v_escaped text := replace(replace(replace(v_clean, '\', '\\'), '%', '\%'), '_', '\_');
+    v_limit int := greatest(1, least(coalesce(p_limit, 10), 20));
 begin
     if v_user_id is null then
         raise exception 'Brak autoryzacji (użytkownik niezalogowany).';
     end if;
 
-    if v_clean = '' then
+    if length(v_clean) < 2 then
         return;
     end if;
 
     return query
-    select u.id::text, u.username::text, u.email::text, u.display_name::text
+    select
+        u.id::text,
+        u.username::text,
+        -- Only return email on exact case-insensitive email match (or for caller's own row) to prevent PII harvesting
+        case
+            when u.id = v_user_id or lower(coalesce(u.email, '')) = lower(v_clean) then u.email::text
+            else null::text
+        end as email,
+        u.display_name::text
     from public.users u
-    where u.username ilike ('%' || v_clean || '%')
-       or u.email ilike ('%' || v_clean || '%')
-       or u.display_name ilike ('%' || v_clean || '%')
+    where u.username ilike ('%' || v_escaped || '%') escape '\'
+       or u.display_name ilike ('%' || v_escaped || '%') escape '\'
+       or lower(coalesce(u.email, '')) = lower(v_clean)
     order by
         case
-            when lower(coalesce(u.username, '')) = lower(v_clean) then 0
-            when lower(coalesce(u.display_name, '')) = lower(v_clean) then 1
-            else 2
+            when lower(coalesce(u.email, '')) = lower(v_clean) then 0
+            when lower(coalesce(u.username, '')) = lower(v_clean) then 1
+            when lower(coalesce(u.display_name, '')) = lower(v_clean) then 2
+            else 3
         end,
         u.username asc nulls last
     limit v_limit;
 end;
 $$;
 
-revoke all on function public.search_users(text, int) from public;
+revoke all on function public.search_users(text, int) from public, anon;
 grant execute on function public.search_users(text, int) to authenticated;
 
 -- 2. Dodawanie istniejącego użytkownika do grupy przez członka/właściciela grupy
@@ -183,11 +193,31 @@ begin
     end if;
 
     return query
-    select u.id::text, u.username::text, u.email::text, u.display_name::text
+    select
+        u.id::text,
+        u.username::text,
+        -- Do not expose other users' email addresses via bulk ID lookup
+        case
+            when u.id = v_user_id then u.email::text
+            else null::text
+        end as email,
+        u.display_name::text
     from public.users u
-    where u.id::text = any(p_user_ids);
+    where u.id::text = any(p_user_ids)
+      and (
+          u.id = v_user_id
+          or exists (
+              select 1
+              from public.group_members gm_self
+              join public.group_members gm_other on gm_self.group_id = gm_other.group_id
+              where gm_self.user_id = v_user_id
+                and gm_other.user_id = u.id
+          )
+      );
 end;
 $$;
 
-revoke all on function public.get_users_by_ids(text[]) from public;
+revoke all on function public.get_users_by_ids(text[]) from public, anon;
 grant execute on function public.get_users_by_ids(text[]) to authenticated;
+
+notify pgrst, 'reload schema';

@@ -394,7 +394,7 @@ class GroupRepository(
      */
     suspend fun searchUsers(query: String, limit: Int = 10): Result<List<UserSearchResultDto>> {
         val clean = query.trim()
-        if (clean.isBlank()) return Result.success(emptyList())
+        if (clean.length < 2) return Result.success(emptyList())
         return try {
             val rpcResponse = try {
                 apiService.searchUsersRpc(SearchUsersRpcRequest(query = clean, limit = limit))
@@ -411,8 +411,17 @@ class GroupRepository(
                 }
             }
 
-            val encodedQuery = clean.replace(" ", "%20")
-            val filter = "(username.ilike.*$encodedQuery*,email.ilike.*$encodedQuery*,display_name.ilike.*$encodedQuery*)"
+            // Sanitize wildcard/filter-operator characters in fallback REST filter and only match email exactly
+            val sanitized = clean
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+                .replace("*", "")
+                .replace(",", "")
+                .replace("(", "")
+                .replace(")", "")
+                .replace(" ", "%20")
+            val filter = "(username.ilike.*$sanitized*,display_name.ilike.*$sanitized*,email.eq.${clean.replace(",", "").replace(")", "")})"
             val response = apiService.searchUsers(orFilter = filter, limit = limit)
             if (response.isSuccessful) {
                 Result.success(response.body() ?: emptyList())
