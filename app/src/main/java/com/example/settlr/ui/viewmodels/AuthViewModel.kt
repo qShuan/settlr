@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * UI state for the authentication screen.
@@ -56,6 +58,7 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private val gson = Gson()
+    private val refreshMutex = Mutex()
 
     init {
         restoreSavedSession()
@@ -81,29 +84,65 @@ class AuthViewModel(
 
     private fun refreshSavedSession(refreshToken: String, fallbackUser: SupabaseUser) {
         viewModelScope.launch {
-            try {
-                val response = apiService.refreshToken(SupabaseRefreshTokenRequest(refreshToken))
-                if (response.isSuccessful && response.body() != null) {
-                    val authResponse = response.body()!!
-                    val effectiveUser = authResponse.getEffectiveUser() ?: fallbackUser
-                    persistAuthenticatedSession(
-                        authResponse = authResponse,
-                        user = effectiveUser,
-                        fallbackRefreshToken = refreshToken
+            refreshSessionLocked(
+                fallbackRefreshToken = refreshToken,
+                fallbackUser = fallbackUser,
+                logoutOnUnauthorized = true
+            )
+        }
+    }
+
+    /**
+     * Serializes token refreshes with [refreshMutex] so startup restore and in-flight 401 retries
+     * never consume a rotating refresh token twice.
+     */
+    private suspend fun refreshSessionLocked(
+        fallbackRefreshToken: String? = null,
+        fallbackUser: SupabaseUser? = _uiState.value.authenticatedUser,
+        logoutOnUnauthorized: Boolean = false
+    ): Boolean = refreshMutex.withLock {
+        val latestSaved = sessionStore?.load()
+        if (latestSaved != null && !isAccessTokenExpired(latestSaved.expiresAtEpochMs)) {
+            SessionManager.setSession(latestSaved.accessToken, latestSaved.user.id)
+            _uiState.update {
+                it.copy(
+                    authenticatedUser = latestSaved.user,
+                    token = latestSaved.accessToken
+                )
+            }
+            return@withLock true
+        }
+
+        val tokenToUse = latestSaved?.refreshToken ?: fallbackRefreshToken
+        if (tokenToUse.isNullOrBlank()) return@withLock false
+
+        return@withLock try {
+            val response = apiService.refreshToken(SupabaseRefreshTokenRequest(tokenToUse))
+            if (response.isSuccessful && response.body() != null) {
+                val authResponse = response.body()!!
+                val effectiveUser = authResponse.getEffectiveUser() ?: latestSaved?.user ?: fallbackUser
+                persistAuthenticatedSession(
+                    authResponse = authResponse,
+                    user = effectiveUser,
+                    fallbackRefreshToken = tokenToUse
+                )
+                _uiState.update {
+                    it.copy(
+                        authenticatedUser = effectiveUser,
+                        token = authResponse.accessToken ?: it.token
                     )
-                    _uiState.update {
-                        it.copy(
-                            authenticatedUser = effectiveUser,
-                            token = authResponse.accessToken ?: it.token
-                        )
-                    }
-                } else if (response.code() in listOf(400, 401, 403)) {
+                }
+                true
+            } else {
+                if (logoutOnUnauthorized && response.code() in listOf(401, 403)) {
                     // Refresh token revoked or expired — clear stored session cleanly
                     logout()
                 }
-            } catch (_: Exception) {
-                // Keep restored local session when offline so user is not signed out unnecessarily
+                false
             }
+        } catch (_: Exception) {
+            // Keep restored local session when offline so user is not signed out unnecessarily
+            false
         }
     }
 
@@ -476,27 +515,17 @@ class AuthViewModel(
     private suspend fun <T> executeWithAutoRefresh(
         call: suspend () -> retrofit2.Response<T>
     ): retrofit2.Response<T> {
+        val tokenBeforeCall = _uiState.value.token
         val firstResponse = call()
         if (firstResponse.code() != 401) return firstResponse
 
-        val refreshToken = sessionStore?.load()?.refreshToken ?: return firstResponse
-        val refreshResponse = apiService.refreshToken(SupabaseRefreshTokenRequest(refreshToken))
-        if (!refreshResponse.isSuccessful || refreshResponse.body() == null) return firstResponse
-
-        val refreshed = refreshResponse.body()!!
-        val refreshedUser = refreshed.getEffectiveUser() ?: _uiState.value.authenticatedUser
-        persistAuthenticatedSession(
-            authResponse = refreshed,
-            user = refreshedUser,
-            fallbackRefreshToken = refreshToken
-        )
-        _uiState.update {
-            it.copy(
-                authenticatedUser = refreshedUser,
-                token = refreshed.accessToken ?: it.token
-            )
+        val currentToken = _uiState.value.token
+        if (!currentToken.isNullOrBlank() && currentToken != tokenBeforeCall) {
+            return call()
         }
-        return call()
+
+        val refreshed = refreshSessionLocked(logoutOnUnauthorized = false)
+        return if (refreshed) call() else firstResponse
     }
 
     /**

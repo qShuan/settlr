@@ -203,6 +203,19 @@ class AuthSessionPreferencesTest {
 
         assertNull(revokedVm.uiState.value.authenticatedUser)
         assertNull(storeRevoked.saved)
+
+        // Malformed request (400) does not log out the user
+        val storeBadRequest = InMemorySessionStore(expiredSession)
+        val badRequestApi = StubRefreshAuthApi().apply {
+            refreshResponse = {
+                Response.error(400, """{"error":"bad_request"}""".toResponseBody("application/json".toMediaType()))
+            }
+        }
+        val badRequestVm = AuthViewModel(apiService = badRequestApi, sessionStore = storeBadRequest)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("u-1", badRequestVm.uiState.value.authenticatedUser?.id)
+        assertNotNull(storeBadRequest.saved)
     }
 }
 
