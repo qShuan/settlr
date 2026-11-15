@@ -1,6 +1,9 @@
 package com.example.settlr.data.local
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.example.settlr.data.remote.SupabaseUser
 import com.google.gson.Gson
 
@@ -76,11 +79,12 @@ fun deserializeSessionJson(raw: String?): PersistedAuthSession? {
 }
 
 /**
- * Persists the signed-in user's Supabase tokens and metadata locally in SharedPreferences
- * so the app keeps users logged in across process kills and restarts.
+ * Persists the signed-in user's Supabase tokens and metadata locally in Keystore-backed
+ * [EncryptedSharedPreferences] so the app keeps users logged in across process kills and restarts.
  */
 object AuthSessionPreferences {
-    private const val PREFS_NAME = "settlr_auth_session_prefs"
+    private const val LEGACY_PREFS_NAME = "settlr_auth_session_prefs"
+    private const val SECURE_PREFS_NAME = "settlr_auth_session_encrypted_prefs"
     private const val KEY_SESSION_JSON = "persisted_auth_session"
 
     fun createStore(context: Context): SessionStore {
@@ -93,22 +97,74 @@ object AuthSessionPreferences {
     }
 
     fun load(context: Context): PersistedAuthSession? {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return deserializeSessionJson(prefs.getString(KEY_SESSION_JSON, null))
+        val securePrefs = getEncryptedPrefs(context)
+        val encryptedSession = deserializeSessionJson(securePrefs.getString(KEY_SESSION_JSON, null))
+        if (encryptedSession != null) {
+            clearLegacyPrefs(context)
+            return encryptedSession
+        }
+
+        // One-time migration from legacy unencrypted SharedPreferences if present
+        val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+        val legacySession = deserializeSessionJson(legacyPrefs.getString(KEY_SESSION_JSON, null))
+        if (legacySession != null) {
+            securePrefs.edit()
+                .putString(KEY_SESSION_JSON, serializeSessionJson(legacySession))
+                .apply()
+            clearLegacyPrefs(context)
+        }
+        return legacySession
     }
 
     fun save(context: Context, session: PersistedAuthSession) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        getEncryptedPrefs(context)
             .edit()
             .putString(KEY_SESSION_JSON, serializeSessionJson(session))
             .apply()
+        clearLegacyPrefs(context)
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        getEncryptedPrefs(context)
             .edit()
             .remove(KEY_SESSION_JSON)
             .apply()
+        clearLegacyPrefs(context)
+    }
+
+    private fun getEncryptedPrefs(context: Context): SharedPreferences {
+        return try {
+            createEncryptedPrefs(context)
+        } catch (_: Exception) {
+            // Reset corrupted encrypted prefs (e.g. after Keystore invalidation) and retry once
+            try {
+                context.deleteSharedPreferences(SECURE_PREFS_NAME)
+                createEncryptedPrefs(context)
+            } catch (_: Exception) {
+                context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+            }
+        }
+    }
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        val appContext = context.applicationContext
+        val masterKey = MasterKey.Builder(appContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            appContext,
+            SECURE_PREFS_NAME,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun clearLegacyPrefs(context: Context) {
+        val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+        if (legacyPrefs.contains(KEY_SESSION_JSON)) {
+            legacyPrefs.edit().remove(KEY_SESSION_JSON).apply()
+        }
     }
 }
 
