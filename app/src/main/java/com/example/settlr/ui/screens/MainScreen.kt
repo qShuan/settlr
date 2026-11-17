@@ -64,7 +64,8 @@ fun MainScreen(
     currentUser: SupabaseUser? = null,
     sessionToken: String? = null,
     requireInitialBiometricUnlock: Boolean = false,
-    onUpdateAccountProfile: (String?, String?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdateAccountProfile: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {}
 ) {
@@ -537,6 +538,7 @@ fun MainScreen(
                         profileSettings = profileSettings,
                         onProfileSettingsChanged = { profileSettings = it },
                         onUpdateAccountProfile = onUpdateAccountProfile,
+                        onUpdateEmail = onUpdateEmail,
                         onUpdatePassword = onUpdatePassword,
                         onLogout = onLogout,
                         onManageGroupsClick = {

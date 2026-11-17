@@ -511,12 +511,6 @@ private class ScriptedAuthApi : AuthApiService {
         return Response.success(com.example.settlr.data.remote.SupabaseUser())
     }
 
-    override suspend fun changeMyEmail(
-        request: com.example.settlr.data.remote.ChangeEmailRpcRequest
-    ): Response<Void> {
-        return Response.success(null)
-    }
-
     override suspend fun updateAccountProfile(
         request: com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
     ): Response<Void> {

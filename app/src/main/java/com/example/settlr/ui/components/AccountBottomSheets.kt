@@ -52,10 +52,12 @@ import com.example.settlr.ui.theme.TextWhite
 fun EditAccountNameBottomSheet(
     currentName: String,
     onDismiss: () -> Unit,
-    onSave: (String, (Result<String>) -> Unit) -> Unit
+    onSave: (String, String, (Result<String>) -> Unit) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var name by remember(currentName) { mutableStateOf(currentName) }
+    var name by remember { mutableStateOf("") }
+    var currentPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -78,7 +80,7 @@ fun EditAccountNameBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych.",
+                text = "Potwierdź zmianę obecnym hasłem. Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych.",
                 color = TextSecondary,
                 fontSize = 13.sp
             )
@@ -89,13 +91,24 @@ fun EditAccountNameBottomSheet(
                     name = it
                     errorMessage = null
                 },
-                label = { Text("Nazwa użytkownika", color = TextSecondary) },
+                label = { Text("Nowa nazwa użytkownika", color = TextSecondary) },
                 placeholder = { Text("np. Jan Kowalski", color = TextMuted) },
                 singleLine = true,
                 enabled = !isSaving,
                 shape = RoundedCornerShape(14.dp),
                 colors = accountTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
             )
 
             if (!errorMessage.isNullOrBlank()) {
@@ -116,9 +129,17 @@ fun EditAccountNameBottomSheet(
                         errorMessage = "Nazwa użytkownika nie może być pusta"
                         return@SheetActionButtons
                     }
+                    if (trimmed == currentName.trim()) {
+                        errorMessage = "Nowa nazwa użytkownika jest taka sama jak obecna"
+                        return@SheetActionButtons
+                    }
+                    if (currentPassword.isBlank()) {
+                        errorMessage = "Podaj obecne hasło"
+                        return@SheetActionButtons
+                    }
                     isSaving = true
                     errorMessage = null
-                    onSave(trimmed) { result ->
+                    onSave(trimmed, currentPassword) { result ->
                         isSaving = false
                         result.onFailure { errorMessage = it.message ?: "Nie udało się zapisać zmian" }
                     }
@@ -128,15 +149,48 @@ fun EditAccountNameBottomSheet(
     }
 }
 
+@Composable
+private fun CurrentPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    passwordVisible: Boolean,
+    onToggleVisibility: () -> Unit,
+    enabled: Boolean
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text("Obecne hasło", color = TextSecondary) },
+        singleLine = true,
+        enabled = enabled,
+        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = onToggleVisibility) {
+                Icon(
+                    imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = if (passwordVisible) "Ukryj hasło" else "Pokaż hasło",
+                    tint = TextSecondary
+                )
+            }
+        },
+        shape = RoundedCornerShape(14.dp),
+        colors = accountTextFieldColors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditAccountEmailBottomSheet(
     currentEmail: String,
     onDismiss: () -> Unit,
-    onSave: (String, (Result<String>) -> Unit) -> Unit
+    onSave: (String, String, (Result<String>) -> Unit) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var email by remember(currentEmail) { mutableStateOf(currentEmail) }
+    var email by remember { mutableStateOf("") }
+    var currentPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -159,7 +213,7 @@ fun EditAccountEmailBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "W zależności od konfiguracji konta może być wymagane kliknięcie linku potwierdzającego na nowym adresie.",
+                text = "Potwierdź zmianę obecnym hasłem. Na nowy adres zostanie wysłany link weryfikacyjny.",
                 color = TextSecondary,
                 fontSize = 13.sp
             )
@@ -178,6 +232,17 @@ fun EditAccountEmailBottomSheet(
                 shape = RoundedCornerShape(14.dp),
                 colors = accountTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
             )
 
             if (!errorMessage.isNullOrBlank()) {
@@ -202,9 +267,13 @@ fun EditAccountEmailBottomSheet(
                         errorMessage = "Nowy adres e-mail jest taki sam jak obecny"
                         return@SheetActionButtons
                     }
+                    if (currentPassword.isBlank()) {
+                        errorMessage = "Podaj obecne hasło"
+                        return@SheetActionButtons
+                    }
                     isSaving = true
                     errorMessage = null
-                    onSave(trimmed) { result ->
+                    onSave(trimmed, currentPassword) { result ->
                         isSaving = false
                         result.onFailure { errorMessage = it.message ?: "Nie udało się zmienić adresu e-mail" }
                     }
@@ -252,29 +321,15 @@ fun ChangePasswordBottomSheet(
                 fontSize = 13.sp
             )
 
-            OutlinedTextField(
+            CurrentPasswordField(
                 value = currentPassword,
                 onValueChange = {
                     currentPassword = it
                     errorMessage = null
                 },
-                label = { Text("Obecne hasło", color = TextSecondary) },
-                singleLine = true,
-                enabled = !isSaving,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (passwordVisible) "Ukryj hasło" else "Pokaż hasło",
-                            tint = TextSecondary
-                        )
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = accountTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
             )
 
             OutlinedTextField(

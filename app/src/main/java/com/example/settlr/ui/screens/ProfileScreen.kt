@@ -107,7 +107,8 @@ fun ProfileScreen(
     friendsCount: Int = 0,
     profileSettings: UserProfileSettings? = null,
     onProfileSettingsChanged: (UserProfileSettings) -> Unit = {},
-    onUpdateAccountProfile: (String?, String?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdateAccountProfile: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
     onManageGroupsClick: () -> Unit = {},
@@ -938,8 +939,8 @@ fun ProfileScreen(
         EditAccountNameBottomSheet(
             currentName = displayName,
             onDismiss = { showEditNameSheet = false },
-            onSave = { newName, onResult ->
-                onUpdateAccountProfile(newName, null) { result ->
+            onSave = { newName, currentPassword, onResult ->
+                onUpdateAccountProfile(newName, currentPassword) { result ->
                     onResult(result)
                     result.onSuccess { message ->
                         showEditNameSheet = false
@@ -954,8 +955,8 @@ fun ProfileScreen(
         EditAccountEmailBottomSheet(
             currentEmail = emailText,
             onDismiss = { showEditEmailSheet = false },
-            onSave = { newEmail, onResult ->
-                onUpdateAccountProfile(null, newEmail) { result ->
+            onSave = { newEmail, currentPassword, onResult ->
+                onUpdateEmail(newEmail, currentPassword) { result ->
                     onResult(result)
                     result.onSuccess { message ->
                         showEditEmailSheet = false

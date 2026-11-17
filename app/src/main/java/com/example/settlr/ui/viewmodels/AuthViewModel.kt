@@ -11,7 +11,6 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.ChangeEmailRpcRequest
 import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
@@ -360,46 +359,46 @@ class AuthViewModel(
     }
 
     /**
-     * Updates the authenticated user's display name / username and/or email in Supabase Auth,
-     * syncs public.users on a best-effort basis, and updates local session state.
+     * Re-authenticates the user with [currentPassword], updates their display name / username
+     * in Supabase Auth and public.users, and updates local session state.
      */
     fun updateAccountProfile(
-        newDisplayName: String? = null,
-        newEmail: String? = null,
+        newDisplayName: String,
+        currentPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
         val currentUser = _uiState.value.authenticatedUser
-        val cleanName = newDisplayName?.trim()
-        val cleanEmail = newEmail?.trim()
+        val cleanName = newDisplayName.trim()
 
-        if (cleanName != null && cleanName.isBlank()) {
+        if (cleanName.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Nazwa użytkownika nie może być pusta")))
             return
         }
-        if (cleanEmail != null && (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains("."))) {
-            onResult(Result.failure(IllegalArgumentException("Podaj prawidłowy adres e-mail")))
+        if (currentPassword.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
+            return
+        }
+        if (cleanName == currentUser?.username) {
+            onResult(Result.success("Brak zmian do zapisania"))
             return
         }
 
-        val nameChanged = cleanName != null && cleanName != currentUser?.username
-        val emailChanged = cleanEmail != null && !cleanEmail.equals(currentUser?.email, ignoreCase = true)
-
-        if (!nameChanged && !emailChanged) {
-            onResult(Result.success("Brak zmian do zapisania"))
+        val currentEmail = currentUser?.email?.trim()
+        if (currentEmail.isNullOrBlank()) {
+            onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
 
         viewModelScope.launch {
             try {
-                val normalizedEmail = if (emailChanged) cleanEmail!!.lowercase() else null
-                val nextUsername = if (nameChanged) cleanName!! else null
+                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
+                    onResult(Result.failure(err))
+                    return@launch
+                }
 
                 val response = executeWithAutoRefresh {
                     apiService.updateAccountProfile(
-                        UpdateAccountProfileRpcRequest(
-                            newUsername = nextUsername,
-                            newEmail = normalizedEmail
-                        )
+                        UpdateAccountProfileRpcRequest(newUsername = cleanName)
                     )
                 }
 
@@ -411,17 +410,15 @@ class AuthViewModel(
                     return@launch
                 }
 
-                val updatedMetadata = (currentUser?.userMetadata ?: emptyMap()) +
-                    if (nextUsername != null) {
-                        mapOf("username" to nextUsername, "display_name" to nextUsername)
-                    } else {
-                        emptyMap()
-                    }
+                val refreshedUser = _uiState.value.authenticatedUser ?: currentUser
+                val updatedMetadata = (refreshedUser?.userMetadata ?: emptyMap()) +
+                    mapOf("username" to cleanName, "display_name" to cleanName)
                 val mergedUser = SupabaseUser(
-                    id = currentUser?.id,
-                    email = normalizedEmail ?: currentUser?.email,
+                    id = refreshedUser?.id,
+                    email = refreshedUser?.email,
+                    newEmail = refreshedUser?.newEmail,
                     userMetadata = updatedMetadata,
-                    createdAt = currentUser?.createdAt
+                    createdAt = refreshedUser?.createdAt
                 )
 
                 _uiState.update { it.copy(authenticatedUser = mergedUser) }
@@ -429,12 +426,87 @@ class AuthViewModel(
                     sessionStore.save(saved.copy(user = mergedUser))
                 }
 
-                val message = when {
-                    nameChanged && emailChanged -> "Zaktualizowano nazwę i adres e-mail"
-                    nameChanged -> "Zaktualizowano nazwę użytkownika"
-                    else -> "Zaktualizowano adres e-mail"
+                onResult(Result.success("Zaktualizowano nazwę użytkownika"))
+            } catch (e: Exception) {
+                onResult(
+                    Result.failure(
+                        Exception("Błąd połączenia z Supabase: ${e.localizedMessage ?: "spróbuj ponownie"}")
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Re-authenticates the user with [currentPassword] and requests an email change via
+     * Supabase Auth (`PUT /auth/v1/user`), requiring verification of the new address.
+     */
+    fun updateEmail(
+        newEmail: String,
+        currentPassword: String,
+        onResult: (Result<String>) -> Unit = {}
+    ) {
+        if (currentPassword.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
+            return
+        }
+        val cleanEmail = newEmail.trim().lowercase()
+        if (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
+            onResult(Result.failure(IllegalArgumentException("Podaj prawidłowy adres e-mail")))
+            return
+        }
+
+        val currentEmail = _uiState.value.authenticatedUser?.email?.trim()
+        if (currentEmail.isNullOrBlank()) {
+            onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
+            return
+        }
+        if (cleanEmail.equals(currentEmail, ignoreCase = true)) {
+            onResult(Result.failure(IllegalArgumentException("Nowy adres e-mail jest taki sam jak obecny")))
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
+                    onResult(Result.failure(err))
+                    return@launch
                 }
-                onResult(Result.success(message))
+
+                val response = executeWithAutoRefresh {
+                    apiService.updateUser(SupabaseUpdateUserRequest(email = cleanEmail))
+                }
+                if (!response.isSuccessful) {
+                    val errorBody = response.errorBody()?.string()
+                    val errorMsg = parseErrorMessage(errorBody)
+                        ?: "Nie udało się zmienić adresu e-mail (kod ${response.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                    return@launch
+                }
+
+                val returnedUser = response.body()
+                val currentUser = _uiState.value.authenticatedUser
+                val confirmedImmediately = returnedUser?.email?.equals(cleanEmail, ignoreCase = true) == true
+                if (confirmedImmediately) {
+                    val mergedUser = SupabaseUser(
+                        id = returnedUser?.id ?: currentUser?.id,
+                        email = cleanEmail,
+                        newEmail = null,
+                        userMetadata = returnedUser?.userMetadata ?: currentUser?.userMetadata,
+                        createdAt = returnedUser?.createdAt ?: currentUser?.createdAt
+                    )
+                    _uiState.update { it.copy(authenticatedUser = mergedUser) }
+                    sessionStore?.load()?.let { saved ->
+                        sessionStore.save(saved.copy(user = mergedUser))
+                    }
+                    onResult(Result.success("Zaktualizowano adres e-mail"))
+                } else {
+                    onResult(
+                        Result.success(
+                            "Wysłano link potwierdzający na nowy adres e-mail. Kliknij go, aby dokończyć zmianę."
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 onResult(
                     Result.failure(
@@ -479,30 +551,9 @@ class AuthViewModel(
 
         viewModelScope.launch {
             try {
-                // Re-authenticate with current password before changing credentials
-                val reauthResponse = apiService.login(
-                    SupabaseLoginRequest(email = currentEmail, password = currentPassword)
-                )
-                val reauthBody = reauthResponse.body()
-                if (!reauthResponse.isSuccessful || reauthBody == null) {
-                    val msg = if (reauthResponse.code() in listOf(400, 401)) {
-                        "Obecne hasło jest nieprawidłowe"
-                    } else {
-                        val errorBody = reauthResponse.errorBody()?.string()
-                        parseErrorMessage(errorBody)?.let(::translateSupabaseError)
-                            ?: "Nie udało się potwierdzić obecnego hasła (kod ${reauthResponse.code()})"
-                    }
-                    onResult(Result.failure(Exception(msg)))
+                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
+                    onResult(Result.failure(err))
                     return@launch
-                }
-
-                val effectiveUser = reauthBody.getEffectiveUser() ?: _uiState.value.authenticatedUser
-                persistAuthenticatedSession(reauthBody, effectiveUser)
-                _uiState.update {
-                    it.copy(
-                        authenticatedUser = effectiveUser,
-                        token = reauthBody.accessToken ?: it.token
-                    )
                 }
 
                 val response = executeWithAutoRefresh {
@@ -523,6 +574,36 @@ class AuthViewModel(
                 )
             }
         }
+    }
+
+    private suspend fun reauthenticateWithCurrentPassword(
+        currentEmail: String,
+        currentPassword: String
+    ): Result<Unit> {
+        val reauthResponse = apiService.login(
+            SupabaseLoginRequest(email = currentEmail, password = currentPassword)
+        )
+        val reauthBody = reauthResponse.body()
+        if (!reauthResponse.isSuccessful || reauthBody == null) {
+            val msg = if (reauthResponse.code() in listOf(400, 401)) {
+                "Obecne hasło jest nieprawidłowe"
+            } else {
+                val errorBody = reauthResponse.errorBody()?.string()
+                parseErrorMessage(errorBody)?.let(::translateSupabaseError)
+                    ?: "Nie udało się potwierdzić obecnego hasła (kod ${reauthResponse.code()})"
+            }
+            return Result.failure(Exception(msg))
+        }
+
+        val effectiveUser = reauthBody.getEffectiveUser() ?: _uiState.value.authenticatedUser
+        persistAuthenticatedSession(reauthBody, effectiveUser)
+        _uiState.update {
+            it.copy(
+                authenticatedUser = effectiveUser,
+                token = reauthBody.accessToken ?: it.token
+            )
+        }
+        return Result.success(Unit)
     }
 
     /**

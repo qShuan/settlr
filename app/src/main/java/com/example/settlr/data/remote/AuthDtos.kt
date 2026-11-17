@@ -24,21 +24,16 @@ data class SupabaseUpdateUserRequest(
     val data: Map<String, String>? = null
 )
 
-data class ChangeEmailRpcRequest(
-    @SerializedName("new_email")
-    val newEmail: String
-)
-
 data class UpdateAccountProfileRpcRequest(
     @SerializedName("p_new_username")
-    val newUsername: String? = null,
-    @SerializedName("p_new_email")
-    val newEmail: String? = null
+    val newUsername: String
 )
 
 data class SupabaseUser(
     val id: String? = null,
     val email: String? = null,
+    @SerializedName("new_email")
+    val newEmail: String? = null,
     @SerializedName("user_metadata")
     val userMetadata: Map<String, Any>? = null,
     @SerializedName("created_at")
