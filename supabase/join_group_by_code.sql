@@ -135,7 +135,10 @@ begin
     if length(v_clean) < 8 then
         insert into public.group_join_attempts (user_id, success)
         values (v_user_id, false);
-        raise exception 'Kod zaproszenia musi mieć co najmniej 8 znaków.';
+        return json_build_object(
+            'status', 'invalid',
+            'message', 'Kod zaproszenia musi mieć co najmniej 8 znaków.'
+        );
     end if;
 
     select id, name
@@ -148,7 +151,10 @@ begin
     if not found then
         insert into public.group_join_attempts (user_id, success)
         values (v_user_id, false);
-        raise exception 'Nieprawidłowy lub unieważniony kod zaproszenia.';
+        return json_build_object(
+            'status', 'invalid',
+            'message', 'Nieprawidłowy lub unieważniony kod zaproszenia.'
+        );
     end if;
 
     insert into public.group_join_attempts (user_id, success)

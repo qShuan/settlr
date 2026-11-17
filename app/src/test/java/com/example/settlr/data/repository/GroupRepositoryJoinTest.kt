@@ -85,6 +85,41 @@ class GroupRepositoryJoinTest {
     }
 
     @Test
+    fun joinGroup_withInvalidStatusFromRpc_returnsFailureWithServerMessage() = runTest {
+        var groupByIdCalled = false
+        api.joinGroupByCode = {
+            Response.success(
+                JoinGroupByCodeRpcResponse(
+                    status = "invalid",
+                    message = "Nieprawidłowy lub unieważniony kod zaproszenia."
+                )
+            )
+        }
+        api.groupById = {
+            groupByIdCalled = true
+            Response.success(emptyList())
+        }
+
+        val result = repository.joinGroup("BADCODE1")
+
+        assertTrue(result.isFailure)
+        assertFalse(groupByIdCalled)
+        assertEquals("Nieprawidłowy lub unieważniony kod zaproszenia.", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun joinGroup_withInvalidStatusWithoutMessage_returnsDefaultInvalidMessage() = runTest {
+        api.joinGroupByCode = {
+            Response.success(JoinGroupByCodeRpcResponse(status = "invalid"))
+        }
+
+        val result = repository.joinGroup("BADCODE1")
+
+        assertTrue(result.isFailure)
+        assertEquals("Nieprawidłowy lub unieważniony kod zaproszenia.", result.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun regenerateInviteCode_returnsNewUppercaseCode() = runTest {
         api.onRegenerateInviteCode = { req ->
             assertEquals("g1", req.groupId)

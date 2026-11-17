@@ -115,7 +115,8 @@ data class JoinGroupByCodeRpcResponse(
     @SerializedName("group_id")
     val groupId: String? = null,
     @SerializedName("group_name")
-    val groupName: String? = null
+    val groupName: String? = null,
+    val message: String? = null
 )
 
 /**

@@ -268,6 +268,18 @@ class GroupRepository(
 
                 if (codeRpcResponse.isSuccessful) {
                     val rpcBody = codeRpcResponse.body()
+                    when (rpcBody?.status?.lowercase()) {
+                        "invalid" -> {
+                            val message = rpcBody.message?.takeIf { it.isNotBlank() }
+                                ?: "Nieprawidłowy lub unieważniony kod zaproszenia."
+                            return Result.failure(Exception(message))
+                        }
+                        "rate_limited" -> {
+                            val message = rpcBody.message?.takeIf { it.isNotBlank() }
+                                ?: "Zbyt wiele nieudanych prób dołączenia. Spróbuj ponownie za 15 minut."
+                            return Result.failure(Exception(message))
+                        }
+                    }
                     val joinedGroupId = rpcBody?.groupId?.takeIf { uuidRegex.matches(it) }
                     if (joinedGroupId != null) {
                         val groupResp = try { apiService.getGroupById("eq.$joinedGroupId") } catch (_: Exception) { null }
