@@ -201,7 +201,11 @@ fun GroupQrCodeDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Zeskanuj aparat lub aplikację Settlr, aby dołączyć",
+                    text = if (inviteCode.isNotBlank()) {
+                        "Zeskanuj aparat lub aplikację Settlr, aby dołączyć"
+                    } else {
+                        "Kod zaproszenia jest nieaktywny"
+                    },
                     color = TextSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
@@ -240,120 +244,130 @@ fun GroupQrCodeDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Real generated QR code card
-                Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (inviteCode.isBlank()) CardInnerBg else Color.White)
-                        .padding(14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (inviteCode.isNotBlank()) {
+                if (inviteCode.isNotBlank()) {
+                    // Real generated QR code card
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White)
+                            .padding(14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         QrCodeImage(
                             content = inviteCode,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else {
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Invite code pill box
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CardInnerBg)
+                            .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = inviteCode,
+                                color = AccentGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(BtnDark)
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Kod zaproszenia Settlr", inviteCode))
+                                        Toast.makeText(context, "Skopiowano kod zaproszenia do schowka!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = null,
+                                        tint = AccentGreen,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Kopiuj",
+                                        color = TextWhite,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Share button
+                    Button(
+                        onClick = {
+                            val sendIntent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    buildGroupInviteMessage(group.groupName, inviteCode)
+                                )
+                                type = "text/plain"
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Zaproś do grupy"))
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BtnDark,
+                            contentColor = TextWhite
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            tint = AccentGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Kod zaproszenia został unieważniony. Wygeneruj nowy w ustawieniach grupy.",
+                            text = "Udostępnij",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CardInnerBg)
+                            .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Kod zaproszenia został unieważniony. Wygeneruj nowy kod w ustawieniach grupy.",
                             color = TextSecondary,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
                         )
                     }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Invite code pill box
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CardInnerBg)
-                        .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = inviteCode,
-                            color = AccentGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(BtnDark)
-                                .clickable {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("Kod zaproszenia Settlr", inviteCode))
-                                    Toast.makeText(context, "Skopiowano kod zaproszenia do schowka!", Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = null,
-                                    tint = AccentGreen,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Kopiuj",
-                                    color = TextWhite,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Share button
-                Button(
-                    onClick = {
-                        val sendIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                buildGroupInviteMessage(group.groupName, inviteCode)
-                            )
-                            type = "text/plain"
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, "Zaproś do grupy"))
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BtnDark,
-                        contentColor = TextWhite
-                    ),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = null,
-                        tint = AccentGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Udostępnij",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         },
@@ -605,7 +619,7 @@ fun JoinGroupQrDialog(
                             ) {
                                 if (inputCode.isEmpty()) {
                                     Text(
-                                        text = "np. 3F82A1BC",
+                                        text = "np. K9M2P4Q7X8Z3",
                                         color = TextMuted,
                                         fontSize = 13.sp,
                                         lineHeight = 18.sp

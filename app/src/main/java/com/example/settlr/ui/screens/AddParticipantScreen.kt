@@ -454,110 +454,133 @@ fun AddParticipantScreen(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Każdy z kodem dołączy do grupy",
+                                        text = if (inviteCode.isNotBlank()) {
+                                            "Każdy z kodem dołączy do grupy"
+                                        } else {
+                                            "Kod zaproszenia został unieważniony"
+                                        },
                                         color = TextSecondary,
                                         fontSize = 12.sp
                                     )
                                 }
                             }
 
-                            // QR icon button
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(BtnDark)
-                                    .clickable { showQrDialog = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.QrCode,
-                                    contentDescription = "Pokaż kod QR",
-                                    tint = TextWhite,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            if (inviteCode.isNotBlank()) {
+                                // QR icon button
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(BtnDark)
+                                        .clickable { showQrDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.QrCode,
+                                        contentDescription = "Pokaż kod QR",
+                                        tint = TextWhite,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
 
-                        // Invite code box with Copy button
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CardInnerBg)
-                                .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        if (inviteCode.isNotBlank()) {
+                            // Invite code box with Copy button
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardInnerBg)
+                                    .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
-                                Text(
-                                    text = inviteCode,
-                                    color = AccentGreen,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(BtnDark)
-                                        .clickable {
-                                            copyToClipboard(context, inviteCode)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Skopiuj",
-                                            color = TextWhite,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                    Text(
+                                        text = inviteCode,
+                                        color = AccentGreen,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(BtnDark)
+                                            .clickable {
+                                                copyToClipboard(context, inviteCode)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                tint = AccentGreen,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Skopiuj",
+                                                color = TextWhite,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        // Share button
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(BtnDark)
-                                .clickable {
-                                    shareInviteCode(context, group.groupName, inviteCode)
+                            // Share button
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(BtnDark)
+                                    .clickable {
+                                        shareInviteCode(context, group.groupName, inviteCode)
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = null,
+                                        tint = AccentGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Udostępnij",
+                                        color = TextWhite,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Share,
-                                    contentDescription = null,
-                                    tint = AccentGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardInnerBg)
+                                    .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
                                 Text(
-                                    text = "Udostępnij",
-                                    color = TextWhite,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Kod zaproszenia jest obecnie wyłączony. Administrator grupy może wygenerować nowy kod w ustawieniach grupy.",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -1081,7 +1104,7 @@ fun AddParticipantScreen(
         }
     }
 
-    if (showQrDialog) {
+    if (showQrDialog && inviteCode.isNotBlank()) {
         GroupQrCodeDialog(
             group = group,
             onDismissRequest = {
@@ -1112,32 +1135,38 @@ fun AddParticipantScreen(
                         )
                     }
                     Text(
-                        text = "Nie znaleziono tej osoby w bazie Settlr. Wyślij jej zaproszenie z kodem do grupy.",
+                        text = if (inviteCode.isNotBlank()) {
+                            "Nie znaleziono tej osoby w bazie Settlr. Wyślij jej zaproszenie z kodem do grupy."
+                        } else {
+                            "Nie znaleziono tej osoby w bazie Settlr, a kod zaproszenia grupy został unieważniony."
+                        },
                         color = TextMuted,
                         fontSize = 13.sp
                     )
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        unmatchedPickedContact = null
-                        inviteContactViaSmsOrShare(
-                            context = context,
-                            contact = contact,
-                            groupName = group.groupName,
-                            inviteCode = inviteCode
+                if (inviteCode.isNotBlank()) {
+                    Button(
+                        onClick = {
+                            unmatchedPickedContact = null
+                            inviteContactViaSmsOrShare(
+                                context = context,
+                                contact = contact,
+                                groupName = group.groupName,
+                                inviteCode = inviteCode
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentGreen,
+                            contentColor = DarkBtnText
                         )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = DarkBtnText
-                    )
-                ) {
-                    Text(
-                        text = if (contact.primaryPhone != null) "Wyślij SMS" else "Udostępnij",
-                        fontWeight = FontWeight.Bold
-                    )
+                    ) {
+                        Text(
+                            text = if (contact.primaryPhone != null) "Wyślij SMS" else "Udostępnij",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             dismissButton = {

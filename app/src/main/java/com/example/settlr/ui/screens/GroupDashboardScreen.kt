@@ -76,6 +76,7 @@ import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.canAddExpenses
+import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.isCurrentUserViewer
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
@@ -233,6 +234,7 @@ fun GroupSectionWidget(
             emoji = state.emoji,
             memberCount = state.memberCount,
             isActive = state.isActive,
+            hasInviteCode = state.inviteCode.isNotBlank(),
             isExpanded = isExpanded,
             onToggleExpand = onToggleExpand,
             onShareQrClick = onShareQrClick,
@@ -456,6 +458,7 @@ private fun GroupHeaderBannerCard(
     emoji: String = "🏔️",
     memberCount: Int,
     isActive: Boolean,
+    hasInviteCode: Boolean = true,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onShareQrClick: () -> Unit,
@@ -580,20 +583,22 @@ private fun GroupHeaderBannerCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(BtnDark)
-                        .clickable(onClick = onShareQrClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCode,
-                        contentDescription = "Kod QR",
-                        tint = TextWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
+                if (hasInviteCode) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BtnDark)
+                            .clickable(onClick = onShareQrClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode,
+                            contentDescription = "Kod QR",
+                            tint = TextWhite,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 Box(

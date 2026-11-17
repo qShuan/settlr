@@ -91,15 +91,7 @@ data class DeleteGroupRpcRequest(
 )
 
 /**
- * Request body for joining a group via RPC POST /rest/v1/rpc/join_group.
- */
-data class JoinGroupRpcRequest(
-    @SerializedName("p_group_id")
-    val groupId: String
-)
-
-/**
- * Request body for joining a group by short 8-char invite code (or UUID)
+ * Request body for joining a group by revocable invite code
  * via RPC POST /rest/v1/rpc/join_group_by_code.
  */
 data class JoinGroupByCodeRpcRequest(

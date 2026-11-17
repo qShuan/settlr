@@ -37,6 +37,7 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.canAddParticipants
+import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
@@ -512,7 +513,11 @@ fun MainScreen(
                             }
                         },
                         onShareQrClick = { group ->
-                            showingQrGroup = group
+                            if (group.inviteCode.isNotBlank()) {
+                                showingQrGroup = group
+                            } else {
+                                Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onInviteFriendsClick = { group ->
                             if (group.canAddParticipants) {
@@ -597,13 +602,17 @@ fun MainScreen(
     // Group QR code presentation dialog
     if (!isAppLocked && showingQrGroup != null) {
         val currentGroup = groupsList.find { it.id == showingQrGroup?.id } ?: showingQrGroup!!
-        GroupQrCodeDialog(
-            group = currentGroup,
-            onDismissRequest = {
-                showingQrGroup = null
-                groupViewModel.loadGroups(silent = true)
-            }
-        )
+        if (currentGroup.inviteCode.isNotBlank()) {
+            GroupQrCodeDialog(
+                group = currentGroup,
+                onDismissRequest = {
+                    showingQrGroup = null
+                    groupViewModel.loadGroups(silent = true)
+                }
+            )
+        } else {
+            showingQrGroup = null
+        }
     }
 
     // Join group via QR code or invite link dialog

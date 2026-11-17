@@ -120,6 +120,56 @@ class GroupRepositoryJoinTest {
     }
 
     @Test
+    fun joinGroup_withGroupUuidOrUuidLink_failsWithoutCallingAnyJoinEndpoint() = runTest {
+        var joinByCodeCalled = false
+        var groupByIdCalled = false
+        api.joinGroupByCode = {
+            joinByCodeCalled = true
+            Response.success(JoinGroupByCodeRpcResponse(status = "invalid"))
+        }
+        api.groupById = {
+            groupByIdCalled = true
+            Response.success(emptyList())
+        }
+
+        val inputs = listOf(
+            "3f82a1bc-78d1-4bb2-80de-6785123490ab",
+            "https://settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab",
+            "settlr://join/3f82a1bc78d14bb280de6785123490ab",
+            "3f82a1bc78d14bb280de6785123490ab"
+        )
+
+        for (input in inputs) {
+            val result = repository.joinGroup(input)
+            assertTrue("Expected failure for UUID input: $input", result.isFailure)
+        }
+
+        assertFalse(joinByCodeCalled)
+        assertFalse(groupByIdCalled)
+    }
+
+    @Test
+    fun joinGroup_withInviteUrl_stripsPrefixAndCallsJoinGroupByCodeRpc() = runTest {
+        val fullGroupId = "3f82a1bc-78d1-4bb2-80de-6785123490ab"
+        var capturedCode: String? = null
+        api.joinGroupByCode = { req ->
+            capturedCode = req.code
+            Response.success(
+                JoinGroupByCodeRpcResponse(
+                    status = "joined",
+                    groupId = fullGroupId,
+                    groupName = "Tatry"
+                )
+            )
+        }
+
+        val result = repository.joinGroup("https://settlr.app/join/k9m2p4q7x8z3")
+
+        assertTrue(result.isSuccess)
+        assertEquals("K9M2P4Q7X8Z3", capturedCode)
+    }
+
+    @Test
     fun regenerateInviteCode_returnsNewUppercaseCode() = runTest {
         api.onRegenerateInviteCode = { req ->
             assertEquals("g1", req.groupId)

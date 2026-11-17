@@ -35,7 +35,8 @@ class GroupModelsTest {
 
         val revokedState = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab", rawInviteCode = null)
         assertEquals("", revokedState.inviteCode)
-        assertEquals("settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", revokedState.inviteUrl)
+        assertEquals("", revokedState.inviteUrl)
+        assertEquals("", revokedState.fullInviteUrl)
     }
 
     @Test

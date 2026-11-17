@@ -59,14 +59,6 @@ interface GroupApiService {
     ): Response<Void>
 
     /**
-     * Joins a group via RPC join_group (security definer in Supabase).
-     */
-    @POST("rest/v1/rpc/join_group")
-    suspend fun joinGroupRpc(
-        @Body request: JoinGroupRpcRequest
-    ): Response<Map<String, Any>?>
-
-    /**
      * Joins a group via RPC join_group_by_code (security definer in Supabase)
      * using a dedicated random invite code (rate-limited server-side).
      */

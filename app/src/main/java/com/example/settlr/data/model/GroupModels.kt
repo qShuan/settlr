@@ -142,16 +142,16 @@ val GroupDashboardState.inviteCode: String
     get() = rawInviteCode?.trim()?.uppercase().orEmpty()
 
 /**
- * Invite URL for joining this group (prefers the revocable invite code when present).
+ * Invite URL for joining this group, or empty when no active invite code is issued.
  */
 val GroupDashboardState.inviteUrl: String
-    get() = "settlr.app/join/${inviteCode.ifBlank { id }}"
+    get() = if (inviteCode.isBlank()) "" else "settlr.app/join/$inviteCode"
 
 /**
- * Full invite URL with https protocol for joining this group.
+ * Full invite URL with https protocol for joining this group, or empty when no active invite code is issued.
  */
 val GroupDashboardState.fullInviteUrl: String
-    get() = "https://$inviteUrl"
+    get() = if (inviteUrl.isBlank()) "" else "https://$inviteUrl"
 
 /** Whether the user is owed money, owes money, or is settled (compared in whole cents). */
 enum class BalanceState { POSITIVE, NEGATIVE, SETTLED }

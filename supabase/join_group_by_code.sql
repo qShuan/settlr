@@ -301,4 +301,21 @@ grant execute on function public.regenerate_group_invite_code(uuid) to authentic
 revoke all on function public.revoke_group_invite_code(uuid) from public, anon;
 grant execute on function public.revoke_group_invite_code(uuid) to authenticated;
 
+-- 7. Remove legacy UUID-based join path and restrict direct group_members INSERT
+drop function if exists public.join_group(uuid);
+
+drop policy if exists "Users can join groups" on public.group_members;
+create policy "Users can join groups"
+on public.group_members
+for insert
+to authenticated
+with check (
+    auth.uid() = user_id
+    and exists (
+        select 1 from public.groups g
+        where g.id = group_id
+          and g.created_by = auth.uid()
+    )
+);
+
 notify pgrst, 'reload schema';

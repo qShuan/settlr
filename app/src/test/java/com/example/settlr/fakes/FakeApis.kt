@@ -14,7 +14,6 @@ import com.example.settlr.data.remote.GroupSplitRuleDto
 import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcResponse
-import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.ManageInviteCodeRpcRequest
 import com.example.settlr.data.remote.ManageInviteCodeRpcResponse
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
@@ -117,7 +116,6 @@ class FakeGroupApiService : GroupApiService {
     override suspend fun updateGroup(idFilter: String, request: UpdateGroupRequest): Response<List<GroupDto>> = TODO()
     override suspend fun deleteGroup(idFilter: String): Response<List<GroupDto>> = TODO()
     override suspend fun deleteGroupRpc(request: DeleteGroupRpcRequest): Response<Void> = TODO()
-    override suspend fun joinGroupRpc(request: JoinGroupRpcRequest): Response<Map<String, Any>?> = TODO()
     override suspend fun joinGroupByCodeRpc(request: JoinGroupByCodeRpcRequest): Response<JoinGroupByCodeRpcResponse> =
         joinGroupByCode(request)
     override suspend fun regenerateGroupInviteCodeRpc(request: ManageInviteCodeRpcRequest): Response<ManageInviteCodeRpcResponse> =

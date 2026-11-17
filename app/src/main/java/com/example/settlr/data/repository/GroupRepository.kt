@@ -11,7 +11,6 @@ import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
 import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
-import com.example.settlr.data.remote.JoinGroupRpcRequest
 import com.example.settlr.data.remote.ManageInviteCodeRpcRequest
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
 import com.example.settlr.data.remote.SearchUsersRpcRequest
@@ -238,119 +237,64 @@ class GroupRepository(
     private val inviteCodeRegex = Regex("(?i)^[0-9a-z]{8,32}$")
 
     /**
-     * Adds the current user to a group via invite code, link, or ID.
+     * Adds the current user to a group via its revocable invite code or invite link.
+     * Direct UUID-based joining is disabled so revoked invite codes cannot be bypassed.
      */
     suspend fun joinGroup(groupIdOrLink: String): Result<GroupDashboardState> {
-        val userId = SessionManager.currentUserId
+        SessionManager.currentUserId
             ?: return Result.failure(Exception("Brak aktywnej sesji użytkownika"))
 
         val cleanInput = groupIdOrLink.trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .removePrefix("settlr://join/")
-            .removePrefix("settlr.app/join/")
+            .replaceFirst(Regex("(?i)^https?://"), "")
+            .replaceFirst(Regex("(?i)^settlr://join/"), "")
+            .replaceFirst(Regex("(?i)^settlr\\.app/join/"), "")
             .trim()
 
-        if (cleanInput.isBlank()) {
-            return Result.failure(Exception("Nieprawidłowy kod grupy"))
+        if (cleanInput.isBlank() ||
+            uuidRegex.containsMatchIn(groupIdOrLink) ||
+            rawHex32Regex.matches(cleanInput) ||
+            !inviteCodeRegex.matches(cleanInput)
+        ) {
+            return Result.failure(Exception("Nieprawidłowy kod zaproszenia lub link do grupy"))
         }
 
         return try {
-            // 1. Extract standard 36-char hyphenated UUID from input or URL
-            val matchedUuid = uuidRegex.find(groupIdOrLink)?.value
-                ?: uuidRegex.find(cleanInput)?.value
+            val codeRpcResponse = apiService.joinGroupByCodeRpc(
+                JoinGroupByCodeRpcRequest(code = cleanInput.uppercase())
+            )
 
-            // 1a. Dedicated invite code: call rate-limited join_group_by_code RPC (no UUID prefix lookup)
-            if (matchedUuid == null && !rawHex32Regex.matches(cleanInput) && inviteCodeRegex.matches(cleanInput)) {
-                val codeRpcResponse = apiService.joinGroupByCodeRpc(
-                    JoinGroupByCodeRpcRequest(code = cleanInput.uppercase())
-                )
-
-                if (codeRpcResponse.isSuccessful) {
-                    val rpcBody = codeRpcResponse.body()
-                    when (rpcBody?.status?.lowercase()) {
-                        "invalid" -> {
-                            val message = rpcBody.message?.takeIf { it.isNotBlank() }
-                                ?: "Nieprawidłowy lub unieważniony kod zaproszenia."
-                            return Result.failure(Exception(message))
-                        }
-                        "rate_limited" -> {
-                            val message = rpcBody.message?.takeIf { it.isNotBlank() }
-                                ?: "Zbyt wiele nieudanych prób dołączenia. Spróbuj ponownie za 15 minut."
-                            return Result.failure(Exception(message))
-                        }
+            if (codeRpcResponse.isSuccessful) {
+                val rpcBody = codeRpcResponse.body()
+                when (rpcBody?.status?.lowercase()) {
+                    "invalid" -> {
+                        val message = rpcBody.message?.takeIf { it.isNotBlank() }
+                            ?: "Nieprawidłowy lub unieważniony kod zaproszenia."
+                        return Result.failure(Exception(message))
                     }
-                    val joinedGroupId = rpcBody?.groupId?.takeIf { uuidRegex.matches(it) }
-                    if (joinedGroupId != null) {
-                        val groupResp = try { apiService.getGroupById("eq.$joinedGroupId") } catch (_: Exception) { null }
-                        if (groupResp != null && groupResp.isSuccessful && !groupResp.body().isNullOrEmpty()) {
-                            return Result.success(groupResp.body()!!.first().toGroupDashboardState())
-                        }
-                        val fallbackName = rpcBody.groupName?.takeIf { it.isNotBlank() } ?: "Dołączono do grupy"
-                        return Result.success(GroupDashboardState(id = joinedGroupId, groupName = fallbackName))
-                    }
-                    return Result.failure(Exception("Nieprawidłowa odpowiedź serwera podczas dołączania do grupy"))
-                } else {
-                    val rpcError = codeRpcResponse.errorBody()?.string().orEmpty()
-                    val message = if (rpcError.isNotBlank()) {
-                        formatErrorMessage(rpcError)
-                    } else {
-                        "Nieprawidłowy lub unieważniony kod zaproszenia"
-                    }
-                    return Result.failure(Exception(message))
-                }
-            }
-
-            val resolvedGroupId: String? = when {
-                matchedUuid != null -> matchedUuid.lowercase()
-                rawHex32Regex.matches(cleanInput) -> {
-                    "${cleanInput.substring(0, 8)}-${cleanInput.substring(8, 12)}-${cleanInput.substring(12, 16)}-${cleanInput.substring(16, 20)}-${cleanInput.substring(20)}".lowercase()
-                }
-                else -> null
-            }
-
-            if (resolvedGroupId == null || !uuidRegex.matches(resolvedGroupId)) {
-                return Result.failure(Exception("Nieprawidłowy kod QR lub link do grupy"))
-            }
-
-            // 1. First try secure RPC join_group (security definer, avoids RLS blocks)
-            val rpcResponse = try {
-                apiService.joinGroupRpc(JoinGroupRpcRequest(groupId = resolvedGroupId))
-            } catch (_: Exception) {
-                null
-            }
-
-            val isRpcSuccess = rpcResponse != null && rpcResponse.isSuccessful
-
-            // 2. If RPC not available (e.g. 404), fall back to direct REST addGroupMember
-            if (!isRpcSuccess) {
-                // If RPC failed with business exception (not missing function), report error
-                if (rpcResponse != null && rpcResponse.code() != 404) {
-                    val rpcError = rpcResponse.errorBody()?.string().orEmpty()
-                    if (rpcError.isNotBlank() && !rpcError.contains("function public.join_group", ignoreCase = true)) {
-                        return Result.failure(Exception(formatErrorMessage(rpcError)))
+                    "rate_limited" -> {
+                        val message = rpcBody.message?.takeIf { it.isNotBlank() }
+                            ?: "Zbyt wiele nieudanych prób dołączenia. Spróbuj ponownie za 15 minut."
+                        return Result.failure(Exception(message))
                     }
                 }
-
-                val restResponse = apiService.addGroupMember(
-                    AddGroupMemberRequest(
-                        groupId = resolvedGroupId,
-                        userId = userId,
-                        role = "member"
-                    )
-                )
-
-                if (!restResponse.isSuccessful && restResponse.code() != 409) {
-                    val errorMsg = restResponse.errorBody()?.string() ?: "Błąd dołączania do grupy (kod ${restResponse.code()})"
-                    return Result.failure(Exception(formatErrorMessage(errorMsg)))
+                val joinedGroupId = rpcBody?.groupId?.takeIf { uuidRegex.matches(it) }
+                if (joinedGroupId != null) {
+                    val groupResp = try { apiService.getGroupById("eq.$joinedGroupId") } catch (_: Exception) { null }
+                    if (groupResp != null && groupResp.isSuccessful && !groupResp.body().isNullOrEmpty()) {
+                        return Result.success(groupResp.body()!!.first().toGroupDashboardState())
+                    }
+                    val fallbackName = rpcBody.groupName?.takeIf { it.isNotBlank() } ?: "Dołączono do grupy"
+                    return Result.success(GroupDashboardState(id = joinedGroupId, groupName = fallbackName))
                 }
-            }
-
-            val groupResp = try { apiService.getGroupById("eq.$resolvedGroupId") } catch (_: Exception) { null }
-            if (groupResp != null && groupResp.isSuccessful && !groupResp.body().isNullOrEmpty()) {
-                Result.success(groupResp.body()!!.first().toGroupDashboardState())
+                Result.failure(Exception("Nieprawidłowa odpowiedź serwera podczas dołączania do grupy"))
             } else {
-                Result.success(GroupDashboardState(id = resolvedGroupId, groupName = "Dołączono do grupy"))
+                val rpcError = codeRpcResponse.errorBody()?.string().orEmpty()
+                val message = if (rpcError.isNotBlank()) {
+                    formatErrorMessage(rpcError)
+                } else {
+                    "Nieprawidłowy lub unieważniony kod zaproszenia"
+                }
+                Result.failure(Exception(message))
             }
         } catch (e: Exception) {
             Result.failure(e)
