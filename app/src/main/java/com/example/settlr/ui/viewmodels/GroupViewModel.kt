@@ -322,6 +322,52 @@ class GroupViewModel(
     }
 
     /**
+     * Generates a new invite code for the given group (owner-only), invalidating the previous code.
+     */
+    fun regenerateInviteCode(
+        groupId: String,
+        onSuccess: (String) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.regenerateInviteCode(groupId)
+            result.fold(
+                onSuccess = { newCode ->
+                    loadGroups(silent = true)
+                    onSuccess(newCode)
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się zmienić kodu zaproszenia"
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
+    /**
+     * Revokes the group's invite code (owner-only) so it can no longer be used to join.
+     */
+    fun revokeInviteCode(
+        groupId: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.revokeInviteCode(groupId)
+            result.fold(
+                onSuccess = {
+                    loadGroups(silent = true)
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    val errorMsg = error.localizedMessage ?: "Nie udało się unieważnić kodu zaproszenia"
+                    onError(errorMsg)
+                }
+            )
+        }
+    }
+
+    /**
      * Searches users in public.users by username or email.
      */
     fun searchUsers(

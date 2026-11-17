@@ -55,24 +55,29 @@ class GroupModelsEdgeCasesTest {
     }
 
     @Test
-    fun groupDashboardState_copyKeepsInviteUrlInSyncWithId() {
-        val original = GroupDashboardState(id = "aaa")
-        val copy = original.copy(id = "bbb")
-        assertEquals("settlr.app/join/aaa", original.inviteUrl)
-        assertEquals("settlr.app/join/bbb", copy.inviteUrl)
+    fun groupDashboardState_copyKeepsInviteUrlInSyncWithInviteCodeAndNeverFallsBackToId() {
+        val original = GroupDashboardState(id = "aaa", rawInviteCode = "k9m2p4q7x8z3")
+        val copy = original.copy(id = "bbb", rawInviteCode = "x7y8z9a2b3c4")
+        assertEquals("settlr.app/join/K9M2P4Q7X8Z3", original.inviteUrl)
+        assertEquals("settlr.app/join/X7Y8Z9A2B3C4", copy.inviteUrl)
+
+        val revoked = original.copy(rawInviteCode = null)
+        assertEquals("", revoked.inviteUrl)
+        assertEquals("", revoked.fullInviteUrl)
     }
 
     @Test
-    fun fullInviteUrl_isInviteUrlWithHttpsPrefix() {
-        val state = GroupDashboardState(id = "xyz")
+    fun fullInviteUrl_isInviteUrlWithHttpsPrefixWhenCodePresent() {
+        val state = GroupDashboardState(id = "xyz", rawInviteCode = "k9m2p4q7x8z3")
         assertEquals("https://" + state.inviteUrl, state.fullInviteUrl)
         assertTrue(state.fullInviteUrl.startsWith("https://"))
     }
 
     @Test
-    fun inviteUrl_withBlankId_endsWithJoinPath() {
-        // Documents current behaviour: no validation of the id.
-        assertEquals("settlr.app/join/", GroupDashboardState(id = "").inviteUrl)
+    fun inviteUrl_withBlankOrRevokedInviteCode_isEmpty() {
+        assertEquals("", GroupDashboardState(id = "group-uuid", rawInviteCode = null).inviteUrl)
+        assertEquals("", GroupDashboardState(id = "group-uuid", rawInviteCode = "   ").inviteUrl)
+        assertEquals("", GroupDashboardState(id = "", rawInviteCode = null).fullInviteUrl)
     }
 
     @Test

@@ -110,7 +110,7 @@ class AddExpenseViewModel(
     private var nextItemKey = 1
 
     /** Opens a fresh form for [group], loads its members and applies the group's default split. */
-    fun start(group: GroupDashboardState) {
+    fun start(group: GroupDashboardState, excludedMemberIds: Set<String> = emptySet()) {
         membersJob?.cancel()
         nextItemKey = 1
         _uiState.value = AddExpenseUiState(group = group, isLoadingMembers = true)
@@ -122,7 +122,14 @@ class AddExpenseViewModel(
                 return@launch
             }
             val currentUserId = SessionManager.currentUserId
-            val participants = members.map { ParticipantInput(it.userId, it.name, it.initials) }
+            val participants = members.map {
+                ParticipantInput(
+                    userId = it.userId,
+                    name = it.name,
+                    initials = it.initials,
+                    isSelected = it.userId !in excludedMemberIds
+                )
+            }
             val payer = participants.firstOrNull { it.userId == currentUserId } ?: participants.firstOrNull()
             // A missing or unreadable default rule must not block adding the expense
             val rule = expenseRepository.getGroupSplitRule(group.id).getOrNull()

@@ -102,11 +102,6 @@ class GroupDtosTest {
         val delFromJson = gson.fromJson(delJson, DeleteGroupRpcRequest::class.java)
         assertEquals("g-to-delete", delFromJson.groupId)
 
-        val joinReq = JoinGroupRpcRequest(groupId = "g-to-join")
-        val joinJson = gson.toJson(joinReq)
-        val joinFromJson = gson.fromJson(joinJson, JoinGroupRpcRequest::class.java)
-        assertEquals("g-to-join", joinFromJson.groupId)
-
         val removeReq = RemoveGroupMemberRpcRequest(groupId = "g-1", userId = "u-2")
         val removeJson = gson.toJson(removeReq)
         val removeFromJson = gson.fromJson(removeJson, RemoveGroupMemberRpcRequest::class.java)

@@ -4,6 +4,7 @@ import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
+import com.example.settlr.data.model.ParticipantGroupStats
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
@@ -55,6 +56,44 @@ fun GroupDashboardState.withExpenses(
         userBalance = (paidByMe - myShares + settledByMe - settledToMe) / 100.0,
         balances = memberBalances(netBalanceCents(expenses, settlements, currentUserId), userNames, currency),
         expenses = items
+    )
+}
+
+/**
+ * Computes net balance and expense activity statistics for [userId] inside a single group.
+ */
+fun calculateParticipantGroupStats(
+    userId: String,
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto> = emptyList()
+): ParticipantGroupStats {
+    var totalPaidCents = 0L
+    var totalShareCents = 0L
+    var expensesPaidCount = 0
+    var expensesParticipatedCount = 0
+
+    for (expense in expenses) {
+        val paid = expense.paidCents()[userId] ?: 0L
+        if (paid > 0L) {
+            totalPaidCents += paid
+            expensesPaidCount++
+        }
+        val userSplits = expense.splits.orEmpty().filter { it.userId == userId }
+        if (userSplits.isNotEmpty()) {
+            expensesParticipatedCount++
+            totalShareCents += userSplits.sumOf { decimalToCents(it.shareAmount) }
+        }
+    }
+
+    val settledByUser = settlements.filter { it.fromUserId == userId }.sumOf { decimalToCents(it.amount) }
+    val settledToUser = settlements.filter { it.toUserId == userId }.sumOf { decimalToCents(it.amount) }
+
+    return ParticipantGroupStats(
+        balanceCents = totalPaidCents - totalShareCents + settledByUser - settledToUser,
+        expensesPaidCount = expensesPaidCount,
+        expensesParticipatedCount = expensesParticipatedCount,
+        totalPaidCents = totalPaidCents,
+        totalShareCents = totalShareCents
     )
 }
 

@@ -1,0 +1,462 @@
+package com.example.settlr.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.CardBg
+import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.PillBorder
+import com.example.settlr.ui.theme.TextMuted
+import com.example.settlr.ui.theme.TextSecondary
+import com.example.settlr.ui.theme.TextWhite
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditAccountNameBottomSheet(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, (Result<String>) -> Unit) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var name by remember { mutableStateOf("") }
+    var currentPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = sheetState,
+        containerColor = CardBg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Zmień nazwę użytkownika",
+                color = TextWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Potwierdź zmianę obecnym hasłem. Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    errorMessage = null
+                },
+                label = { Text("Nowa nazwa użytkownika", color = TextSecondary) },
+                placeholder = { Text("np. Jan Kowalski", color = TextMuted) },
+                singleLine = true,
+                enabled = !isSaving,
+                shape = RoundedCornerShape(14.dp),
+                colors = accountTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
+            )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage!!,
+                    color = ExpenseRed,
+                    fontSize = 12.sp
+                )
+            }
+
+            SheetActionButtons(
+                isSaving = isSaving,
+                saveLabel = "Zapisz nazwę",
+                onCancel = onDismiss,
+                onSave = {
+                    val trimmed = name.trim()
+                    if (trimmed.isBlank()) {
+                        errorMessage = "Nazwa użytkownika nie może być pusta"
+                        return@SheetActionButtons
+                    }
+                    if (trimmed == currentName.trim()) {
+                        errorMessage = "Nowa nazwa użytkownika jest taka sama jak obecna"
+                        return@SheetActionButtons
+                    }
+                    if (currentPassword.isBlank()) {
+                        errorMessage = "Podaj obecne hasło"
+                        return@SheetActionButtons
+                    }
+                    isSaving = true
+                    errorMessage = null
+                    onSave(trimmed, currentPassword) { result ->
+                        isSaving = false
+                        result.onFailure { errorMessage = it.message ?: "Nie udało się zapisać zmian" }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CurrentPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    passwordVisible: Boolean,
+    onToggleVisibility: () -> Unit,
+    enabled: Boolean
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text("Obecne hasło", color = TextSecondary) },
+        singleLine = true,
+        enabled = enabled,
+        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = onToggleVisibility) {
+                Icon(
+                    imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = if (passwordVisible) "Ukryj hasło" else "Pokaż hasło",
+                    tint = TextSecondary
+                )
+            }
+        },
+        shape = RoundedCornerShape(14.dp),
+        colors = accountTextFieldColors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditAccountEmailBottomSheet(
+    currentEmail: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, (Result<String>) -> Unit) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var email by remember { mutableStateOf("") }
+    var currentPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = sheetState,
+        containerColor = CardBg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Zmień adres e-mail",
+                color = TextWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Potwierdź zmianę obecnym hasłem. Na nowy adres zostanie wysłany link weryfikacyjny.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    errorMessage = null
+                },
+                label = { Text("Nowy adres e-mail", color = TextSecondary) },
+                placeholder = { Text("jan@domena.pl", color = TextMuted) },
+                singleLine = true,
+                enabled = !isSaving,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                shape = RoundedCornerShape(14.dp),
+                colors = accountTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
+            )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage!!,
+                    color = ExpenseRed,
+                    fontSize = 12.sp
+                )
+            }
+
+            SheetActionButtons(
+                isSaving = isSaving,
+                saveLabel = "Zapisz e-mail",
+                onCancel = onDismiss,
+                onSave = {
+                    val trimmed = email.trim()
+                    if (!trimmed.contains("@") || !trimmed.substringAfter("@").contains(".")) {
+                        errorMessage = "Podaj prawidłowy adres e-mail"
+                        return@SheetActionButtons
+                    }
+                    if (trimmed.equals(currentEmail.trim(), ignoreCase = true)) {
+                        errorMessage = "Nowy adres e-mail jest taki sam jak obecny"
+                        return@SheetActionButtons
+                    }
+                    if (currentPassword.isBlank()) {
+                        errorMessage = "Podaj obecne hasło"
+                        return@SheetActionButtons
+                    }
+                    isSaving = true
+                    errorMessage = null
+                    onSave(trimmed, currentPassword) { result ->
+                        isSaving = false
+                        result.onFailure { errorMessage = it.message ?: "Nie udało się zmienić adresu e-mail" }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangePasswordBottomSheet(
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, (Result<String>) -> Unit) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = sheetState,
+        containerColor = CardBg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "Zmień hasło",
+                color = TextWhite,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Potwierdź zmianę obecnym hasłem. Nowe hasło musi mieć co najmniej 8 znaków.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isSaving
+            )
+
+            OutlinedTextField(
+                value = newPassword,
+                onValueChange = {
+                    newPassword = it
+                    errorMessage = null
+                },
+                label = { Text("Nowe hasło", color = TextSecondary) },
+                singleLine = true,
+                enabled = !isSaving,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(14.dp),
+                colors = accountTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    errorMessage = null
+                },
+                label = { Text("Powtórz nowe hasło", color = TextSecondary) },
+                singleLine = true,
+                enabled = !isSaving,
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                shape = RoundedCornerShape(14.dp),
+                colors = accountTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage!!,
+                    color = ExpenseRed,
+                    fontSize = 12.sp
+                )
+            }
+
+            SheetActionButtons(
+                isSaving = isSaving,
+                saveLabel = "Zmień hasło",
+                onCancel = onDismiss,
+                onSave = {
+                    when {
+                        currentPassword.isBlank() -> {
+                            errorMessage = "Podaj obecne hasło"
+                            return@SheetActionButtons
+                        }
+                        newPassword.length < 8 -> {
+                            errorMessage = "Nowe hasło musi mieć minimum 8 znaków"
+                            return@SheetActionButtons
+                        }
+                        newPassword == currentPassword -> {
+                            errorMessage = "Nowe hasło musi różnić się od obecnego"
+                            return@SheetActionButtons
+                        }
+                        newPassword != confirmPassword -> {
+                            errorMessage = "Hasła nie są takie same"
+                            return@SheetActionButtons
+                        }
+                    }
+                    isSaving = true
+                    errorMessage = null
+                    onSave(currentPassword, newPassword, confirmPassword) { result ->
+                        isSaving = false
+                        result.onFailure { errorMessage = it.message ?: "Nie udało się zmienić hasła" }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetActionButtons(
+    isSaving: Boolean,
+    saveLabel: String,
+    onCancel: () -> Unit,
+    onSave: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(4.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TextButton(
+            onClick = onCancel,
+            enabled = !isSaving,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(text = "Anuluj", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+        }
+        Button(
+            onClick = onSave,
+            enabled = !isSaving,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = AccentGreen,
+                contentColor = Color.Black
+            ),
+            modifier = Modifier.weight(1.4f)
+        ) {
+            if (isSaving) {
+                CircularProgressIndicator(
+                    color = Color.Black,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Text(text = saveLabel, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun accountTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TextWhite,
+    unfocusedTextColor = TextWhite,
+    focusedContainerColor = CardInnerBg,
+    unfocusedContainerColor = CardInnerBg,
+    focusedBorderColor = AccentGreen,
+    unfocusedBorderColor = PillBorder,
+    cursorColor = AccentGreen
+)
+

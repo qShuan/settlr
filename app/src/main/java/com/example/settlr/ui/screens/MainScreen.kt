@@ -26,15 +26,34 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import com.example.settlr.data.local.BiometricAvailability
+import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.UserFriendsPreferences
+import com.example.settlr.data.local.UserProfilePreferences
+import com.example.settlr.data.local.authenticateWithBiometrics
+import com.example.settlr.data.local.checkBiometricAvailability
+import com.example.settlr.data.local.shouldLockOnForegroundResume
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.canAddExpenses
+import com.example.settlr.data.model.canAddParticipants
+import com.example.settlr.data.model.inviteCode
+import com.example.settlr.data.model.buildQuickExpenseCandidates
+import com.example.settlr.data.model.collectFriendSharedGroups
+import com.example.settlr.data.model.countUniqueFriends
 import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.remote.UserSearchResultDto
+import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.ProfileRepository
+import com.example.settlr.ui.components.BiometricLockOverlay
 import com.example.settlr.ui.components.BottomNavBar
 import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.JoinGroupQrDialog
-import com.example.settlr.ui.components.startGoogleQrScanner
 import com.example.settlr.ui.components.NavDestination
+import com.example.settlr.ui.components.QuickPersonItem
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
+import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.viewmodels.GroupViewModel
@@ -43,18 +62,72 @@ import com.example.settlr.ui.viewmodels.GroupViewModel
 fun MainScreen(
     modifier: Modifier = Modifier,
     currentUser: SupabaseUser? = null,
+    sessionToken: String? = null,
+    requireInitialBiometricUnlock: Boolean = false,
+    onUpdateAccountProfile: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
+    onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"
+    val profileRepository = remember { ProfileRepository() }
+    var profileSettings by remember(currentUser?.id) {
+        mutableStateOf(UserProfilePreferences.load(context, currentUser?.id))
+    }
+    var savedFriends by remember(currentUser?.id) {
+        mutableStateOf(UserFriendsPreferences.load(context, currentUser?.id))
+    }
+    val avatarBitmap = remember(profileSettings.avatarPath, profileSettings.avatarVersion) {
+        UserProfilePreferences.loadAvatarBitmap(profileSettings.avatarPath)
+    }
     var selected by rememberSaveable { mutableStateOf(NavDestination.GROUPS) }
     var showSelectGroupSheet by remember { mutableStateOf(false) }
     var showCreateGroupSheet by remember { mutableStateOf(false) }
+    var showFriendsScreen by rememberSaveable { mutableStateOf(false) }
     var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var editingParticipant by remember { mutableStateOf<Pair<GroupDashboardState, GroupMemberItem>?>(null) }
     var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
     var showJoinQrDialog by remember { mutableStateOf(false) }
     var addingExpenseGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
+    var quickExpensePerson by remember { mutableStateOf<QuickPersonItem?>(null) }
+    val groupRepository = remember { GroupRepository() }
+    var quickProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
+    val initialLockNeeded = remember(currentUser?.id, requireInitialBiometricUnlock) {
+        val biometricsEnabled = UserProfilePreferences.load(context, currentUser?.id).biometricsEnabled
+        requireInitialBiometricUnlock &&
+            biometricsEnabled &&
+            checkBiometricAvailability(context) == BiometricAvailability.Available
+    }
+    var isAppLocked by remember(currentUser?.id) { mutableStateOf(initialLockNeeded) }
+    var biometricLockError by remember(currentUser?.id) { mutableStateOf<String?>(null) }
+    var isBiometricPromptActive by remember { mutableStateOf(false) }
+    var wasInBackground by remember { mutableStateOf(false) }
+
+    val triggerBiometricUnlock: () -> Unit = {
+        if (!isBiometricPromptActive) {
+            isBiometricPromptActive = true
+            biometricLockError = null
+            authenticateWithBiometrics(
+                context = context,
+                title = "Odblokuj Settlr",
+                subtitle = "Potwierdź tożsamość odciskiem palca",
+                onSuccess = {
+                    isAppLocked = false
+                    biometricLockError = null
+                },
+                onError = { message ->
+                    if (!message.isNullOrBlank()) {
+                        biometricLockError = message
+                    }
+                },
+                onFinished = {
+                    isBiometricPromptActive = false
+                }
+            )
+        }
+    }
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
@@ -65,37 +138,58 @@ fun MainScreen(
     val groupUiState by groupViewModel.uiState.collectAsState()
 
     val handleJoinQrClick = {
-        startGoogleQrScanner(
-            context = context,
-            onSuccess = { scanned ->
-                groupViewModel.joinGroup(
-                    groupIdOrLink = scanned,
-                    onSuccess = { joined ->
-                        Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            },
-            onFailure = { err ->
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                showJoinQrDialog = true
+        showJoinQrDialog = true
+    }
+
+    // Load groups once unlocked and reload automatically if the restored access token is refreshed
+    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked) {
+        if (!isAppLocked) {
+            groupViewModel.loadGroups()
+        }
+    }
+
+    // Sync the user's avatar from Supabase Storage / public.users when the signed-in user changes
+    LaunchedEffect(currentUser?.id) {
+        val uid = currentUser?.id
+        if (!uid.isNullOrBlank()) {
+            val synced = profileRepository.syncAvatarFromCloud(
+                context = context,
+                userId = uid,
+                currentSettings = profileSettings
+            )
+            if (synced != null) {
+                profileSettings = synced
             }
-        )
+        }
     }
 
-    // Load groups from the backend when the screen first appears
-    LaunchedEffect(Unit) {
-        groupViewModel.loadGroups()
-    }
-
-    // Refresh groups silently whenever the app resumes into foreground
+    // Lock when returning from background if fingerprint lock is enabled; refresh groups on resume
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, profileSettings.biometricsEnabled) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                groupViewModel.loadGroups(silent = true)
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (!isBiometricPromptActive) {
+                        wasInBackground = true
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    val suppressNextLock = BiometricLockController.consumeBackgroundLockSuppression()
+                    if (shouldLockOnForegroundResume(
+                            biometricsEnabled = profileSettings.biometricsEnabled,
+                            wasInBackground = wasInBackground,
+                            suppressNextLock = suppressNextLock
+                        ) && checkBiometricAvailability(context) == BiometricAvailability.Available
+                    ) {
+                        biometricLockError = null
+                        isAppLocked = true
+                    }
+                    wasInBackground = false
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    groupViewModel.loadGroups(silent = true)
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -116,6 +210,43 @@ fun MainScreen(
 
     // The live group list from the backend (replaces old mock defaultGroupsList())
     val groupsList = groupUiState.groups
+    val friendUserIds = remember(groupsList, currentUser?.id) {
+        collectFriendSharedGroups(groupsList, currentUser?.id).keys
+    }
+    LaunchedEffect(showSelectGroupSheet, friendUserIds, savedFriends, currentUser?.id) {
+        if (showSelectGroupSheet) {
+            val candidateIds = (savedFriends.map { it.userId } + friendUserIds)
+                .filter { it.isNotBlank() && it != currentUser?.id }
+                .distinct()
+            if (candidateIds.isNotEmpty()) {
+                quickProfilesByUserId = groupRepository.getUsersByIdsMap(candidateIds)
+            }
+        }
+    }
+    val quickPeople = remember(savedFriends, groupsList, quickProfilesByUserId, currentUser?.id) {
+        buildQuickExpenseCandidates(
+            savedFriends = savedFriends,
+            groups = groupsList,
+            profilesByUserId = quickProfilesByUserId,
+            currentUserId = currentUser?.id,
+            limit = 3
+        ).map { candidate ->
+            QuickPersonItem(
+                userId = candidate.userId,
+                name = candidate.name,
+                initial = candidate.initials,
+                balanceText = candidate.subtitle,
+                balanceColor = if (candidate.isFriend) AccentGreen else TextSecondary
+            )
+        }
+    }
+    val totalFriendsCount = remember(friendUserIds, savedFriends, currentUser?.id) {
+        countUniqueFriends(
+            sharedFriendIds = friendUserIds,
+            savedFriends = savedFriends,
+            currentUserId = currentUser?.id
+        )
+    }
 
     var expandedGroupIds by rememberSaveable {
         mutableStateOf(listOf(groupsList.firstOrNull()?.id ?: "1"))
@@ -130,130 +261,192 @@ fun MainScreen(
         }
     }
 
-    // If adding an expense to a group, show the AddExpenseScreen
-    if (addingExpenseGroup != null) {
-        val targetGroup = groupsList.find { it.id == addingExpenseGroup?.id } ?: addingExpenseGroup!!
-        BackHandler {
-            addingExpenseGroup = null
-        }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            quickExpensePerson != null -> {
+                val targetPerson = quickExpensePerson!!
+                BackHandler(enabled = !isAppLocked) {
+                    quickExpensePerson = null
+                }
 
-        AddExpenseRoute(
-            group = targetGroup,
-            userInitials = userInitials,
-            onClose = { addingExpenseGroup = null },
-            onSaved = {
-                addingExpenseGroup = null
-                expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
-                groupViewModel.loadGroups(silent = true)
-                Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
-            }
-        )
-        return
-    }
-
-    // If adding a participant to a group, show the AddParticipantScreen
-    if (addingParticipantGroup != null) {
-        val targetGroup = groupsList.find { it.id == addingParticipantGroup?.id } ?: addingParticipantGroup!!
-        BackHandler {
-            addingParticipantGroup = null
-        }
-
-        AddParticipantScreen(
-            group = targetGroup,
-            userInitials = userInitials,
-            onBackClick = {
-                addingParticipantGroup = null
-                groupViewModel.loadGroups(silent = true)
-            },
-            onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
-            onAddParticipants = { count ->
-                addingParticipantGroup = null
-                groupViewModel.loadGroups(silent = true)
-                Toast.makeText(context, "Dodano $count uczestników do grupy ${targetGroup.groupName}!", Toast.LENGTH_SHORT).show()
-            }
-        )
-        return
-    }
-
-    // If managing a group, show the GroupManagementScreen
-    if (managingGroup != null) {
-        val currentGroup = groupsList.find { it.id == managingGroup?.id } ?: managingGroup!!
-        BackHandler {
-            managingGroup = null
-        }
-
-        GroupManagementScreen(
-            group = currentGroup,
-            userInitials = userInitials,
-            isSaving = groupUiState.isUpdatingGroup,
-            isDeleting = groupUiState.isDeletingGroup,
-            isLeaving = groupUiState.isLeavingGroup,
-            onBackClick = {
-                managingGroup = null
-                groupViewModel.loadGroups(silent = true)
-            },
-            onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
-            onAddParticipantClick = {
-                addingParticipantGroup = currentGroup
-            },
-            onSaveGroup = { name, description, emoji, currency ->
-                groupViewModel.updateGroup(
-                    groupId = currentGroup.id,
-                    name = name,
-                    description = description,
-                    emoji = emoji,
-                    currency = currency,
-                    onSuccess = {
-                        managingGroup = null
-                        Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
+                QuickExpenseScreen(
+                    person = targetPerson,
+                    profileSettings = profileSettings,
+                    onBackClick = { quickExpensePerson = null }
                 )
-            },
-            onDeleteGroup = { groupId ->
-                groupViewModel.deleteGroup(
-                    groupId = groupId,
-                    onSuccess = {
-                        managingGroup = null
-                        Toast.makeText(context, "Grupa została usunięta", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            },
-            onLeaveGroup = { groupId ->
-                val targetGroup = groupViewModel.uiState.value.groups.find { it.id == groupId }
-                val isSoleMember = targetGroup == null || targetGroup.memberCount <= 1
-                groupViewModel.leaveGroup(
-                    groupId = groupId,
-                    onSuccess = {
-                        managingGroup = null
-                        val message = if (isSoleMember) {
-                            "Grupa została usunięta (byłeś jedynym członkiem)"
-                        } else {
-                            "Opuszczono grupę"
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+
+            addingExpenseGroup != null -> {
+                val targetGroup = groupsList.find { it.id == addingExpenseGroup?.id } ?: addingExpenseGroup!!
+                BackHandler(enabled = !isAppLocked) {
+                    addingExpenseGroup = null
+                }
+
+                AddExpenseRoute(
+                    group = targetGroup,
+                    userInitials = userInitials,
+                    onClose = { addingExpenseGroup = null },
+                    onSaved = {
+                        addingExpenseGroup = null
+                        expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
+                        groupViewModel.loadGroups(silent = true)
+                        Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
-        )
-        return
-    }
 
-    Scaffold(
-        modifier = modifier,
-        containerColor = Background,
+            editingParticipant != null -> {
+                val (targetGroup, targetMember) = editingParticipant!!
+                val currentGroup = groupsList.find { it.id == targetGroup.id } ?: targetGroup
+                BackHandler(enabled = !isAppLocked) {
+                    editingParticipant = null
+                }
+
+                EditParticipantScreen(
+                    group = currentGroup,
+                    member = targetMember,
+                    onBackClick = {
+                        editingParticipant = null
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onMemberUpdated = {
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onMemberRemoved = {
+                        editingParticipant = null
+                        groupViewModel.loadGroups(silent = true)
+                    }
+                )
+            }
+
+            addingParticipantGroup != null -> {
+                val targetGroup = groupsList.find { it.id == addingParticipantGroup?.id } ?: addingParticipantGroup!!
+                BackHandler(enabled = !isAppLocked) {
+                    addingParticipantGroup = null
+                }
+
+                AddParticipantScreen(
+                    group = targetGroup,
+                    allGroups = groupsList,
+                    savedFriends = savedFriends,
+                    onBackClick = {
+                        addingParticipantGroup = null
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
+                    onAddParticipants = { count ->
+                        addingParticipantGroup = null
+                        groupViewModel.loadGroups(silent = true)
+                        Toast.makeText(context, "Dodano $count uczestników do grupy ${targetGroup.groupName}!", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            managingGroup != null -> {
+                val currentGroup = groupsList.find { it.id == managingGroup?.id } ?: managingGroup!!
+                BackHandler(enabled = !isAppLocked) {
+                    managingGroup = null
+                }
+
+                GroupManagementScreen(
+                    group = currentGroup,
+                    userInitials = userInitials,
+                    isSaving = groupUiState.isUpdatingGroup,
+                    isDeleting = groupUiState.isDeletingGroup,
+                    isLeaving = groupUiState.isLeavingGroup,
+                    onBackClick = {
+                        managingGroup = null
+                        groupViewModel.loadGroups(silent = true)
+                    },
+                    onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
+                    onAddParticipantClick = {
+                        addingParticipantGroup = currentGroup
+                    },
+                    onEditParticipantClick = { member ->
+                        editingParticipant = currentGroup to member
+                    },
+                    onSaveGroup = { name, description, emoji, currency ->
+                        groupViewModel.updateGroup(
+                            groupId = currentGroup.id,
+                            name = name,
+                            description = description,
+                            emoji = emoji,
+                            currency = currency,
+                            onSuccess = {
+                                managingGroup = null
+                                Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
+                            },
+                            onError = { error ->
+                                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    },
+                    onDeleteGroup = { groupId ->
+                        groupViewModel.deleteGroup(
+                            groupId = groupId,
+                            onSuccess = {
+                                managingGroup = null
+                                Toast.makeText(context, "Grupa została usunięta", Toast.LENGTH_SHORT).show()
+                            },
+                            onError = { error ->
+                                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    },
+                    onLeaveGroup = { groupId ->
+                        val targetGroup = groupViewModel.uiState.value.groups.find { it.id == groupId }
+                        val isSoleMember = targetGroup == null || targetGroup.memberCount <= 1
+                        groupViewModel.leaveGroup(
+                            groupId = groupId,
+                            onSuccess = {
+                                managingGroup = null
+                                val message = if (isSoleMember) {
+                                    "Grupa została usunięta (byłeś jedynym członkiem)"
+                                } else {
+                                    "Opuszczono grupę"
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            },
+                            onError = { error ->
+                                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                )
+            }
+
+            showFriendsScreen -> {
+                BackHandler(enabled = !isAppLocked) {
+                    showFriendsScreen = false
+                }
+
+                FriendsScreen(
+                    groups = groupsList,
+                    currentUserId = currentUser?.id,
+                    savedFriends = savedFriends,
+                    onAddFriend = { record ->
+                        savedFriends = UserFriendsPreferences.addFriend(context, currentUser?.id, record)
+                    },
+                    onRemoveFriend = { friendUserId ->
+                        savedFriends = UserFriendsPreferences.removeFriend(context, currentUser?.id, friendUserId)
+                    },
+                    onBackClick = { showFriendsScreen = false },
+                    onBrowseGroupsClick = {
+                        showFriendsScreen = false
+                        selected = NavDestination.GROUPS
+                    }
+                )
+            }
+
+            else -> {
+                Scaffold(
+                    modifier = modifier,
+                    containerColor = Background,
         topBar = {
             if (selected == NavDestination.GROUPS) {
                 GroupDashboardTopBar(
                     userInitials = userInitials,
+                    avatarBitmap = avatarBitmap,
                     onAddGroupClick = {
                         showCreateGroupSheet = true
                     },
@@ -300,19 +493,39 @@ fun MainScreen(
                             managingGroup = group
                         },
                         onAddExpenseClick = { group ->
-                            addingExpenseGroup = group
+                            if (group.canAddExpenses) {
+                                addingExpenseGroup = group
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onSettleUpClick = { group ->
-                            Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
+                            if (group.canAddExpenses) {
+                                Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onScanOcrClick = { group ->
-                            Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            if (group.canAddExpenses) {
+                                Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onShareQrClick = { group ->
-                            showingQrGroup = group
+                            if (group.inviteCode.isNotBlank()) {
+                                showingQrGroup = group
+                            } else {
+                                Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onInviteFriendsClick = { group ->
-                            addingParticipantGroup = group
+                            if (group.canAddParticipants) {
+                                addingParticipantGroup = group
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie uczestników", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
                 }
@@ -321,9 +534,18 @@ fun MainScreen(
                         currentUser = currentUser,
                         modifier = Modifier.padding(padding),
                         groupsCount = groupsList.size,
+                        friendsCount = totalFriendsCount,
+                        profileSettings = profileSettings,
+                        onProfileSettingsChanged = { profileSettings = it },
+                        onUpdateAccountProfile = onUpdateAccountProfile,
+                        onUpdateEmail = onUpdateEmail,
+                        onUpdatePassword = onUpdatePassword,
                         onLogout = onLogout,
                         onManageGroupsClick = {
                             selected = NavDestination.GROUPS
+                        },
+                        onFriendsClick = {
+                            showFriendsScreen = true
                         }
                     )
                 }
@@ -342,29 +564,31 @@ fun MainScreen(
     }
 
     // Select group for a new expense
-    if (showSelectGroupSheet) {
+    if (!isAppLocked && showSelectGroupSheet) {
         SelectExpenseGroupBottomSheet(
-            groups = groupsList,
+            groups = groupsList.filter { it.canAddExpenses },
+            quickPeople = quickPeople,
             onDismissRequest = { showSelectGroupSheet = false },
             onGroupSelected = { chosenGroup ->
                 showSelectGroupSheet = false
-                addingExpenseGroup = chosenGroup
+                if (chosenGroup.canAddExpenses) {
+                    addingExpenseGroup = chosenGroup
+                } else {
+                    Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                }
             },
-            onQuickPersonSelected = { personName ->
+            onQuickPersonSelected = { person ->
                 showSelectGroupSheet = false
-                Toast.makeText(
-                    context,
-                    "Przejście do ekranu wydatku 1-na-1 z: $personName",
-                    Toast.LENGTH_SHORT
-                ).show()
+                quickExpensePerson = person
             }
         )
     }
 
     // Create a new group
-    if (showCreateGroupSheet) {
+    if (!isAppLocked && showCreateGroupSheet) {
         CreateGroupBottomSheet(
             isCreating = groupUiState.isCreatingGroup,
+            initialCurrency = profileSettings.defaultCurrency,
             onDismissRequest = { showCreateGroupSheet = false },
             onCreateGroup = { name, description, emoji, currency ->
                 groupViewModel.createGroup(
@@ -378,19 +602,23 @@ fun MainScreen(
     }
 
     // Group QR code presentation dialog
-    if (showingQrGroup != null) {
+    if (!isAppLocked && showingQrGroup != null) {
         val currentGroup = groupsList.find { it.id == showingQrGroup?.id } ?: showingQrGroup!!
-        GroupQrCodeDialog(
-            group = currentGroup,
-            onDismissRequest = {
-                showingQrGroup = null
-                groupViewModel.loadGroups(silent = true)
-            }
-        )
+        if (currentGroup.inviteCode.isNotBlank()) {
+            GroupQrCodeDialog(
+                group = currentGroup,
+                onDismissRequest = {
+                    showingQrGroup = null
+                    groupViewModel.loadGroups(silent = true)
+                }
+            )
+        } else {
+            showingQrGroup = null
+        }
     }
 
     // Join group via QR code or invite link dialog
-    if (showJoinQrDialog) {
+    if (!isAppLocked && showJoinQrDialog) {
         JoinGroupQrDialog(
             onDismissRequest = { showJoinQrDialog = false },
             onJoinGroup = { codeOrUrl ->
@@ -406,5 +634,23 @@ fun MainScreen(
                 )
             }
         )
+    }
+            }
+        }
+
+        if (isAppLocked && profileSettings.biometricsEnabled) {
+            BackHandler {
+                // Consume back navigation while biometric lock overlay is active
+            }
+            BiometricLockOverlay(
+                onUnlockClick = triggerBiometricUnlock,
+                onLogoutClick = {
+                    isAppLocked = false
+                    biometricLockError = null
+                    onLogout()
+                },
+                errorMessage = biometricLockError
+            )
+        }
     }
 }

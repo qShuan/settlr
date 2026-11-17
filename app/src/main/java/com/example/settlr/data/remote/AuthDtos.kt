@@ -13,9 +13,27 @@ data class SupabaseLoginRequest(
     val password: String
 )
 
+data class SupabaseRefreshTokenRequest(
+    @SerializedName("refresh_token")
+    val refreshToken: String
+)
+
+data class SupabaseUpdateUserRequest(
+    val email: String? = null,
+    val password: String? = null,
+    val data: Map<String, String>? = null
+)
+
+data class UpdateAccountProfileRpcRequest(
+    @SerializedName("p_new_username")
+    val newUsername: String
+)
+
 data class SupabaseUser(
     val id: String? = null,
     val email: String? = null,
+    @SerializedName("new_email")
+    val newEmail: String? = null,
     @SerializedName("user_metadata")
     val userMetadata: Map<String, Any>? = null,
     @SerializedName("created_at")
@@ -58,6 +76,10 @@ fun extractInitials(raw: String?): String {
 data class SupabaseAuthResponse(
     @SerializedName("access_token")
     val accessToken: String? = null,
+    @SerializedName("refresh_token")
+    val refreshToken: String? = null,
+    @SerializedName("expires_in")
+    val expiresIn: Long? = null,
     @SerializedName("token_type")
     val tokenType: String? = null,
     val user: SupabaseUser? = null,
@@ -69,6 +91,8 @@ data class SupabaseAuthResponse(
     val message: String? = null,
     @SerializedName("error_description")
     val errorDescription: String? = null,
+    @SerializedName("error_code")
+    val errorCode: String? = null,
     val error: String? = null
 ) {
     fun getEffectiveUser(): SupabaseUser? {
@@ -80,8 +104,3 @@ data class SupabaseAuthResponse(
         return message ?: msg ?: errorDescription ?: error
     }
 }
-
-data class EmailForUsernameRequest(
-    @SerializedName("p_username")
-    val username: String
-)

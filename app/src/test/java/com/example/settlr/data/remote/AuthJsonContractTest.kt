@@ -64,6 +64,7 @@ class AuthJsonContractTest {
             SupabaseAuthResponse::class.java
         )
         assertEquals("Invalid login credentials", gotrue.getErrorMessage())
+        assertEquals("invalid_credentials", gotrue.errorCode)
 
         val oauth = gson.fromJson(
             """{"error":"invalid_grant","error_description":"Email not confirmed"}""",
@@ -87,13 +88,6 @@ class AuthJsonContractTest {
     }
 
     // ---------- request wire format ----------
-
-    @Test
-    fun emailForUsernameRequest_serializesAsPUsername() {
-        val json = JsonParser.parseString(gson.toJson(EmailForUsernameRequest("wiktor"))).asJsonObject
-        assertEquals("wiktor", json.get("p_username").asString)
-        assertFalse(json.has("username"))
-    }
 
     @Test
     fun signUpRequest_withoutMetadata_omitsDataField() {

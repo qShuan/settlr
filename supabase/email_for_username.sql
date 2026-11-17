@@ -1,13 +1,8 @@
--- Login by username: client is not authenticated yet (anon role),
--- and RLS on public.users denies access, so this function resolves the email.
--- Returns only the email for a single, exact matching username.
+-- Drops public.email_for_username(text) to prevent unauthenticated / authenticated
+-- email enumeration (chaining search_users usernames with email_for_username).
+-- Login now requires the user's email address directly.
 -- Run in: Supabase Dashboard -> SQL Editor.
-create or replace function public.email_for_username(p_username text)
-returns text language sql stable security definer set search_path = '' as $$
-  select u.email::text
-  from public.users u
-  where lower(u.username) = lower(p_username)
-  limit 1;
-$$;
-revoke execute on function public.email_for_username(text) from public;
-grant execute on function public.email_for_username(text) to anon, authenticated;
+
+drop function if exists public.email_for_username(text);
+
+notify pgrst, 'reload schema';

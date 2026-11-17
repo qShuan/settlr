@@ -24,14 +24,52 @@ class GroupModelsTest {
     }
 
     @Test
-    fun groupDashboardState_inviteUrlGeneratesCorrectFormat() {
-        val state = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab")
-        assertEquals("settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.inviteUrl)
-        assertEquals("https://settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab", state.fullInviteUrl)
+    fun groupDashboardState_inviteCodeAndUrlsGenerateExpectedFormats() {
+        val state = GroupDashboardState(
+            id = "3f82a1bc-78d1-4bb2-80de-6785123490ab",
+            rawInviteCode = "k9m2p4q7x8z3"
+        )
+        assertEquals("K9M2P4Q7X8Z3", state.inviteCode)
+        assertEquals("settlr.app/join/K9M2P4Q7X8Z3", state.inviteUrl)
+        assertEquals("https://settlr.app/join/K9M2P4Q7X8Z3", state.fullInviteUrl)
 
-        val shortIdState = GroupDashboardState(id = "abcd")
-        assertEquals("settlr.app/join/abcd", shortIdState.inviteUrl)
-        assertEquals("https://settlr.app/join/abcd", shortIdState.fullInviteUrl)
+        val revokedState = GroupDashboardState(id = "3f82a1bc-78d1-4bb2-80de-6785123490ab", rawInviteCode = null)
+        assertEquals("", revokedState.inviteCode)
+        assertEquals("", revokedState.inviteUrl)
+        assertEquals("", revokedState.fullInviteUrl)
+    }
+
+    @Test
+    fun groupDashboardState_rolePermissions_matchOwnerMemberAndViewer() {
+        val owner = GroupDashboardState(currentUserRole = "owner")
+        assertTrue(owner.isCurrentUserOwner)
+        assertFalse(owner.isCurrentUserViewer)
+        assertTrue(owner.canAddExpenses)
+        assertTrue(owner.canAddParticipants)
+        assertTrue(owner.canManageGroup)
+
+        val member = GroupDashboardState(currentUserRole = "member")
+        assertFalse(member.isCurrentUserOwner)
+        assertFalse(member.isCurrentUserViewer)
+        assertTrue(member.canAddExpenses)
+        assertTrue(member.canAddParticipants)
+        assertFalse(member.canManageGroup)
+
+        val viewer = GroupDashboardState(currentUserRole = "viewer")
+        assertFalse(viewer.isCurrentUserOwner)
+        assertTrue(viewer.isCurrentUserViewer)
+        assertFalse(viewer.canAddExpenses)
+        assertFalse(viewer.canAddParticipants)
+        assertFalse(viewer.canManageGroup)
+    }
+
+    @Test
+    fun formatMemberJoinedDate_formatsIsoTimestampsAndHandlesMissingValues() {
+        assertEquals("12.11.2026", formatMemberJoinedDate("2026-11-12T10:30:00Z"))
+        assertEquals("05.01.2025", formatMemberJoinedDate("2025-01-05"))
+        assertEquals("Brak danych", formatMemberJoinedDate(null))
+        assertEquals("Brak danych", formatMemberJoinedDate(""))
+        assertEquals("Brak danych", formatMemberJoinedDate("invalid"))
     }
 
     @Test

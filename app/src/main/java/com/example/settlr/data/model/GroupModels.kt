@@ -17,11 +17,28 @@ data class GroupDashboardState(
     val balances: List<MemberBalanceItem> = emptyList(),
     val expenses: List<GroupExpenseItem> = emptyList(),
     val memberUserIds: List<String> = emptyList(),
-    val createdBy: String? = null
+    val createdBy: String? = null,
+    val rawInviteCode: String? = null,
+    val currentUserRole: String = "member"
 )
 
+val GroupDashboardState.isCurrentUserOwner: Boolean
+    get() = currentUserRole.equals("owner", ignoreCase = true)
+
+val GroupDashboardState.isCurrentUserViewer: Boolean
+    get() = currentUserRole.equals("viewer", ignoreCase = true)
+
+val GroupDashboardState.canAddExpenses: Boolean
+    get() = !isCurrentUserViewer
+
+val GroupDashboardState.canAddParticipants: Boolean
+    get() = !isCurrentUserViewer
+
+val GroupDashboardState.canManageGroup: Boolean
+    get() = isCurrentUserOwner
+
 /**
- * Model representing a member of a group with display info and role.
+ * Model representing a member of a group with display info, role, and join metadata.
  */
 data class GroupMemberItem(
     val userId: String,
@@ -30,8 +47,34 @@ data class GroupMemberItem(
     val initials: String,
     val role: String = "member",
     val isCurrentUser: Boolean = false,
-    val canRemove: Boolean = false
+    val canRemove: Boolean = false,
+    val canEditRole: Boolean = false,
+    val joinedAt: String? = null
 )
+
+/**
+ * Aggregated balance and expense activity statistics for a single participant within a group.
+ */
+data class ParticipantGroupStats(
+    val balanceCents: Long = 0L,
+    val expensesPaidCount: Int = 0,
+    val expensesParticipatedCount: Int = 0,
+    val totalPaidCents: Long = 0L,
+    val totalShareCents: Long = 0L
+)
+
+/**
+ * Formats an ISO-8601 timestamp (e.g. `2026-11-12T10:00:00Z`) to `dd.MM.yyyy` for display.
+ */
+fun formatMemberJoinedDate(isoTimestamp: String?): String {
+    val datePart = isoTimestamp?.trim()?.takeIf { it.length >= 10 }?.substring(0, 10)
+        ?: return "Brak danych"
+    val parts = datePart.split("-")
+    if (parts.size != 3 || parts[0].length != 4 || parts[1].length != 2 || parts[2].length != 2) {
+        return "Brak danych"
+    }
+    return "${parts[2]}.${parts[1]}.${parts[0]}"
+}
 
 data class MemberBalanceItem(
     val id: String,
@@ -92,16 +135,23 @@ val GROUP_EMOJI_OPTIONS: List<String> = listOf(
 )
 
 /**
- * Invite URL for joining this group (e.g. settlr.app/join/3f82a1bc-78d1-4bb2-80de-6785123490ab).
+ * Dedicated random group invitation code copied, shared, and encoded in QR codes
+ * for joining this group directly in-app. Empty when revoked or not yet issued.
  */
-val GroupDashboardState.inviteUrl: String
-    get() = "settlr.app/join/$id"
+val GroupDashboardState.inviteCode: String
+    get() = rawInviteCode?.trim()?.uppercase().orEmpty()
 
 /**
- * Full invite URL with https protocol for joining this group.
+ * Invite URL for joining this group, or empty when no active invite code is issued.
+ */
+val GroupDashboardState.inviteUrl: String
+    get() = if (inviteCode.isBlank()) "" else "settlr.app/join/$inviteCode"
+
+/**
+ * Full invite URL with https protocol for joining this group, or empty when no active invite code is issued.
  */
 val GroupDashboardState.fullInviteUrl: String
-    get() = "https://$inviteUrl"
+    get() = if (inviteUrl.isBlank()) "" else "https://$inviteUrl"
 
 /** Whether the user is owed money, owes money, or is settled (compared in whole cents). */
 enum class BalanceState { POSITIVE, NEGATIVE, SETTLED }
@@ -124,4 +174,11 @@ fun formatSignedBalance(balance: Double): String {
         cents < 0 -> "-$text"
         else -> text
     }
+}
+
+/** Formats a monetary amount with space thousands grouping and comma decimal separator (e.g. "2 480,00"). */
+fun formatAmount(amount: Double): String {
+    return String.format(java.util.Locale.US, "%,.2f", amount)
+        .replace(',', ' ')
+        .replace('.', ',')
 }

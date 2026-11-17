@@ -220,15 +220,15 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            // 4. Login form: email or username
+            // 4. Login / registration email field
             InputField(
-                label = if (authMode == AuthMode.LOGIN) "Adres e-mail lub nazwa użytkownika" else "Adres e-mail",
+                label = "Adres e-mail",
                 value = email,
                 onValueChange = { email = it },
-                placeholder = if (authMode == AuthMode.LOGIN) "jan.kowalski@email.com lub jankowalski" else "jan.kowalski@email.com",
+                placeholder = "jan.kowalski@email.com",
                 leadingIcon = Icons.Outlined.Email,
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = if (authMode == AuthMode.LOGIN) KeyboardType.Text else KeyboardType.Email,
+                    keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next
                 )
             )
@@ -323,7 +323,6 @@ fun AuthScreen(
                     },
                     onClick = {
                         onBiometricAuthClick()
-                        Toast.makeText(context, "Autoryzacja biometryczna...", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f)
                 )

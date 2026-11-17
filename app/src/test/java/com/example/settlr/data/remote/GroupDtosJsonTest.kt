@@ -50,7 +50,6 @@ class GroupDtosJsonTest {
     @Test
     fun rpcRequests_usePrefixedParameterNames() {
         assertEquals("g", obj(DeleteGroupRpcRequest("g")).get("p_group_id").asString)
-        assertEquals("g", obj(JoinGroupRpcRequest("g")).get("p_group_id").asString)
 
         val remove = obj(RemoveGroupMemberRpcRequest("g", "u"))
         assertEquals("g", remove.get("p_group_id").asString)

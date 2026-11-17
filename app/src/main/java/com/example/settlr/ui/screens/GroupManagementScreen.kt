@@ -91,9 +91,10 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.SUPPORTED_CURRENCIES
+import com.example.settlr.data.model.canAddParticipants
+import com.example.settlr.data.model.canManageGroup
 import com.example.settlr.data.model.formatCurrencySymbol
-import com.example.settlr.data.model.fullInviteUrl
-import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.AccentGreen
@@ -150,6 +151,7 @@ fun GroupManagementScreen(
     onDeleteGroup: (groupId: String) -> Unit,
     onLeaveGroup: (groupId: String) -> Unit = {},
     onAddParticipantClick: () -> Unit = {},
+    onEditParticipantClick: (GroupMemberItem) -> Unit = {},
     onRefreshGroup: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -158,6 +160,8 @@ fun GroupManagementScreen(
     var groupName by remember(group.groupName) { mutableStateOf(group.groupName) }
     var groupDescription by remember(group.description) { mutableStateOf(group.description) }
     var selectedEmoji by remember(group.emoji) { mutableStateOf(group.emoji.ifBlank { "🏔️" }) }
+    var currentInviteCode by remember(group.inviteCode) { mutableStateOf(group.inviteCode) }
+    var isUpdatingInviteCode by remember { mutableStateOf(false) }
     var selectedCurrency by remember(group.currency) { mutableStateOf(group.currency.ifBlank { "PLN" }) }
     var simplifyDebts by remember { mutableStateOf(true) }
 
@@ -227,48 +231,50 @@ fun GroupManagementScreen(
                     }
                 },
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreen)
-                            .clickable(enabled = !isSaving) {
-                                if (groupName.trim().isBlank()) {
-                                    Toast.makeText(context, "Nazwa grupy nie może być pusta", Toast.LENGTH_SHORT).show()
+                    if (group.canManageGroup) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(AccentGreen)
+                                .clickable(enabled = !isSaving) {
+                                    if (groupName.trim().isBlank()) {
+                                        Toast.makeText(context, "Nazwa grupy nie może być pusta", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onSaveGroup(
+                                            groupName.trim(),
+                                            groupDescription.trim(),
+                                            selectedEmoji,
+                                            selectedCurrency
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isSaving) {
+                                    CircularProgressIndicator(
+                                        color = DarkBtnText,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 } else {
-                                    onSaveGroup(
-                                        groupName.trim(),
-                                        groupDescription.trim(),
-                                        selectedEmoji,
-                                        selectedCurrency
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = DarkBtnText,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isSaving) {
-                                CircularProgressIndicator(
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Zapisz",
                                     color = DarkBtnText,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = DarkBtnText,
-                                    modifier = Modifier.size(16.dp)
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Zapisz",
-                                color = DarkBtnText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 },
@@ -286,6 +292,40 @@ fun GroupManagementScreen(
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!group.canManageGroup) {
+                item {
+                    val roleInfoText = if (group.currentUserRole.equals("viewer", ignoreCase = true)) {
+                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
+                    } else {
+                        "Twoja rola: Pełny uczestnik — możesz dodawać wydatki i zapraszać osoby. Edycja ustawień, zmiana ról i usunięcie grupy wymagają roli Administratora."
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CardBg)
+                            .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(14.dp))
+                            .padding(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = AccentGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = roleInfoText,
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+
             //Card: Group emoji, name and description
             item {
                 Card(
@@ -472,33 +512,35 @@ fun GroupManagementScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AccentGreenContainer)
-                                        .clickable { showQrDialog = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.QrCode,
-                                        contentDescription = "Pokaż kod QR",
-                                        tint = AccentGreen,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                if (currentInviteCode.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(AccentGreenContainer)
+                                            .clickable { showQrDialog = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.QrCode,
+                                            contentDescription = "Pokaż kod QR",
+                                            tint = AccentGreen,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                }
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Link dołączenia",
+                                        text = "Kod zaproszenia",
                                         color = TextSecondary,
                                         fontSize = 11.sp
                                     )
                                     Text(
-                                        text = group.inviteUrl,
-                                        color = TextWhite,
+                                        text = currentInviteCode.ifBlank { "Kod unieważniony" },
+                                        color = if (currentInviteCode.isBlank()) TextMuted else TextWhite,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -508,35 +550,110 @@ fun GroupManagementScreen(
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(ChipUnselected)
-                                        .clickable {
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("Link zaproszenia", group.fullInviteUrl)
-                                            clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "Skopiowano link do schowka", Toast.LENGTH_SHORT).show()
+                                if (currentInviteCode.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(ChipUnselected)
+                                            .clickable {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                val clip = ClipData.newPlainText("Kod zaproszenia", currentInviteCode)
+                                                clipboard.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Skopiowano kod zaproszenia do schowka", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                tint = AccentGreen,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Kopiuj",
+                                                color = AccentGreen,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Kopiuj",
-                                            color = AccentGreen,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
                                     }
                                 }
                             }
+                        }
+
+                        if (group.canManageGroup) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CardInnerBg)
+                                    .clickable(enabled = !isUpdatingInviteCode) {
+                                        isUpdatingInviteCode = true
+                                        coroutineScope.launch {
+                                            groupRepository.regenerateInviteCode(group.id).fold(
+                                                onSuccess = { newCode ->
+                                                    currentInviteCode = newCode
+                                                    onRefreshGroup()
+                                                    Toast.makeText(context, "Wygenerowano nowy kod zaproszenia", Toast.LENGTH_SHORT).show()
+                                                },
+                                                onFailure = { err ->
+                                                    Toast.makeText(context, err.localizedMessage ?: "Błąd zmiany kodu", Toast.LENGTH_SHORT).show()
+                                                }
+                                            )
+                                            isUpdatingInviteCode = false
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (currentInviteCode.isBlank()) "Wygeneruj kod" else "Zmień kod",
+                                    color = AccentGreen,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            if (currentInviteCode.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CardInnerBg)
+                                        .clickable(enabled = !isUpdatingInviteCode) {
+                                            isUpdatingInviteCode = true
+                                            coroutineScope.launch {
+                                                groupRepository.revokeInviteCode(group.id).fold(
+                                                    onSuccess = {
+                                                        currentInviteCode = ""
+                                                        onRefreshGroup()
+                                                        Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onFailure = { err ->
+                                                        Toast.makeText(context, err.localizedMessage ?: "Błąd unieważniania kodu", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                )
+                                                isUpdatingInviteCode = false
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Unieważnij",
+                                        color = TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                         }
                     }
                 }
@@ -732,28 +849,30 @@ fun GroupManagementScreen(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onAddParticipantClick()
-                                }
-                                .padding(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PersonAdd,
-                                contentDescription = null,
-                                tint = AccentGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Dodaj osobę",
-                                color = AccentGreen,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        if (group.canAddParticipants) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onAddParticipantClick()
+                                    }
+                                    .padding(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PersonAdd,
+                                    contentDescription = null,
+                                    tint = AccentGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Dodaj osobę",
+                                    color = AccentGreen,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
@@ -768,24 +887,13 @@ fun GroupManagementScreen(
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             if (isLoadingMembers && membersList.isEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = AccentGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Ładowanie uczestników...",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
-                                    )
+                                    repeat(3) {
+                                        com.example.settlr.ui.components.PersonRowSkeleton(showCardBackground = false)
+                                    }
                                 }
                             } else if (membersList.isEmpty()) {
                                 Text(
@@ -798,7 +906,7 @@ fun GroupManagementScreen(
                                 membersList.forEach { memberItem ->
                                     GroupMemberRow(
                                         item = memberItem,
-                                        onRemoveClick = { memberToRemove = memberItem }
+                                        onEditClick = { onEditParticipantClick(memberItem) }
                                     )
                                 }
                             }
@@ -932,10 +1040,11 @@ fun GroupManagementScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(18.dp))
+                            if (group.canManageGroup) {
+                                Spacer(modifier = Modifier.height(18.dp))
 
-                            // Delete group
-                            Box(
+                                // Delete group
+                                Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
@@ -1005,6 +1114,7 @@ fun GroupManagementScreen(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -1289,7 +1399,7 @@ fun GroupManagementScreen(
     }
 
     // QR Code Presentation Dialog
-    if (showQrDialog) {
+    if (showQrDialog && currentInviteCode.isNotBlank()) {
         GroupQrCodeDialog(
             group = group,
             onDismissRequest = {
@@ -1304,10 +1414,14 @@ fun GroupManagementScreen(
 @Composable
 private fun GroupMemberRow(
     item: GroupMemberItem,
-    onRemoveClick: () -> Unit
+    onEditClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onEditClick)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1351,8 +1465,23 @@ private fun GroupMemberRow(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "Admin",
+                                text = "Administrator",
                                 color = AccentGreen,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else if (item.role == "viewer") {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(ChipUnselected)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Obserwator",
+                                color = TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1370,30 +1499,28 @@ private fun GroupMemberRow(
             }
         }
 
-        if (item.canRemove) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ExpenseRed.copy(alpha = 0.12f))
-                    .clickable(onClick = onRemoveClick)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Usuń z grupy",
-                        tint = ExpenseRed,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Usuń",
-                        color = ExpenseRed,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(ChipUnselected)
+                .clickable(onClick = onEditClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edytuj uczestnika",
+                    tint = AccentGreen,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Edytuj",
+                    color = TextWhite,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -1463,7 +1590,7 @@ private fun OwnerParticipantRow(
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
-                        text = "Właściciel",
+                        text = "Administrator",
                         color = AccentGreen,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold

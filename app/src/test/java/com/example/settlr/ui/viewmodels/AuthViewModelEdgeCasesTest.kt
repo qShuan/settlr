@@ -1,10 +1,10 @@
 package com.example.settlr.ui.viewmodels
 
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUser
 import kotlinx.coroutines.CompletableDeferred
@@ -75,15 +75,14 @@ class AuthViewModelEdgeCasesTest {
     @Test
     fun login_whitespaceOnlyIdentifier_isRejectedWithoutNetworkCall() = runTest(dispatcher) {
         viewModel.login("   ", "password")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertEquals(0, api.loginCalls)
-        assertEquals(0, api.emailLookups)
     }
 
     @Test
     fun login_whitespaceOnlyPassword_isRejectedWithoutNetworkCall() = runTest(dispatcher) {
         viewModel.login("user@settlr.app", "   ")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertEquals(0, api.loginCalls)
     }
 
@@ -98,47 +97,16 @@ class AuthViewModelEdgeCasesTest {
 
         assertEquals("user@settlr.app", api.lastLogin?.email)
         assertEquals(" pa ss ", api.lastLogin?.password)
-        assertEquals(0, api.emailLookups) // contains '@' so no username lookup
     }
 
     @Test
-    fun login_trimsUsernameBeforeLookup() = runTest(dispatcher) {
-        api.emailForUsername = { Response.success("found@settlr.app") }
-        api.loginResult = { Response.success(SupabaseAuthResponse(accessToken = "t", user = SupabaseUser(id = "u"))) }
-
+    fun login_usernameWithoutEmailDomain_isRejectedWithoutNetworkCall() = runTest(dispatcher) {
         viewModel.login("  wiktor  ", "pass")
         advanceUntilIdle()
 
-        assertEquals("wiktor", api.lastLookup?.username)
-        assertEquals("found@settlr.app", api.lastLogin?.email)
-    }
-
-    // ---------- login: failures ----------
-
-    @Test
-    fun login_usernameLookupHttpError_showsGenericCredentialsError() = runTest(dispatcher) {
-        api.emailForUsername = { Response.error(500, "".toResponseBody("application/json".toMediaType())) }
-
-        viewModel.login("someone", "pass")
-        advanceUntilIdle()
-
-        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Zaloguj się używając adresu e-mail", viewModel.uiState.value.errorMessage)
         assertEquals(0, api.loginCalls)
         assertFalse(viewModel.uiState.value.isLoading)
-    }
-
-    @Test
-    fun login_usernameLookupThrows_reportsConnectionError() = runTest(dispatcher) {
-        api.emailForUsername = { throw IOException("lookup down") }
-
-        viewModel.login("someone", "pass")
-        advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertEquals("Błąd połączenia z Supabase: lookup down", state.errorMessage)
-        assertEquals(false, state.isServerConnected)
-        assertFalse(state.isLoading)
-        assertEquals(0, api.loginCalls)
     }
 
     @Test
@@ -200,7 +168,7 @@ class AuthViewModelEdgeCasesTest {
     @Test
     fun login_errorTranslationIsCaseInsensitive() {
         assertEquals(
-            "Nieprawidłowy adres e-mail/login lub hasło",
+            "Nieprawidłowy adres e-mail lub hasło",
             loginError("{\"error\":\"INVALID LOGIN CREDENTIALS\"}")
         )
     }
@@ -465,17 +433,15 @@ private class ScriptedAuthApi : AuthApiService {
     var healthResult: () -> Response<Map<String, Any>> = { Response.success(emptyMap()) }
     var signUpResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
     var loginResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
-    var emailForUsername: () -> Response<String?> = { Response.success(null) }
+    var refreshResult: () -> Response<SupabaseAuthResponse> = { Response.success(SupabaseAuthResponse()) }
 
     var loginGate: CompletableDeferred<Unit>? = null
     var signUpGate: CompletableDeferred<Unit>? = null
 
     var loginCalls = 0
     var signUpCalls = 0
-    var emailLookups = 0
     var lastLogin: SupabaseLoginRequest? = null
     var lastSignUp: SupabaseSignUpRequest? = null
-    var lastLookup: EmailForUsernameRequest? = null
 
     override suspend fun healthCheck() = healthResult()
 
@@ -493,9 +459,19 @@ private class ScriptedAuthApi : AuthApiService {
         return loginResult()
     }
 
-    override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {
-        emailLookups++
-        lastLookup = request
-        return emailForUsername()
+    override suspend fun refreshToken(request: SupabaseRefreshTokenRequest): Response<SupabaseAuthResponse> {
+        return refreshResult()
+    }
+
+    override suspend fun updateUser(
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+    ): Response<com.example.settlr.data.remote.SupabaseUser> {
+        return Response.success(com.example.settlr.data.remote.SupabaseUser())
+    }
+
+    override suspend fun updateAccountProfile(
+        request: com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
+    ): Response<Void> {
+        return Response.success(null)
     }
 }

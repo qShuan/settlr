@@ -4,6 +4,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 
 interface AuthApiService {
 
@@ -30,11 +31,20 @@ interface AuthApiService {
     ): Response<SupabaseAuthResponse>
 
     /**
-     * Resolves a username to the login email (public.email_for_username, callable by anon).
-     * Body is null when the username does not exist.
+     * Refreshes an expired access token using a persisted refresh token.
      */
-    @POST("rest/v1/rpc/email_for_username")
-    suspend fun emailForUsername(
-        @Body request: EmailForUsernameRequest
-    ): Response<String?>
+    @POST("auth/v1/token?grant_type=refresh_token")
+    suspend fun refreshToken(
+        @Body request: SupabaseRefreshTokenRequest
+    ): Response<SupabaseAuthResponse>
+
+    @PUT("auth/v1/user")
+    suspend fun updateUser(
+        @Body request: SupabaseUpdateUserRequest
+    ): Response<SupabaseUser>
+
+    @POST("rest/v1/rpc/update_my_account_profile")
+    suspend fun updateAccountProfile(
+        @Body request: UpdateAccountProfileRpcRequest
+    ): Response<Void>
 }

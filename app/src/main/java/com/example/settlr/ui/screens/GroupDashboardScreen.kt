@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -69,8 +72,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.BalanceState
 import com.example.settlr.data.model.balanceState
+import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.canAddExpenses
+import com.example.settlr.data.model.inviteCode
+import com.example.settlr.data.model.isCurrentUserViewer
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
@@ -125,23 +132,15 @@ fun GroupDashboardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (isLoading && groups.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = AccentGreen,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+            items(2) {
+                com.example.settlr.ui.components.GroupCardSkeleton()
             }
         } else if (groups.isEmpty()) {
             item {
-                EmptyGroupsCard(onAddGroupClick = onAddGroupClick)
+                EmptyGroupsCard(
+                    onAddGroupClick = onAddGroupClick,
+                    onJoinQrClick = onJoinQrClick
+                )
             }
         } else {
             // 2. Expandable Group Sections (as independent widgets for each group)
@@ -235,6 +234,7 @@ fun GroupSectionWidget(
             emoji = state.emoji,
             memberCount = state.memberCount,
             isActive = state.isActive,
+            hasInviteCode = state.inviteCode.isNotBlank(),
             isExpanded = isExpanded,
             onToggleExpand = onToggleExpand,
             onShareQrClick = onShareQrClick,
@@ -260,12 +260,22 @@ fun GroupSectionWidget(
                     currency = state.currency
                 )
 
-                // Quick action buttons
-                QuickActionsBar(
-                    onAddExpenseClick = onAddExpenseClick,
-                    onSettleUpClick = onSettleUpClick,
-                    onScanOcrClick = onScanOcrClick
-                )
+                // Quick action buttons (hidden for read-only viewer role)
+                if (state.canAddExpenses) {
+                    QuickActionsBar(
+                        onAddExpenseClick = onAddExpenseClick,
+                        onSettleUpClick = onSettleUpClick,
+                        onScanOcrClick = onScanOcrClick
+                    )
+                } else if (state.isCurrentUserViewer) {
+                    Text(
+                        text = "Tryb obserwatora — tylko podgląd sald i wydatków",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
 
                 // Tab switcher: Balance (X) / Expenses
                 SegmentedTabsHeader(
@@ -335,6 +345,7 @@ fun GroupSectionWidget(
 fun GroupDashboardTopBar(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
+    avatarBitmap: ImageBitmap? = null,
     onAddGroupClick: () -> Unit = {},
     onJoinQrClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
@@ -408,7 +419,7 @@ fun GroupDashboardTopBar(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // User initials badge
+            // User avatar / initials badge
             Box(
                 modifier = Modifier
                     .padding(end = 12.dp)
@@ -418,12 +429,21 @@ fun GroupDashboardTopBar(
                     .clickable(onClick = onProfileClick),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = userInitials,
-                    color = AccentGreen,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                if (avatarBitmap != null) {
+                    Image(
+                        bitmap = avatarBitmap,
+                        contentDescription = "Profil użytkownika",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = userInitials,
+                        color = AccentGreen,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
@@ -438,6 +458,7 @@ private fun GroupHeaderBannerCard(
     emoji: String = "🏔️",
     memberCount: Int,
     isActive: Boolean,
+    hasInviteCode: Boolean = true,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onShareQrClick: () -> Unit,
@@ -562,20 +583,22 @@ private fun GroupHeaderBannerCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(BtnDark)
-                        .clickable(onClick = onShareQrClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCode,
-                        contentDescription = "Kod QR",
-                        tint = TextWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
+                if (hasInviteCode) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BtnDark)
+                            .clickable(onClick = onShareQrClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode,
+                            contentDescription = "Kod QR",
+                            tint = TextWhite,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 Box(
@@ -734,7 +757,7 @@ private fun MainBalanceCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", groupExpenses).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        text = "${formatAmount(groupExpenses)} $currencySymbol",
                         color = TextWhite,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -750,7 +773,7 @@ private fun MainBalanceCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${String.format("%,.2f", userContributions).replace(',', ' ').replace('.', ',')} $currencySymbol",
+                        text = "${formatAmount(userContributions)} $currencySymbol",
                         color = AccentGreen,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -1110,6 +1133,7 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
 @Composable
 private fun EmptyGroupsCard(
     onAddGroupClick: () -> Unit,
+    onJoinQrClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -1172,6 +1196,29 @@ private fun EmptyGroupsCard(
                     text = "Utwórz pierwszą grupę",
                     color = DarkBtnText,
                     fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onJoinQrClick,
+                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.QrCodeScanner,
+                    contentDescription = null,
+                    tint = AccentGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Dołącz kodem lub QR",
+                    color = TextWhite,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

@@ -1,10 +1,17 @@
 package com.example.settlr.ui.screens
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -39,12 +45,13 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.QrCode
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,24 +75,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.readPickedPhoneContact
 import com.example.settlr.data.model.GroupDashboardState
-import com.example.settlr.data.model.fullInviteUrl
-import com.example.settlr.data.model.inviteUrl
+import com.example.settlr.data.model.PickedPhoneContact
+import com.example.settlr.data.model.SavedFriendRecord
+import com.example.settlr.data.model.buildContactSearchQueries
+import com.example.settlr.data.model.buildGroupInviteMessage
+import com.example.settlr.data.model.buildRecentParticipantCandidates
+import com.example.settlr.data.model.collectFriendSharedGroups
+import com.example.settlr.data.model.inviteCode
+import com.example.settlr.data.model.normalizePhoneForSmsUri
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.example.settlr.ui.components.GroupQrCodeDialog
+import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AvatarBgDark
@@ -99,28 +112,16 @@ import com.example.settlr.ui.theme.PillBorder
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
-
-private enum class ParticipantRole {
-    FULL,
-    VIEW_ONLY
-}
-
-private data class QuickContact(
-    val id: String,
-    val name: String,
-    val detail: String,
-    val infoTag: String,
-    val infoIcon: ImageVector,
-    val initials: String,
-    val isInfoPositive: Boolean = false
-)
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddParticipantScreen(
     group: GroupDashboardState,
     modifier: Modifier = Modifier,
-    userInitials: String = "WZ",
+    allGroups: List<GroupDashboardState> = emptyList(),
+    savedFriends: List<SavedFriendRecord> = emptyList(),
     groupRepository: GroupRepository = remember { GroupRepository() },
     onBackClick: () -> Unit,
     onAddParticipants: (selectedCount: Int) -> Unit = {},
@@ -129,7 +130,6 @@ fun AddParticipantScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf(ParticipantRole.FULL) }
     var showQrDialog by remember { mutableStateOf(false) }
 
     // Poll while QR dialog is open so new participants show up automatically
@@ -162,7 +162,122 @@ fun AddParticipantScreen(
     }
 
     var searchResults by remember { mutableStateOf<List<UserSearchResultDto>>(emptyList()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var isSearching by remember { mutableStateOf(false) }
+    var isResolvingPickedContact by remember { mutableStateOf(false) }
+    var unmatchedPickedContact by remember { mutableStateOf<PickedPhoneContact?>(null) }
+
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickContact()
+    ) { contactUri ->
+        if (contactUri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            isResolvingPickedContact = true
+            try {
+                val contact = readPickedPhoneContact(context, contactUri)
+                if (contact == null || contact.isEmpty) {
+                    Toast.makeText(
+                        context,
+                        "Nie udało się odczytać danych wybranego kontaktu",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+
+                val candidateQueries = buildContactSearchQueries(contact)
+                var addableQuery: String? = null
+                var existingQuery: String? = null
+
+                for (candidate in candidateQueries) {
+                    val users = groupRepository.searchUsers(candidate, limit = 10)
+                        .getOrElse { emptyList() }
+                    val addable = users.filter { user ->
+                        user.id !in existingMemberIds &&
+                            !addedDbUserIds.contains(user.id) &&
+                            user.id != currentUserId
+                    }
+                    if (addable.isNotEmpty()) {
+                        addableQuery = candidate
+                        break
+                    }
+                    if (existingQuery == null && users.any { it.id != currentUserId }) {
+                        existingQuery = candidate
+                    }
+                }
+
+                when {
+                    addableQuery != null -> {
+                        searchQuery = addableQuery
+                        Toast.makeText(
+                            context,
+                            "Znaleziono kontakt: ${contact.bestLabel}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    existingQuery != null -> {
+                        searchQuery = existingQuery
+                        Toast.makeText(
+                            context,
+                            "${contact.bestLabel} należy już do tej grupy",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    else -> {
+                        val fallback = contact.primaryEmail
+                            ?: contact.displayName.ifBlank { contact.primaryPhone.orEmpty() }
+                        if (fallback.isNotBlank()) {
+                            searchQuery = fallback
+                        }
+                        unmatchedPickedContact = contact
+                    }
+                }
+            } catch (_: Exception) {
+                Toast.makeText(
+                    context,
+                    "Nie udało się odczytać danych wybranego kontaktu",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } finally {
+                isResolvingPickedContact = false
+            }
+        }
+    }
+
+    val launchContactPicker: () -> Unit = {
+        try {
+            BiometricLockController.suppressNextBackgroundLock()
+            contactPickerLauncher.launch(null)
+        } catch (_: ActivityNotFoundException) {
+            BiometricLockController.consumeBackgroundLockSuppression()
+            Toast.makeText(
+                context,
+                "Brak aplikacji Kontakty na tym urządzeniu",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (e: Exception) {
+            BiometricLockController.consumeBackgroundLockSuppression()
+            Log.e("AddParticipantScreen", "Failed to launch contact picker", e)
+            Toast.makeText(
+                context,
+                "Nie udało się otworzyć listy kontaktów (${e.localizedMessage ?: e::class.java.simpleName})",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchContactPicker()
+        } else {
+            Toast.makeText(
+                context,
+                "Przyznaj dostęp do kontaktów, aby wybrać osobę z telefonu",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     // Filter out users who are already members of this group or were added in this session
     val filteredSearchResults = remember(searchResults, existingMemberIds, addedDbUserIds) {
@@ -176,50 +291,65 @@ fun AddParticipantScreen(
         val q = searchQuery.trim()
         if (q.length >= 2) {
             isSearching = true
+            searchError = null
             delay(300)
             val result = groupRepository.searchUsers(q, limit = 10)
             isSearching = false
-            searchResults = result.getOrElse { emptyList() }
+            result.fold(
+                onSuccess = { users ->
+                    searchResults = users
+                    searchError = null
+                },
+                onFailure = { err ->
+                    searchResults = emptyList()
+                    searchError = err.localizedMessage ?: "Błąd wyszukiwania w bazie"
+                }
+            )
         } else {
             isSearching = false
             searchResults = emptyList()
+            searchError = null
         }
     }
 
-    val recentContacts = remember {
-        listOf(
-            QuickContact(
-                id = "1",
-                name = "Michał Wiśniewski",
-                detail = "michal.w@gmail.com",
-                infoTag = "4 wspólne grupy",
-                infoIcon = Icons.Outlined.Group,
-                initials = "MW",
-                isInfoPositive = true
-            ),
-            QuickContact(
-                id = "2",
-                name = "Zuzanna Lewandowska",
-                detail = "+48 501 234 567",
-                infoTag = "Ostatnio: wczoraj",
-                infoIcon = Icons.Outlined.AccessTime,
-                initials = "ZL",
-                isInfoPositive = false
-            ),
-            QuickContact(
-                id = "3",
-                name = "Adam Kaczmarek",
-                detail = "Współlokatorzy • Kraków",
-                infoTag = "Rozliczony na czysto",
-                infoIcon = Icons.Outlined.CheckCircle,
-                initials = "AK",
-                isInfoPositive = true
-            )
+    var recentProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
+    var isLoadingRecentProfiles by remember { mutableStateOf(true) }
+    var addingRecentUserId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(allGroups, savedFriends, currentUserId, existingMemberIds) {
+        val sharedIds = collectFriendSharedGroups(allGroups, currentUserId).keys
+        val candidateIds = (sharedIds + savedFriends.map { it.userId })
+            .filter { it.isNotBlank() && it != currentUserId && it !in existingMemberIds }
+            .distinct()
+        if (candidateIds.isEmpty()) {
+            recentProfilesByUserId = emptyMap()
+            isLoadingRecentProfiles = false
+        } else {
+            isLoadingRecentProfiles = true
+            recentProfilesByUserId = groupRepository.getUsersByIdsMap(candidateIds)
+            isLoadingRecentProfiles = false
+        }
+    }
+
+    val recentCandidates = remember(
+        existingMemberIds,
+        addedDbUserIds.size,
+        currentUserId,
+        allGroups,
+        savedFriends,
+        recentProfilesByUserId
+    ) {
+        buildRecentParticipantCandidates(
+            existingMemberIds = existingMemberIds + addedDbUserIds,
+            currentUserId = currentUserId,
+            allGroups = allGroups,
+            savedFriends = savedFriends,
+            profilesByUserId = recentProfilesByUserId,
+            limit = 3
         )
     }
 
-    val inviteUrl = group.inviteUrl
-    val fullInviteUrl = group.fullInviteUrl
+    val inviteCode = group.inviteCode
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -242,23 +372,6 @@ fun AddParticipantScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Wróć",
                             tint = TextWhite
-                        )
-                    }
-                },
-                actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(AvatarBgDark),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = userInitials,
-                            color = AccentGreen,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
                         )
                     }
                 },
@@ -334,117 +447,140 @@ fun AddParticipantScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Zaproś linkiem lub kodem QR",
+                                        text = "Zaproś kodem lub QR",
                                         color = TextWhite,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Każdy z linkiem dołączy do rachunków",
+                                        text = if (inviteCode.isNotBlank()) {
+                                            "Każdy z kodem dołączy do grupy"
+                                        } else {
+                                            "Kod zaproszenia został unieważniony"
+                                        },
                                         color = TextSecondary,
                                         fontSize = 12.sp
                                     )
                                 }
                             }
 
-                            // QR icon button
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(BtnDark)
-                                    .clickable { showQrDialog = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.QrCode,
-                                    contentDescription = "Pokaż kod QR",
-                                    tint = TextWhite,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            if (inviteCode.isNotBlank()) {
+                                // QR icon button
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(BtnDark)
+                                        .clickable { showQrDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.QrCode,
+                                        contentDescription = "Pokaż kod QR",
+                                        tint = TextWhite,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
 
-                        // Link box with Copy button
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(CardInnerBg)
-                                .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        if (inviteCode.isNotBlank()) {
+                            // Invite code box with Copy button
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardInnerBg)
+                                    .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
-                                Text(
-                                    text = inviteUrl,
-                                    color = AccentGreen,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(BtnDark)
-                                        .clickable {
-                                            copyToClipboard(context, fullInviteUrl)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ContentCopy,
-                                            contentDescription = null,
-                                            tint = AccentGreen,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Skopiuj",
-                                            color = TextWhite,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                    Text(
+                                        text = inviteCode,
+                                        color = AccentGreen,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(BtnDark)
+                                            .clickable {
+                                                copyToClipboard(context, inviteCode)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                tint = AccentGreen,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Skopiuj",
+                                                color = TextWhite,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        // Share link (WhatsApp, SMS) button
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(BtnDark)
-                                .clickable {
-                                    shareInviteLink(context, group.groupName, inviteUrl)
+                            // Share button
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(BtnDark)
+                                    .clickable {
+                                        shareInviteCode(context, group.groupName, inviteCode)
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = null,
+                                        tint = AccentGreen,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Udostępnij",
+                                        color = TextWhite,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Share,
-                                    contentDescription = null,
-                                    tint = AccentGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardInnerBg)
+                                    .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
                                 Text(
-                                    text = "Udostępnij link (WhatsApp, SMS)",
-                                    color = TextWhite,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Kod zaproszenia jest obecnie wyłączony. Administrator grupy może wygenerować nowy kod w ustawieniach grupy.",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -462,43 +598,11 @@ fun AddParticipantScreen(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    // Search text field
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CardInnerBg)
-                            .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                textStyle = TextStyle(color = TextWhite, fontSize = 14.sp),
-                                cursorBrush = SolidColor(AccentGreen),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                decorationBox = { innerTextField ->
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Imię, e-mail lub nr telefonu...",
-                                            color = TextMuted,
-                                            fontSize = 14.sp
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            )
-                        }
-                    }
+                    SearchInputField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Imię, e-mail lub nr telefonu..."
+                    )
 
                     // Live Database Search Results Card (Max 3 most relevant matches)
                     if (searchQuery.isNotBlank()) {
@@ -515,10 +619,11 @@ fun AddParticipantScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isSearching) {
-                                    CircularProgressIndicator(
-                                        color = AccentGreen,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(13.dp)
+                                    com.example.settlr.ui.components.SkeletonBox(
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .height(14.dp),
+                                        shape = RoundedCornerShape(999.dp)
                                     )
                                 } else {
                                     val count = filteredSearchResults.take(5).size
@@ -537,67 +642,59 @@ fun AddParticipantScreen(
                                 }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CardBg)
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                if (isSearching && searchResults.isEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        CircularProgressIndicator(
-                                            color = AccentGreen,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = "Wyszukiwanie w bazie...",
-                                            color = TextSecondary,
-                                            fontSize = 12.sp
-                                        )
+                            when {
+                                isSearching && searchResults.isEmpty() -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(2) {
+                                            com.example.settlr.ui.components.PersonRowSkeleton()
+                                        }
                                     }
-                                } else if (filteredSearchResults.isEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        contentAlignment = Alignment.Center
+                                }
+                                filteredSearchResults.isEmpty() -> {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardBg)
                                     ) {
-                                        Text(
-                                            text = if (searchResults.isNotEmpty()) {
-                                                "Wszyscy pasujący użytkownicy należą już do tej grupy"
-                                            } else {
-                                                "Brak pasujących użytkowników w bazie"
-                                            },
-                                            color = TextMuted,
-                                            fontSize = 12.sp,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    searchError != null -> searchError!!
+                                                    searchResults.isNotEmpty() -> "Wszyscy pasujący użytkownicy należą już do tej grupy"
+                                                    else -> "Brak pasujących użytkowników w bazie"
+                                                },
+                                                color = if (searchError != null) Color(0xFFFF5252) else TextMuted,
+                                                fontSize = 12.sp,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     }
-                                } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                }
+                                else -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         filteredSearchResults.take(5).forEach { user ->
                                             val isAdded = addedDbUserIds.contains(user.id)
 
-                                            Box(
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(16.dp),
+                                                colors = CardDefaults.cardColors(containerColor = CardBg)
+                                            ) {
+                                                Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clickable {
                                                         if (!isAdded) {
                                                             coroutineScope.launch {
-                                                                val role = if (selectedRole == ParticipantRole.FULL) "member" else "viewer"
                                                                 val res = groupRepository.addMemberToGroup(
                                                                     groupId = group.id,
                                                                     userId = user.id,
-                                                                    role = role
+                                                                    role = "member"
                                                                 )
                                                                 res.fold(
                                                                     onSuccess = {
@@ -670,11 +767,10 @@ fun AddParticipantScreen(
                                                             .clickable {
                                                                 if (!isAdded) {
                                                                     coroutineScope.launch {
-                                                                        val role = if (selectedRole == ParticipantRole.FULL) "member" else "viewer"
                                                                         val res = groupRepository.addMemberToGroup(
                                                                             groupId = group.id,
                                                                             userId = user.id,
-                                                                            role = role
+                                                                            role = "member"
                                                                         )
                                                                         res.fold(
                                                                             onSuccess = {
@@ -710,6 +806,7 @@ fun AddParticipantScreen(
                                                     }
                                                 }
                                             }
+                                            }
                                         }
                                     }
                                 }
@@ -723,8 +820,24 @@ fun AddParticipantScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(CardBg)
-                            .clickable {
-                                Toast.makeText(context, "Dostęp do książki kontaktów w przygotowaniu", Toast.LENGTH_SHORT).show()
+                            .clickable(enabled = !isResolvingPickedContact) {
+                                val hasPermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.READ_CONTACTS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPermission) {
+                                    launchContactPicker()
+                                } else {
+                                    try {
+                                        BiometricLockController.suppressNextBackgroundLock()
+                                        contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                    } catch (e: Exception) {
+                                        BiometricLockController.consumeBackgroundLockSuppression()
+                                        Log.e("AddParticipantScreen", "Failed to request READ_CONTACTS, falling back to picker", e)
+                                        // System contact picker can still return a single contact URI without READ_CONTACTS
+                                        launchContactPicker()
+                                    }
+                                }
                             }
                             .padding(14.dp)
                     ) {
@@ -757,12 +870,20 @@ fun AddParticipantScreen(
                                 )
                             }
 
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (isResolvingPickedContact) {
+                                CircularProgressIndicator(
+                                    color = AccentGreen,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -791,241 +912,190 @@ fun AddParticipantScreen(
                         )
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(CardBg)
-                            .padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        recentContacts.forEach { contact ->
-                            val isSelected = selectedContactIds.contains(contact.id)
-
-                            Box(
+                    if (isLoadingRecentProfiles && recentProfilesByUserId.isEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardBg)
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        if (isSelected) {
-                                            selectedContactIds.remove(contact.id)
-                                        } else {
-                                            selectedContactIds.add(contact.id)
-                                        }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(
+                                repeat(3) {
+                                    com.example.settlr.ui.components.PersonRowSkeleton(showCardBackground = false)
+                                }
+                            }
+                        }
+                    } else if (recentCandidates.isEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = CardBg)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Nie ma jeszcze nikogo w ostatnio rozliczanych",
+                                    color = TextWhite,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Osoby ze wspólnych grup i Twoi znajomi pojawią się tutaj automatycznie.",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            recentCandidates.forEach { candidate ->
+                                val isAdded = addedDbUserIds.contains(candidate.userId)
+                                val isAddingThis = addingRecentUserId == candidate.userId
+
+                                Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = CardBg)
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        // Avatar with initials
-                                        Box(
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(CircleShape)
-                                                .background(AvatarBgDark),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = contact.initials,
-                                                color = TextWhite,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column {
-                                            Text(
-                                                text = contact.name,
-                                                color = TextWhite,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = contact.detail,
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
-                                            )
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = contact.infoIcon,
-                                                    contentDescription = null,
-                                                    tint = if (contact.isInfoPositive) AccentGreen else TextSecondary,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(CircleShape)
+                                                    .background(AvatarBgDark),
+                                                contentAlignment = Alignment.Center
+                                            ) {
                                                 Text(
-                                                    text = contact.infoTag,
-                                                    color = if (contact.isInfoPositive) AccentGreen else TextSecondary,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (contact.isInfoPositive) FontWeight.SemiBold else FontWeight.Normal
+                                                    text = candidate.initials,
+                                                    color = TextWhite,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                             }
-                                        }
-                                    }
 
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(12.dp))
 
-                                    // + Add button / Selected state
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (isSelected) AccentGreenContainer else BtnDark)
-                                            .clickable {
-                                                if (isSelected) {
-                                                    selectedContactIds.remove(contact.id)
-                                                } else {
-                                                    selectedContactIds.add(contact.id)
-                                                    Toast.makeText(context, "Wybrano: ${contact.name}", Toast.LENGTH_SHORT).show()
+                                            Column {
+                                                Text(
+                                                    text = candidate.name,
+                                                    color = TextWhite,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = candidate.detail,
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Group,
+                                                        contentDescription = null,
+                                                        tint = if (candidate.isFromSharedGroup) AccentGreen else TextSecondary,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = candidate.infoTag,
+                                                        color = if (candidate.isFromSharedGroup) AccentGreen else TextSecondary,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (candidate.isFromSharedGroup) FontWeight.SemiBold else FontWeight.Normal
+                                                    )
                                                 }
                                             }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = if (isSelected) Icons.Default.Check else Icons.Outlined.PersonAdd,
-                                                contentDescription = null,
-                                                tint = if (isSelected) AccentGreen else TextWhite,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = if (isSelected) "Dodano" else "Dodaj",
-                                                color = if (isSelected) AccentGreen else TextWhite,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.width(8.dp))
+
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (isAdded) AccentGreenContainer else BtnDark)
+                                                .clickable(enabled = !isAdded && !isAddingThis) {
+                                                    addingRecentUserId = candidate.userId
+                                                    coroutineScope.launch {
+                                                        val res = groupRepository.addMemberToGroup(
+                                                            groupId = group.id,
+                                                            userId = candidate.userId,
+                                                            role = "member"
+                                                        )
+                                                        addingRecentUserId = null
+                                                        res.fold(
+                                                            onSuccess = {
+                                                                addedDbUserIds.add(candidate.userId)
+                                                                existingMemberIds = existingMemberIds + candidate.userId
+                                                                onRefreshGroup()
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "Dodano ${candidate.name} do grupy!",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            },
+                                                            onFailure = { err ->
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    err.localizedMessage ?: "Błąd dodawania",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (isAddingThis) {
+                                                    CircularProgressIndicator(
+                                                        color = AccentGreen,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (isAdded) Icons.Default.Check else Icons.Outlined.PersonAdd,
+                                                        contentDescription = null,
+                                                        tint = if (isAdded) AccentGreen else TextWhite,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = if (isAdded) "Dodano" else "Dodaj",
+                                                    color = if (isAdded) AccentGreen else TextWhite,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Section 4: Group role
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
-                        .padding(16.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Security,
-                                contentDescription = null,
-                                tint = AccentGreen,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Rola w grupie ${group.groupName}",
-                                color = TextWhite,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        // Option 1: Full participant
-                        val isFullSelected = selectedRole == ParticipantRole.FULL
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isFullSelected) PillBackground else Color.Transparent)
-                                .clickable { selectedRole = ParticipantRole.FULL }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            RadioButton(
-                                selected = isFullSelected,
-                                onClick = { selectedRole = ParticipantRole.FULL },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = AccentGreen,
-                                    unselectedColor = TextMuted
-                                )
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "Pełny uczestnik",
-                                        color = TextWhite,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(AccentGreenContainer)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "Domyślna",
-                                            color = AccentGreen,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "Może swobodnie dodawać nowe rachunki, edytować swoje wpisy i zatwierdzać zwroty gotówki.",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-
-                        // Option 2: View only (Observer)
-                        val isViewSelected = selectedRole == ParticipantRole.VIEW_ONLY
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isViewSelected) PillBackground else Color.Transparent)
-                                .clickable { selectedRole = ParticipantRole.VIEW_ONLY }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            RadioButton(
-                                selected = isViewSelected,
-                                onClick = { selectedRole = ParticipantRole.VIEW_ONLY },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = AccentGreen,
-                                    unselectedColor = TextMuted
-                                )
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = "Tylko podgląd (Obserwator)",
-                                    color = TextWhite,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "Widzi aktualne saldo i podsumowanie kosztów wyprawy, bez możliwości dodawania transakcji.",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
                             }
                         }
                     }
@@ -1034,7 +1104,7 @@ fun AddParticipantScreen(
         }
     }
 
-    if (showQrDialog) {
+    if (showQrDialog && inviteCode.isNotBlank()) {
         GroupQrCodeDialog(
             group = group,
             onDismissRequest = {
@@ -1043,21 +1113,109 @@ fun AddParticipantScreen(
             }
         )
     }
+
+    unmatchedPickedContact?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { unmatchedPickedContact = null },
+            containerColor = CardBg,
+            title = {
+                Text(
+                    text = "Zaproś ${contact.bestLabel}",
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (contact.detailText.isNotBlank()) {
+                        Text(
+                            text = contact.detailText,
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Text(
+                        text = if (inviteCode.isNotBlank()) {
+                            "Nie znaleziono tej osoby w bazie Settlr. Wyślij jej zaproszenie z kodem do grupy."
+                        } else {
+                            "Nie znaleziono tej osoby w bazie Settlr, a kod zaproszenia grupy został unieważniony."
+                        },
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = {
+                if (inviteCode.isNotBlank()) {
+                    Button(
+                        onClick = {
+                            unmatchedPickedContact = null
+                            inviteContactViaSmsOrShare(
+                                context = context,
+                                contact = contact,
+                                groupName = group.groupName,
+                                inviteCode = inviteCode
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AccentGreen,
+                            contentColor = DarkBtnText
+                        )
+                    ) {
+                        Text(
+                            text = if (contact.primaryPhone != null) "Wyślij SMS" else "Udostępnij",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { unmatchedPickedContact = null }) {
+                    Text(text = "Zamknij", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+private fun inviteContactViaSmsOrShare(
+    context: Context,
+    contact: PickedPhoneContact,
+    groupName: String,
+    inviteCode: String
+) {
+    val message = buildGroupInviteMessage(groupName = groupName, inviteCode = inviteCode)
+    val phone = contact.primaryPhone?.let(::normalizePhoneForSmsUri).orEmpty()
+    if (phone.isNotEmpty()) {
+        val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).apply {
+            putExtra("sms_body", message)
+        }
+        try {
+            BiometricLockController.suppressNextBackgroundLock()
+            context.startActivity(smsIntent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            BiometricLockController.consumeBackgroundLockSuppression()
+            // Fall back to generic share chooser when no SMS app is available
+        }
+    }
+    shareInviteCode(context, groupName, inviteCode)
 }
 
 private fun copyToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("Settlr Link", text)
+    val clip = ClipData.newPlainText("Kod zaproszenia Settlr", text)
     clipboard.setPrimaryClip(clip)
-    Toast.makeText(context, "Skopiowano link do schowka!", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, "Skopiowano kod zaproszenia do schowka!", Toast.LENGTH_SHORT).show()
 }
 
-private fun shareInviteLink(context: Context, groupName: String, link: String) {
+private fun shareInviteCode(context: Context, groupName: String, code: String) {
     val sendIntent = Intent().apply {
         action = Intent.ACTION_SEND
-        putExtra(Intent.EXTRA_TEXT, "Dołącz do mojej grupy rozliczeniowej \"$groupName\" w Settlr: https://$link")
+        putExtra(Intent.EXTRA_TEXT, buildGroupInviteMessage(groupName = groupName, inviteCode = code))
         type = "text/plain"
     }
+    BiometricLockController.suppressNextBackgroundLock()
     val shareIntent = Intent.createChooser(sendIntent, "Zaproś do grupy $groupName")
     context.startActivity(shareIntent)
 }

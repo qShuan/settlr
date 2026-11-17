@@ -1,11 +1,13 @@
 package com.example.settlr.ui.viewmodels
 
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.EmailForUsernameRequest
+import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
+import com.example.settlr.data.remote.SupabaseUpdateUserRequest
 import com.example.settlr.data.remote.SupabaseUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,11 +51,11 @@ class AuthViewModelTest {
     @Test
     fun login_blankIdentifierOrPassword_setsErrorMessageImmediately() = runTest(testDispatcher) {
         viewModel.login("", "password123")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertFalse(fakeApiService.loginCalled)
 
         viewModel.login("user@settlr.app", "")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertFalse(fakeApiService.loginCalled)
     }
 
@@ -81,33 +83,12 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun login_withUsername_resolvesEmailFirst_thenLogsIn() = runTest(testDispatcher) {
-        fakeApiService.resolvedEmail = "resolved.user@settlr.app"
-        val user = SupabaseUser(id = "user-2", email = "resolved.user@settlr.app")
-        fakeApiService.loginResult = Response.success(
-            SupabaseAuthResponse(accessToken = "token-user-2", user = user)
-        )
-
+    fun login_withUsernameWithoutAtSign_rejectsWithoutCallingApi() = runTest(testDispatcher) {
         viewModel.login("wiktor", "password")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue(fakeApiService.emailForUsernameCalled)
-        assertEquals("wiktor", fakeApiService.lastEmailForUsernameRequest?.username)
-        assertTrue(fakeApiService.loginCalled)
-        assertEquals("resolved.user@settlr.app", fakeApiService.lastLoginRequest?.email)
-        assertEquals("user-2", viewModel.uiState.value.authenticatedUser?.id)
-    }
-
-    @Test
-    fun login_withUnknownUsername_failsWithGenericInvalidCredentials() = runTest(testDispatcher) {
-        fakeApiService.resolvedEmail = null // username not found
-
-        viewModel.login("unknown_user", "password")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(fakeApiService.emailForUsernameCalled)
         assertFalse(fakeApiService.loginCalled)
-        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Zaloguj się używając adresu e-mail", viewModel.uiState.value.errorMessage)
         assertNull(SessionManager.accessToken)
     }
 
@@ -122,7 +103,7 @@ class AuthViewModelTest {
         viewModel.login("user@settlr.app", "wrong_pass")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Nieprawidłowy adres e-mail lub hasło", viewModel.uiState.value.errorMessage)
         assertNull(viewModel.uiState.value.token)
     }
 
@@ -221,6 +202,275 @@ class AuthViewModelTest {
 
         assertEquals(true, viewModel.uiState.value.isServerConnected)
     }
+
+    @Test
+    fun updateAccountProfile_blankNameOrPassword_failsWithoutApiCall() = runTest(testDispatcher) {
+        var nameResult: Result<String>? = null
+        viewModel.updateAccountProfile(newDisplayName = "   ", currentPassword = "secret123") { nameResult = it }
+        assertTrue(nameResult?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateAccountProfileCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        var blankPassResult: Result<String>? = null
+        viewModel.updateAccountProfile(newDisplayName = "NewName", currentPassword = "   ") { blankPassResult = it }
+        assertTrue(blankPassResult?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateAccountProfileCalled)
+    }
+
+    @Test
+    fun updateAccountProfile_wrongCurrentPassword_failsWithoutUpdatingProfile() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        val initialUser = SupabaseUser(
+            id = "u-1",
+            email = "old@settlr.app",
+            userMetadata = mapOf("username" to "OldName", "display_name" to "OldName")
+        )
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok", user = initialUser)
+        )
+        vm.login("old@settlr.app", "secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+        fakeApiService.loginCalled = false
+
+        fakeApiService.loginResult = Response.error(
+            400,
+            "{\"msg\":\"Invalid login credentials\"}".toResponseBody("application/json".toMediaType())
+        )
+
+        var updateResult: Result<String>? = null
+        vm.updateAccountProfile(newDisplayName = "NewName", currentPassword = "WrongPassword") {
+            updateResult = it
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateAccountProfileCalled)
+        assertTrue(updateResult?.isFailure == true)
+        assertEquals("Obecne hasło jest nieprawidłowe", updateResult?.exceptionOrNull()?.message)
+        assertEquals("OldName", vm.uiState.value.authenticatedUser?.username)
+    }
+
+    @Test
+    fun updateAccountProfile_nameSuccess_updatesAuthenticatedUserWithoutTouchingEmail() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        val initialUser = SupabaseUser(
+            id = "u-1",
+            email = "old@settlr.app",
+            userMetadata = mapOf("username" to "OldName", "display_name" to "OldName")
+        )
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok", user = initialUser)
+        )
+        vm.login("old@settlr.app", "secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        fakeApiService.updateAccountProfileResult = Response.success(null)
+
+        var updateResult: Result<String>? = null
+        vm.updateAccountProfile(newDisplayName = "NewName", currentPassword = "secret123") {
+            updateResult = it
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.updateAccountProfileCalled)
+        assertEquals("NewName", fakeApiService.lastUpdateAccountProfileRequest?.newUsername)
+        assertTrue(updateResult?.isSuccess == true)
+        assertEquals("NewName", vm.uiState.value.authenticatedUser?.username)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
+    }
+
+    @Test
+    fun updateAccountProfile_duplicateUsername_failsWithoutMutatingLocalState() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        val initialUser = SupabaseUser(
+            id = "u-1",
+            email = "old@settlr.app",
+            userMetadata = mapOf("username" to "OldName", "display_name" to "OldName")
+        )
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok", user = initialUser)
+        )
+        vm.login("old@settlr.app", "secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        fakeApiService.updateAccountProfileResult = Response.error(
+            409,
+            "{\"message\":\"username_exists\"}".toResponseBody("application/json".toMediaType())
+        )
+
+        var updateResult: Result<String>? = null
+        vm.updateAccountProfile(newDisplayName = "TakenName", currentPassword = "secret123") {
+            updateResult = it
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(updateResult?.isFailure == true)
+        assertEquals("Ta nazwa użytkownika jest już zajęta", updateResult?.exceptionOrNull()?.message)
+        assertEquals("OldName", vm.uiState.value.authenticatedUser?.username)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
+    }
+
+    @Test
+    fun updateEmail_requiresCurrentPasswordAndUsesAuthVerification() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-initial",
+                user = SupabaseUser(id = "u-1", email = "old@settlr.app")
+            )
+        )
+        vm.login("old@settlr.app", "OldPass123")
+        testDispatcher.scheduler.advanceUntilIdle()
+        fakeApiService.loginCalled = false
+
+        // Blank password rejected before any API call
+        var blankPassResult: Result<String>? = null
+        vm.updateEmail("new@settlr.app", "") { blankPassResult = it }
+        assertTrue(blankPassResult?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        // Invalid email rejected before any API call
+        var invalidEmailResult: Result<String>? = null
+        vm.updateEmail("invalid-email", "OldPass123") { invalidEmailResult = it }
+        assertTrue(invalidEmailResult?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        // Same email rejected before any API call
+        var sameEmailResult: Result<String>? = null
+        vm.updateEmail("OLD@settlr.app", "OldPass123") { sameEmailResult = it }
+        assertTrue(sameEmailResult?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        // Wrong current password fails re-authentication without calling PUT /auth/v1/user
+        fakeApiService.loginResult = Response.error(
+            400,
+            "{\"msg\":\"Invalid login credentials\"}".toResponseBody("application/json".toMediaType())
+        )
+        var wrongPassResult: Result<String>? = null
+        vm.updateEmail("new@settlr.app", "WrongPass") { wrongPassResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+        assertEquals("Obecne hasło jest nieprawidłowe", wrongPassResult?.exceptionOrNull()?.message)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
+
+        // Valid re-authentication calls PUT /auth/v1/user and keeps old email while confirmation is pending
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-fresh",
+                user = SupabaseUser(id = "u-1", email = "old@settlr.app")
+            )
+        )
+        fakeApiService.updateUserResult = Response.success(
+            SupabaseUser(id = "u-1", email = "old@settlr.app", newEmail = "new@settlr.app")
+        )
+        var pendingConfirmResult: Result<String>? = null
+        vm.updateEmail("  New@Settlr.app ", "OldPass123") { pendingConfirmResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.updateUserCalled)
+        assertFalse(fakeApiService.updateAccountProfileCalled)
+        assertEquals("new@settlr.app", fakeApiService.lastUpdateUserRequest?.email)
+        assertTrue(pendingConfirmResult?.isSuccess == true)
+        assertTrue(pendingConfirmResult?.getOrNull()?.contains("potwierdzający") == true)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
+    }
+
+    @Test
+    fun updateEmail_serverErrorDoesNotMutateLocalStateAndTranslatesError() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok",
+                user = SupabaseUser(id = "u-1", email = "old@settlr.app")
+            )
+        )
+        vm.login("old@settlr.app", "OldPass123")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        fakeApiService.updateUserResult = Response.error(
+            422,
+            "{\"message\":\"Redirect URL is invalid\"}".toResponseBody("application/json".toMediaType())
+        )
+
+        var updateResult: Result<String>? = null
+        vm.updateEmail("jan.kowalski@gmail.com", "OldPass123") { updateResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(updateResult?.isFailure == true)
+        assertEquals("Redirect URL is invalid", updateResult?.exceptionOrNull()?.message)
+        assertEquals("old@settlr.app", vm.uiState.value.authenticatedUser?.email)
+    }
+
+    @Test
+    fun updatePassword_validationAndReauthAndSuccess_behavesCorrectly() = runTest(testDispatcher) {
+        val vm = AuthViewModel(apiService = fakeApiService, profileApiService = null)
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-initial",
+                user = SupabaseUser(id = "u-1", email = "user@settlr.app")
+            )
+        )
+        vm.login("user@settlr.app", "OldPass123")
+        testDispatcher.scheduler.advanceUntilIdle()
+        fakeApiService.loginCalled = false
+
+        var blankCurrent: Result<String>? = null
+        vm.updatePassword("", "NewPass123", "NewPass123") { blankCurrent = it }
+        assertTrue(blankCurrent?.isFailure == true)
+        assertFalse(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        var shortResult: Result<String>? = null
+        vm.updatePassword("OldPass123", "1234567", "1234567") { shortResult = it }
+        assertTrue(shortResult?.isFailure == true)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        var sameResult: Result<String>? = null
+        vm.updatePassword("OldPass123", "OldPass123", "OldPass123") { sameResult = it }
+        assertTrue(sameResult?.isFailure == true)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        var mismatchResult: Result<String>? = null
+        vm.updatePassword("OldPass123", "NewPass123", "OtherPass123") { mismatchResult = it }
+        assertTrue(mismatchResult?.isFailure == true)
+        assertFalse(fakeApiService.updateUserCalled)
+
+        // Wrong current password fails re-authentication without calling updateUser
+        fakeApiService.loginResult = Response.error(
+            400,
+            "{\"msg\":\"Invalid login credentials\"}".toResponseBody("application/json".toMediaType())
+        )
+        var wrongCurrentResult: Result<String>? = null
+        vm.updatePassword("WrongOld1", "NewPass123", "NewPass123") { wrongCurrentResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(fakeApiService.loginCalled)
+        assertFalse(fakeApiService.updateUserCalled)
+        assertEquals("Obecne hasło jest nieprawidłowe", wrongCurrentResult?.exceptionOrNull()?.message)
+
+        // Valid re-authentication succeeds and updates password
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-fresh",
+                user = SupabaseUser(id = "u-1", email = "user@settlr.app")
+            )
+        )
+        fakeApiService.updateUserResult = Response.success(SupabaseUser(id = "u-1", email = "user@settlr.app"))
+        var successResult: Result<String>? = null
+        vm.updatePassword("OldPass123", "NewPass123", "NewPass123") { successResult = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(fakeApiService.updateUserCalled)
+        assertEquals("NewPass123", fakeApiService.lastUpdateUserRequest?.password)
+        assertTrue(successResult?.isSuccess == true)
+    }
+
+    // Done above in updateEmail_serverErrorDoesNotMutateLocalStateAndTranslatesError
 }
 
 /**
@@ -230,15 +480,21 @@ class FakeAuthApiService : AuthApiService {
     var healthResult: Response<Map<String, Any>> = Response.success(emptyMap())
     var signUpResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var loginResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
-    var resolvedEmail: String? = null
+    var refreshResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var updateUserResult: Response<SupabaseUser> = Response.success(SupabaseUser())
+    var updateAccountProfileResult: Response<Void> = Response.success(null)
 
     var signUpCalled = false
     var loginCalled = false
-    var emailForUsernameCalled = false
+    var refreshCalled = false
+    var updateUserCalled = false
+    var updateAccountProfileCalled = false
 
     var lastSignUpRequest: SupabaseSignUpRequest? = null
     var lastLoginRequest: SupabaseLoginRequest? = null
-    var lastEmailForUsernameRequest: EmailForUsernameRequest? = null
+    var lastRefreshRequest: SupabaseRefreshTokenRequest? = null
+    var lastUpdateUserRequest: SupabaseUpdateUserRequest? = null
+    var lastUpdateAccountProfileRequest: UpdateAccountProfileRpcRequest? = null
 
     override suspend fun healthCheck(): Response<Map<String, Any>> {
         return healthResult
@@ -256,10 +512,22 @@ class FakeAuthApiService : AuthApiService {
         return loginResult
     }
 
-    override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {
-        emailForUsernameCalled = true
-        lastEmailForUsernameRequest = request
-        return Response.success(resolvedEmail)
+    override suspend fun refreshToken(request: SupabaseRefreshTokenRequest): Response<SupabaseAuthResponse> {
+        refreshCalled = true
+        lastRefreshRequest = request
+        return refreshResult
+    }
+
+    override suspend fun updateUser(request: SupabaseUpdateUserRequest): Response<SupabaseUser> {
+        updateUserCalled = true
+        lastUpdateUserRequest = request
+        return updateUserResult
+    }
+
+    override suspend fun updateAccountProfile(request: UpdateAccountProfileRpcRequest): Response<Void> {
+        updateAccountProfileCalled = true
+        lastUpdateAccountProfileRequest = request
+        return updateAccountProfileResult
     }
 }
 

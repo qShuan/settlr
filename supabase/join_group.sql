@@ -27,62 +27,37 @@ using (
   public.is_member_of_group(group_id)
 );
 
--- 3. INSERT policy for group_members table:
---    Allows any authenticated user to add themselves to a group (role 'member')
+-- 3. Remove direct INSERT policy on group_members (joining only via RPCs),
+--    and automatically add the group creator as 'owner' on group creation.
 drop policy if exists "Users can join groups" on public.group_members;
-create policy "Users can join groups"
-on public.group_members
-for insert
-to authenticated
-with check (
-  auth.uid() = user_id
-);
 
--- 4. Security definer RPC function to safely join a group via QR code or link:
-create or replace function public.join_group(p_group_id uuid)
-returns json language plpgsql security definer set search_path = 'public' as $$
-declare
-  v_user_id uuid;
-  v_group record;
+create or replace function public.add_group_creator_as_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
-  -- Retrieve authenticated user ID
-  v_user_id := auth.uid();
-  if v_user_id is null then
-    raise exception 'Musisz być zalogowany, aby dołączyć do grupy';
+  if new.created_by is not null then
+    insert into public.group_members (group_id, user_id, role, joined_at)
+    values (new.id, new.created_by, 'owner', now())
+    on conflict (group_id, user_id) do nothing;
   end if;
-
-  -- Check if group exists
-  select * into v_group from public.groups where id = p_group_id;
-  if not found then
-    raise exception 'Grupa nie istnieje lub została usunięta';
-  end if;
-
-  -- If user is already a member, return success (idempotent)
-  if exists (
-    select 1 from public.group_members
-    where group_id = p_group_id and user_id = v_user_id
-  ) then
-    return json_build_object(
-      'status', 'already_member',
-      'group_id', p_group_id,
-      'group_name', v_group.name
-    );
-  end if;
-
-  -- Add user as regular group member
-  insert into public.group_members (group_id, user_id, role, joined_at)
-  values (p_group_id, v_user_id, 'member', now());
-
-  return json_build_object(
-    'status', 'joined',
-    'group_id', p_group_id,
-    'group_name', v_group.name
-  );
+  return new;
 end;
 $$;
 
-revoke execute on function public.join_group(uuid) from public;
-grant execute on function public.join_group(uuid) to authenticated;
+revoke all on function public.add_group_creator_as_owner() from public, anon, authenticated;
+
+drop trigger if exists trg_groups_add_creator_as_owner on public.groups;
+create trigger trg_groups_add_creator_as_owner
+after insert on public.groups
+for each row
+execute function public.add_group_creator_as_owner();
+
+-- 4. Remove legacy UUID-based join_group(uuid) RPC so revoked invite codes
+--    cannot be bypassed using a group's static UUID.
+drop function if exists public.join_group(uuid);
 
 -- 5. DELETE policy for group_members table:
 --    Allows a user to leave a group (auth.uid() = user_id)

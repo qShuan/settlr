@@ -59,12 +59,29 @@ interface GroupApiService {
     ): Response<Void>
 
     /**
-     * Joins a group via RPC join_group (security definer in Supabase).
+     * Joins a group via RPC join_group_by_code (security definer in Supabase)
+     * using a dedicated random invite code (rate-limited server-side).
      */
-    @POST("rest/v1/rpc/join_group")
-    suspend fun joinGroupRpc(
-        @Body request: JoinGroupRpcRequest
-    ): Response<Map<String, Any>?>
+    @POST("rest/v1/rpc/join_group_by_code")
+    suspend fun joinGroupByCodeRpc(
+        @Body request: JoinGroupByCodeRpcRequest
+    ): Response<JoinGroupByCodeRpcResponse>
+
+    /**
+     * Rotates the group's invite code to a new random token (owner-only RPC).
+     */
+    @POST("rest/v1/rpc/regenerate_group_invite_code")
+    suspend fun regenerateGroupInviteCodeRpc(
+        @Body request: ManageInviteCodeRpcRequest
+    ): Response<ManageInviteCodeRpcResponse>
+
+    /**
+     * Revokes the group's invite code so it can no longer be used to join (owner-only RPC).
+     */
+    @POST("rest/v1/rpc/revoke_group_invite_code")
+    suspend fun revokeGroupInviteCodeRpc(
+        @Body request: ManageInviteCodeRpcRequest
+    ): Response<ManageInviteCodeRpcResponse>
 
     /**
      * Deletes members associated with a group from public.group_members.
@@ -93,6 +110,49 @@ interface GroupApiService {
     suspend fun addGroupMember(
         @Body member: AddGroupMemberRequest
     ): Response<Void>
+
+    /**
+     * Adds an existing user to a group via RPC add_group_member (security definer in Supabase).
+     */
+    @POST("rest/v1/rpc/add_group_member")
+    suspend fun addGroupMemberRpc(
+        @Body request: AddGroupMemberRpcRequest
+    ): Response<Void>
+
+    /**
+     * Updates a member's role in public.group_members.
+     */
+    @PATCH("rest/v1/group_members")
+    @Headers("Prefer: return=representation")
+    suspend fun updateGroupMemberRole(
+        @Query(value = "group_id", encoded = true) groupIdFilter: String,
+        @Query(value = "user_id", encoded = true) userIdFilter: String,
+        @Body request: UpdateGroupMemberRoleRequest
+    ): Response<List<GroupMemberDto>>
+
+    /**
+     * Updates a member's role via RPC update_group_member_role (security definer in Supabase).
+     */
+    @POST("rest/v1/rpc/update_group_member_role")
+    suspend fun updateGroupMemberRoleRpc(
+        @Body request: UpdateGroupMemberRoleRpcRequest
+    ): Response<Void>
+
+    /**
+     * Searches users via RPC search_users (security definer in Supabase, bypasses restrictive RLS on users).
+     */
+    @POST("rest/v1/rpc/search_users")
+    suspend fun searchUsersRpc(
+        @Body request: SearchUsersRpcRequest
+    ): Response<List<UserSearchResultDto>>
+
+    /**
+     * Fetches user profiles by IDs via RPC get_users_by_ids (security definer in Supabase).
+     */
+    @POST("rest/v1/rpc/get_users_by_ids")
+    suspend fun getUsersByIdsRpc(
+        @Body request: GetUsersByIdsRpcRequest
+    ): Response<List<UserSearchResultDto>>
 
     /**
      * Fetches a group by ID with its embedded group_members.

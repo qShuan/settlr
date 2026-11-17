@@ -51,6 +51,7 @@ import com.example.settlr.data.model.GroupDashboardState
 import java.util.Locale
 
 data class QuickPersonItem(
+    val userId: String,
     val name: String,
     val initial: String,
     val balanceText: String,
@@ -61,9 +62,10 @@ data class QuickPersonItem(
 @Composable
 fun SelectExpenseGroupBottomSheet(
     groups: List<GroupDashboardState>,
+    quickPeople: List<QuickPersonItem> = emptyList(),
     onDismissRequest: () -> Unit,
     onGroupSelected: (GroupDashboardState) -> Unit,
-    onQuickPersonSelected: (String) -> Unit = {}
+    onQuickPersonSelected: (QuickPersonItem) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -91,6 +93,7 @@ fun SelectExpenseGroupBottomSheet(
     ) {
         SelectExpenseGroupSheetContent(
             groups = groups,
+            quickPeople = quickPeople,
             onCloseClick = onDismissRequest,
             onGroupSelected = onGroupSelected,
             onQuickPersonSelected = onQuickPersonSelected
@@ -101,9 +104,10 @@ fun SelectExpenseGroupBottomSheet(
 @Composable
 fun SelectExpenseGroupSheetContent(
     groups: List<GroupDashboardState>,
+    quickPeople: List<QuickPersonItem> = emptyList(),
     onCloseClick: () -> Unit,
     onGroupSelected: (GroupDashboardState) -> Unit,
-    onQuickPersonSelected: (String) -> Unit,
+    onQuickPersonSelected: (QuickPersonItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -128,14 +132,6 @@ fun SelectExpenseGroupSheetContent(
         } else {
             filteredGroups
         }
-    }
-
-    val quickFriends = remember {
-        listOf(
-            QuickPersonItem("Kasia", "KM", "+42 zł", Color(0xFF00E599)),
-            QuickPersonItem("Tomek", "TK", "-19 zł", Color(0xFFFF5252)),
-            QuickPersonItem("Piotr", "PW", "0 zł", Color(0xFF8F9CAE))
-        )
     }
 
     val scrollState = rememberScrollState()
@@ -400,73 +396,82 @@ fun SelectExpenseGroupSheetContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        if (quickPeople.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(24.dp))
 
-        // Section: 1-ON-1 QUICK EXPENSE
-        Text(
-            text = "SZYBKI WYDATEK 1-NA-1",
-            color = Color(0xFF5D6978),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
+            // Section: 1-ON-1 QUICK EXPENSE
+            Text(
+                text = "SZYBKI WYDATEK 1-NA-1",
+                color = Color(0xFF5D6978),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // Equal width 1-on-1 cards
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            quickFriends.forEach { person ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1B1D22))
-                        .clickable { onQuickPersonSelected(person.name) }
-                        .padding(vertical = 12.dp, horizontal = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Clean avatar without status indicator
+            // Equal width 1-on-1 cards (always sized as 3 columns even when 1 or 2 items exist)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                for (index in 0 until 3) {
+                    val person = quickPeople.getOrNull(index)
+                    if (person == null) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    } else {
                         Box(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF2C323B)),
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF1B1D22))
+                                .clickable { onQuickPersonSelected(person) }
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = person.initial,
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                // Clean avatar without status indicator
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF2C323B)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = person.initial,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = person.name,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Text(
+                                    text = person.balanceText,
+                                    color = person.balanceColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Text(
-                            text = person.name,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Text(
-                            text = person.balanceText,
-                            color = person.balanceColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }
