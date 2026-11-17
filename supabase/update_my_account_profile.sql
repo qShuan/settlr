@@ -8,6 +8,11 @@
 
 drop function if exists public.update_my_account_profile(text, text);
 
+-- Prevent race conditions on concurrent case-insensitive username changes
+create unique index if not exists idx_users_username_lower
+    on public.users (lower(username))
+    where username is not null;
+
 create or replace function public.update_my_account_profile(
     p_new_username text
 )
@@ -54,6 +59,9 @@ begin
     if not found then
         raise exception 'User profile not found';
     end if;
+exception
+    when unique_violation then
+        raise exception 'username_exists';
 end;
 $$;
 

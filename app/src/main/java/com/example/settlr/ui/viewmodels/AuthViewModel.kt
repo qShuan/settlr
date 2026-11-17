@@ -360,8 +360,9 @@ class AuthViewModel(
     }
 
     /**
-     * Re-authenticates the user with [currentPassword], updates their display name / username
-     * in Supabase Auth and public.users, and updates local session state.
+     * Re-authenticates the user with [currentPassword], atomically updates their
+     * display name / username across Supabase Auth and public.users via a single RPC,
+     * and updates local session state.
      */
     fun updateAccountProfile(
         newDisplayName: String,
