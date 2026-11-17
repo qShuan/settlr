@@ -64,6 +64,7 @@ class AuthJsonContractTest {
             SupabaseAuthResponse::class.java
         )
         assertEquals("Invalid login credentials", gotrue.getErrorMessage())
+        assertEquals("invalid_credentials", gotrue.errorCode)
 
         val oauth = gson.fromJson(
             """{"error":"invalid_grant","error_description":"Email not confirmed"}""",

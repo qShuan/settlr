@@ -98,6 +98,11 @@ object AuthSessionPreferences {
 
     fun load(context: Context): PersistedAuthSession? {
         val securePrefs = getEncryptedPrefs(context)
+        if (securePrefs == null) {
+            clearLegacyPrefs(context)
+            return null
+        }
+
         val encryptedSession = deserializeSessionJson(securePrefs.getString(KEY_SESSION_JSON, null))
         if (encryptedSession != null) {
             clearLegacyPrefs(context)
@@ -118,21 +123,21 @@ object AuthSessionPreferences {
 
     fun save(context: Context, session: PersistedAuthSession) {
         getEncryptedPrefs(context)
-            .edit()
-            .putString(KEY_SESSION_JSON, serializeSessionJson(session))
-            .apply()
+            ?.edit()
+            ?.putString(KEY_SESSION_JSON, serializeSessionJson(session))
+            ?.apply()
         clearLegacyPrefs(context)
     }
 
     fun clear(context: Context) {
         getEncryptedPrefs(context)
-            .edit()
-            .remove(KEY_SESSION_JSON)
-            .apply()
+            ?.edit()
+            ?.remove(KEY_SESSION_JSON)
+            ?.apply()
         clearLegacyPrefs(context)
     }
 
-    private fun getEncryptedPrefs(context: Context): SharedPreferences {
+    private fun getEncryptedPrefs(context: Context): SharedPreferences? {
         return try {
             createEncryptedPrefs(context)
         } catch (_: Exception) {
@@ -141,7 +146,8 @@ object AuthSessionPreferences {
                 context.deleteSharedPreferences(SECURE_PREFS_NAME)
                 createEncryptedPrefs(context)
             } catch (_: Exception) {
-                context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+                // Never fall back to plaintext SharedPreferences; keep session in memory only
+                null
             }
         }
     }

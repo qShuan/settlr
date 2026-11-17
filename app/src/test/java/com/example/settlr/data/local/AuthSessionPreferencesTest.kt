@@ -204,7 +204,41 @@ class AuthSessionPreferencesTest {
         assertNull(revokedVm.uiState.value.authenticatedUser)
         assertNull(storeRevoked.saved)
 
-        // Malformed request (400) does not log out the user
+        // GoTrue 400 refresh_token_not_found logs out cleanly
+        val storeNotFound = InMemorySessionStore(expiredSession)
+        val notFoundApi = StubRefreshAuthApi().apply {
+            refreshResponse = {
+                Response.error(
+                    400,
+                    """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"""
+                        .toResponseBody("application/json".toMediaType())
+                )
+            }
+        }
+        val notFoundVm = AuthViewModel(apiService = notFoundApi, sessionStore = storeNotFound)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(notFoundVm.uiState.value.authenticatedUser)
+        assertNull(storeNotFound.saved)
+
+        // GoTrue 400 refresh_token_already_used logs out cleanly
+        val storeAlreadyUsed = InMemorySessionStore(expiredSession)
+        val alreadyUsedApi = StubRefreshAuthApi().apply {
+            refreshResponse = {
+                Response.error(
+                    400,
+                    """{"code":400,"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}"""
+                        .toResponseBody("application/json".toMediaType())
+                )
+            }
+        }
+        val alreadyUsedVm = AuthViewModel(apiService = alreadyUsedApi, sessionStore = storeAlreadyUsed)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(alreadyUsedVm.uiState.value.authenticatedUser)
+        assertNull(storeAlreadyUsed.saved)
+
+        // Generic 400 without invalid refresh token error_code does not log out the user
         val storeBadRequest = InMemorySessionStore(expiredSession)
         val badRequestApi = StubRefreshAuthApi().apply {
             refreshResponse = {

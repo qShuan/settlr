@@ -134,8 +134,9 @@ class AuthViewModel(
                 }
                 true
             } else {
-                if (logoutOnUnauthorized && response.code() in listOf(401, 403)) {
-                    // Refresh token revoked or expired — clear stored session cleanly
+                val errorBody = response.errorBody()?.string()
+                if (logoutOnUnauthorized && isInvalidRefreshTokenError(response.code(), errorBody)) {
+                    // Refresh token revoked, already used, or expired — clear stored session cleanly
                     logout()
                 }
                 false
@@ -621,8 +622,26 @@ class AuthViewModel(
             return call()
         }
 
-        val refreshed = refreshSessionLocked(logoutOnUnauthorized = false)
+        val refreshed = refreshSessionLocked(logoutOnUnauthorized = true)
         return if (refreshed) call() else firstResponse
+    }
+
+    private fun isInvalidRefreshTokenError(statusCode: Int, errorBody: String?): Boolean {
+        if (statusCode in listOf(401, 403)) return true
+        if (errorBody.isNullOrBlank()) return false
+
+        val parsed = try {
+            gson.fromJson(errorBody, SupabaseAuthResponse::class.java)
+        } catch (_: Exception) {
+            null
+        }
+        val errorCode = parsed?.errorCode?.trim()?.lowercase()
+        val error = parsed?.error?.trim()?.lowercase()
+
+        if (errorCode in INVALID_REFRESH_ERROR_CODES || error in INVALID_REFRESH_ERROR_CODES) {
+            return true
+        }
+        return parsed?.getErrorMessage().orEmpty().contains("Invalid Refresh Token", ignoreCase = true)
     }
 
     /**
@@ -690,6 +709,15 @@ class AuthViewModel(
     companion object {
         private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
         private const val MIN_PASSWORD_LENGTH = 8
+        private val INVALID_REFRESH_ERROR_CODES = setOf(
+            "refresh_token_not_found",
+            "refresh_token_already_used",
+            "invalid_grant",
+            "session_not_found",
+            "session_expired",
+            "user_not_found",
+            "user_banned"
+        )
 
         fun provideFactory(context: Context): ViewModelProvider.Factory {
             val appContext = context.applicationContext

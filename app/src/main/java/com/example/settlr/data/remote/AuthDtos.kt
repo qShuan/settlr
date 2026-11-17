@@ -91,6 +91,8 @@ data class SupabaseAuthResponse(
     val message: String? = null,
     @SerializedName("error_description")
     val errorDescription: String? = null,
+    @SerializedName("error_code")
+    val errorCode: String? = null,
     val error: String? = null
 ) {
     fun getEffectiveUser(): SupabaseUser? {
