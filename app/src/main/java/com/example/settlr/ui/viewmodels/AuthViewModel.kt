@@ -11,7 +11,6 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
@@ -21,7 +20,6 @@ import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
-import com.example.settlr.data.remote.UpdateUserProfileRequest
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -183,12 +181,17 @@ class AuthViewModel(
     }
 
     /**
-     * Logs in the user with an email or username.
-     * If a username is given, [resolveEmailFromUsername] finds the matching email first.
+     * Logs in the user using their email address and password.
+     * Username-based email lookup is disabled to prevent PII enumeration.
      */
     fun login(identifier: String, password: String) {
-        if (identifier.isBlank() || password.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Wprowadź login/e-mail oraz hasło") }
+        val cleanEmail = identifier.trim()
+        if (cleanEmail.isBlank() || password.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Wprowadź adres e-mail oraz hasło") }
+            return
+        }
+        if (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
+            _uiState.update { it.copy(errorMessage = "Zaloguj się używając adresu e-mail") }
             return
         }
 
@@ -197,21 +200,8 @@ class AuthViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
-                // If user entered a username instead of an email, look up the email first
-                val resolvedEmail = if (!identifier.contains("@")) {
-                    resolveEmailFromUsername(identifier.trim()) ?: run {
-                        // Same message as wrong password, so usernames cannot be probed
-                        _uiState.update {
-                            it.copy(isLoading = false, errorMessage = INVALID_CREDENTIALS_MESSAGE)
-                        }
-                        return@launch
-                    }
-                } else {
-                    identifier.trim()
-                }
-
                 val response = apiService.login(
-                    SupabaseLoginRequest(email = resolvedEmail, password = password)
+                    SupabaseLoginRequest(email = cleanEmail, password = password)
                 )
 
                 if (response.isSuccessful && response.body() != null) {
@@ -646,15 +636,6 @@ class AuthViewModel(
     }
 
     /**
-     * Looks up the login email for a username via the public.email_for_username RPC.
-     * Returns null when the username does not exist; network errors propagate to the caller.
-     */
-    private suspend fun resolveEmailFromUsername(username: String): String? {
-        val response = apiService.emailForUsername(EmailForUsernameRequest(username))
-        return if (response.isSuccessful) response.body() else null
-    }
-
-    /**
      * Extracts a readable error message from Supabase's JSON error response.
      */
     private fun parseErrorMessage(errorJson: String?): String? {
@@ -708,7 +689,7 @@ class AuthViewModel(
     }
 
     companion object {
-        private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail/login lub hasło"
+        private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail lub hasło"
         private const val MIN_PASSWORD_LENGTH = 8
         private val INVALID_REFRESH_ERROR_CODES = setOf(
             "refresh_token_not_found",

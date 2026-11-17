@@ -27,23 +27,33 @@ using (
   public.is_member_of_group(group_id)
 );
 
--- 3. INSERT policy for group_members table:
---    Restricts direct client INSERT to the group creator (initial owner membership).
---    Joining an existing group must go through the rate-limited join_group_by_code(text)
---    RPC or owner/member-authorized add_group_member RPC.
+-- 3. Remove direct INSERT policy on group_members (joining only via RPCs),
+--    and automatically add the group creator as 'owner' on group creation.
 drop policy if exists "Users can join groups" on public.group_members;
-create policy "Users can join groups"
-on public.group_members
-for insert
-to authenticated
-with check (
-  auth.uid() = user_id
-  and exists (
-    select 1 from public.groups g
-    where g.id = group_id
-      and g.created_by = auth.uid()
-  )
-);
+
+create or replace function public.add_group_creator_as_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.created_by is not null then
+    insert into public.group_members (group_id, user_id, role, joined_at)
+    values (new.id, new.created_by, 'owner', now())
+    on conflict (group_id, user_id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.add_group_creator_as_owner() from public, anon, authenticated;
+
+drop trigger if exists trg_groups_add_creator_as_owner on public.groups;
+create trigger trg_groups_add_creator_as_owner
+after insert on public.groups
+for each row
+execute function public.add_group_creator_as_owner();
 
 -- 4. Remove legacy UUID-based join_group(uuid) RPC so revoked invite codes
 --    cannot be bypassed using a group's static UUID.

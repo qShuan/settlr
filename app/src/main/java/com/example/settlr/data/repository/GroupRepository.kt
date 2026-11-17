@@ -63,8 +63,8 @@ class GroupRepository(
                     val userId = request.createdBy ?: SessionManager.currentUserId
                     if (userId != null) {
                         try {
-                            apiService.addGroupMember(
-                                AddGroupMemberRequest(
+                            apiService.addGroupMemberRpc(
+                                AddGroupMemberRpcRequest(
                                     groupId = createdGroup.id,
                                     userId = userId,
                                     role = "owner"

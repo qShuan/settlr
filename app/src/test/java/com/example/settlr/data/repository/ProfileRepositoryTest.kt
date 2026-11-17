@@ -58,13 +58,6 @@ private class FakeProfileApiService : ProfileApiService {
     ): Response<List<UserSearchResultDto>> {
         return getProfileResponse()
     }
-
-    override suspend fun updateUserProfileFields(
-        idFilter: String,
-        request: com.example.settlr.data.remote.UpdateUserProfileRequest
-    ): Response<List<UserSearchResultDto>> {
-        return Response.success(emptyList())
-    }
 }
 
 class ProfileRepositoryTest {

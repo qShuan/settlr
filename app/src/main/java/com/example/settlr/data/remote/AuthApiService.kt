@@ -38,15 +38,6 @@ interface AuthApiService {
         @Body request: SupabaseRefreshTokenRequest
     ): Response<SupabaseAuthResponse>
 
-    /**
-     * Resolves a username to the login email (public.email_for_username, callable by anon).
-     * Body is null when the username does not exist.
-     */
-    @POST("rest/v1/rpc/email_for_username")
-    suspend fun emailForUsername(
-        @Body request: EmailForUsernameRequest
-    ): Response<String?>
-
     @PUT("auth/v1/user")
     suspend fun updateUser(
         @Body request: SupabaseUpdateUserRequest

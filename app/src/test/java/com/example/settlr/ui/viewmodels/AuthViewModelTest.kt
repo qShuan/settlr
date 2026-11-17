@@ -1,7 +1,6 @@
 package com.example.settlr.ui.viewmodels
 
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
@@ -52,11 +51,11 @@ class AuthViewModelTest {
     @Test
     fun login_blankIdentifierOrPassword_setsErrorMessageImmediately() = runTest(testDispatcher) {
         viewModel.login("", "password123")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertFalse(fakeApiService.loginCalled)
 
         viewModel.login("user@settlr.app", "")
-        assertEquals("Wprowadź login/e-mail oraz hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Wprowadź adres e-mail oraz hasło", viewModel.uiState.value.errorMessage)
         assertFalse(fakeApiService.loginCalled)
     }
 
@@ -84,33 +83,12 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun login_withUsername_resolvesEmailFirst_thenLogsIn() = runTest(testDispatcher) {
-        fakeApiService.resolvedEmail = "resolved.user@settlr.app"
-        val user = SupabaseUser(id = "user-2", email = "resolved.user@settlr.app")
-        fakeApiService.loginResult = Response.success(
-            SupabaseAuthResponse(accessToken = "token-user-2", user = user)
-        )
-
+    fun login_withUsernameWithoutAtSign_rejectsWithoutCallingApi() = runTest(testDispatcher) {
         viewModel.login("wiktor", "password")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue(fakeApiService.emailForUsernameCalled)
-        assertEquals("wiktor", fakeApiService.lastEmailForUsernameRequest?.username)
-        assertTrue(fakeApiService.loginCalled)
-        assertEquals("resolved.user@settlr.app", fakeApiService.lastLoginRequest?.email)
-        assertEquals("user-2", viewModel.uiState.value.authenticatedUser?.id)
-    }
-
-    @Test
-    fun login_withUnknownUsername_failsWithGenericInvalidCredentials() = runTest(testDispatcher) {
-        fakeApiService.resolvedEmail = null // username not found
-
-        viewModel.login("unknown_user", "password")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(fakeApiService.emailForUsernameCalled)
         assertFalse(fakeApiService.loginCalled)
-        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Zaloguj się używając adresu e-mail", viewModel.uiState.value.errorMessage)
         assertNull(SessionManager.accessToken)
     }
 
@@ -125,7 +103,7 @@ class AuthViewModelTest {
         viewModel.login("user@settlr.app", "wrong_pass")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertEquals("Nieprawidłowy adres e-mail/login lub hasło", viewModel.uiState.value.errorMessage)
+        assertEquals("Nieprawidłowy adres e-mail lub hasło", viewModel.uiState.value.errorMessage)
         assertNull(viewModel.uiState.value.token)
     }
 
@@ -505,19 +483,16 @@ class FakeAuthApiService : AuthApiService {
     var refreshResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var updateUserResult: Response<SupabaseUser> = Response.success(SupabaseUser())
     var updateAccountProfileResult: Response<Void> = Response.success(null)
-    var resolvedEmail: String? = null
 
     var signUpCalled = false
     var loginCalled = false
     var refreshCalled = false
-    var emailForUsernameCalled = false
     var updateUserCalled = false
     var updateAccountProfileCalled = false
 
     var lastSignUpRequest: SupabaseSignUpRequest? = null
     var lastLoginRequest: SupabaseLoginRequest? = null
     var lastRefreshRequest: SupabaseRefreshTokenRequest? = null
-    var lastEmailForUsernameRequest: EmailForUsernameRequest? = null
     var lastUpdateUserRequest: SupabaseUpdateUserRequest? = null
     var lastUpdateAccountProfileRequest: UpdateAccountProfileRpcRequest? = null
 
@@ -541,12 +516,6 @@ class FakeAuthApiService : AuthApiService {
         refreshCalled = true
         lastRefreshRequest = request
         return refreshResult
-    }
-
-    override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> {
-        emailForUsernameCalled = true
-        lastEmailForUsernameRequest = request
-        return Response.success(resolvedEmail)
     }
 
     override suspend fun updateUser(request: SupabaseUpdateUserRequest): Response<SupabaseUser> {

@@ -90,13 +90,6 @@ class AuthJsonContractTest {
     // ---------- request wire format ----------
 
     @Test
-    fun emailForUsernameRequest_serializesAsPUsername() {
-        val json = JsonParser.parseString(gson.toJson(EmailForUsernameRequest("wiktor"))).asJsonObject
-        assertEquals("wiktor", json.get("p_username").asString)
-        assertFalse(json.has("username"))
-    }
-
-    @Test
     fun signUpRequest_withoutMetadata_omitsDataField() {
         val json = JsonParser.parseString(gson.toJson(SupabaseSignUpRequest("a@b.pl", "pw"))).asJsonObject
         assertEquals("a@b.pl", json.get("email").asString)

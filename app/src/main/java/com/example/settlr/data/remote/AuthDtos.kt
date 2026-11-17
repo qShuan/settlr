@@ -104,8 +104,3 @@ data class SupabaseAuthResponse(
         return message ?: msg ?: errorDescription ?: error
     }
 }
-
-data class EmailForUsernameRequest(
-    @SerializedName("p_username")
-    val username: String
-)

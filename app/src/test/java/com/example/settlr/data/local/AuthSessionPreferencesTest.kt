@@ -1,7 +1,6 @@
 package com.example.settlr.data.local
 
 import com.example.settlr.data.remote.AuthApiService
-import com.example.settlr.data.remote.EmailForUsernameRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
@@ -278,7 +277,6 @@ private class StubRefreshAuthApi : AuthApiService {
         refreshCalled = true
         return refreshResponse()
     }
-    override suspend fun emailForUsername(request: EmailForUsernameRequest): Response<String?> = Response.success(null)
     override suspend fun updateUser(
         request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
     ): Response<com.example.settlr.data.remote.SupabaseUser> =

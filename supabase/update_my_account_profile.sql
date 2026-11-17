@@ -1,6 +1,6 @@
 -- Atomically updates the authenticated user's username/display_name across both
 -- auth.users metadata and public.users, enforcing case-insensitive uniqueness on
--- username so login via email_for_username never diverges.
+-- username.
 -- Email changes are intentionally NOT handled here and must go through
 -- Supabase Auth (PUT /auth/v1/user) with current-password re-authentication and
 -- email verification.
