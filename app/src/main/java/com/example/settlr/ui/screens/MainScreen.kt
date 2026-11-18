@@ -549,6 +549,14 @@ fun MainScreen(
                         }
                     )
                 }
+                NavDestination.SETTLEMENTS -> {
+                    SettlementsScreen(
+                        modifier = Modifier.padding(padding),
+                        onGroupsRefreshed = {
+                            groupViewModel.loadGroups(silent = true)
+                        }
+                    )
+                }
                 else -> {
                     Box(
                         modifier = Modifier
