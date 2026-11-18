@@ -443,18 +443,31 @@ fun MainScreen(
                     modifier = modifier,
                     containerColor = Background,
         topBar = {
-            if (selected == NavDestination.GROUPS) {
-                GroupDashboardTopBar(
-                    userInitials = userInitials,
-                    avatarBitmap = avatarBitmap,
-                    onAddGroupClick = {
-                        showCreateGroupSheet = true
-                    },
-                    onJoinQrClick = handleJoinQrClick,
-                    onProfileClick = {
-                        selected = NavDestination.PROFILE
-                    }
-                )
+            when (selected) {
+                NavDestination.GROUPS -> {
+                    GroupDashboardTopBar(
+                        userInitials = userInitials,
+                        avatarBitmap = avatarBitmap,
+                        onAddGroupClick = {
+                            showCreateGroupSheet = true
+                        },
+                        onJoinQrClick = handleJoinQrClick,
+                        onProfileClick = {
+                            selected = NavDestination.PROFILE
+                        }
+                    )
+                }
+                NavDestination.ACTIVITY -> {
+                    ActivityTopBar(
+                        userInitials = userInitials,
+                        avatarBitmap = avatarBitmap,
+                        onNotificationsClick = { /* TODO */ },
+                        onProfileClick = {
+                            selected = NavDestination.PROFILE
+                        }
+                    )
+                }
+                else -> {}
             }
         },
         bottomBar = {
@@ -547,6 +560,14 @@ fun MainScreen(
                         onFriendsClick = {
                             showFriendsScreen = true
                         }
+                    )
+                }
+                NavDestination.ACTIVITY -> {
+                    ActivityScreen(
+                        modifier = Modifier.padding(padding),
+                        groups = groupsList,
+                        profileSettings = profileSettings,
+                        isLoading = groupUiState.isLoading
                     )
                 }
                 else -> {
