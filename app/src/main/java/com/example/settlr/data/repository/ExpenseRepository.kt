@@ -9,12 +9,19 @@ import com.example.settlr.data.remote.CreateExpenseRpcRequest
 import com.example.settlr.data.remote.CreateExpenseItemParam
 import com.example.settlr.data.remote.CreateExpensePayerParam
 import com.example.settlr.data.remote.CreateExpenseSplitParam
+import com.example.settlr.data.remote.CreateSettlementRequest
 import com.example.settlr.data.remote.ExpenseApiService
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
 import com.example.settlr.data.remote.SettlementDto
+import com.example.settlr.data.remote.UpdateSettlementRequest
 import com.google.gson.JsonParser
 import retrofit2.Response
+import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Saves and reads group expenses in Supabase.
@@ -86,6 +93,97 @@ class ExpenseRepository(
         }
     }
 
+    /** Fetches all settlements (both pending and completed) for the given groups. */
+    suspend fun getAllSettlements(groupIds: List<String>): Result<List<SettlementDto>> {
+        if (groupIds.isEmpty()) return Result.success(emptyList())
+        return try {
+            val response = apiService.getAllSettlements("in.(${groupIds.joinToString(",")})")
+            if (response.isSuccessful) {
+                Result.success(response.body() ?: emptyList())
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd pobierania rozliczeń")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Creates a settlement row between two members. */
+    suspend fun recordSettlement(
+        groupId: String,
+        fromUserId: String,
+        toUserId: String,
+        amount: Double,
+        currency: String = "PLN",
+        note: String? = null,
+        isSettled: Boolean = true
+    ): Result<SettlementDto> {
+        return try {
+            val nowUtc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date())
+
+            val request = CreateSettlementRequest(
+                groupId = groupId,
+                fromUserId = fromUserId,
+                toUserId = toUserId,
+                amount = BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.HALF_UP),
+                currency = currency,
+                status = if (isSettled) "settled" else "pending",
+                note = note,
+                settledAt = if (isSettled) nowUtc else null
+            )
+            val response = apiService.createSettlement(request)
+            if (response.isSuccessful) {
+                val created = response.body()?.firstOrNull()
+                if (created != null) {
+                    Result.success(created)
+                } else {
+                    Result.failure(Exception("Brak danych rozliczenia w odpowiedzi serwera"))
+                }
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd rejestracji rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Approves a pending settlement. */
+    suspend fun approveSettlement(settlementId: String): Result<Unit> {
+        return try {
+            val nowUtc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date())
+            val request = UpdateSettlementRequest(
+                status = "settled",
+                settledAt = nowUtc
+            )
+            val response = apiService.updateSettlement("eq.$settlementId", request)
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd zatwierdzania rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Rejects (deletes) a pending settlement. */
+    suspend fun rejectSettlement(settlementId: String): Result<Unit> {
+        return try {
+            val response = apiService.deleteSettlement("eq.$settlementId")
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd odrzucania rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     /** The group's default split, or null when none is stored (or it uses a method that cannot be a default). */
     suspend fun getGroupSplitRule(groupId: String): Result<GroupSplitRule?> {
         return try {
@@ -129,6 +227,9 @@ class ExpenseRepository(
         val code = json?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
         if (code == "PGRST202" || (response.code() == 404 && raw.contains("create_expense"))) {
             return "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase."
+        }
+        if (raw.contains("Could not choose the best candidate function") || raw.contains("42725")) {
+            return "Wykryto konflikt wersji funkcji create_expense w Supabase. Uruchom w Supabase SQL Editor: DROP FUNCTION IF EXISTS public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text);"
         }
         return json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString
             ?: "$fallback (kod ${response.code()})"
