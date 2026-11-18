@@ -2,8 +2,10 @@ package com.example.settlr.data.remote
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Query
 
@@ -24,6 +26,33 @@ interface ExpenseApiService {
     suspend fun getSettledSettlements(
         @Query(value = "group_id", encoded = true) groupIdFilter: String
     ): Response<List<SettlementDto>>
+
+    /** All settlements (settled and pending) for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
+    @GET("rest/v1/settlements?select=*&order=created_at.desc")
+    suspend fun getAllSettlements(
+        @Query(value = "group_id", encoded = true) groupIdFilter: String
+    ): Response<List<SettlementDto>>
+
+    /** Creates a settlement row (settled or pending). */
+    @POST("rest/v1/settlements")
+    @Headers("Prefer: return=representation")
+    suspend fun createSettlement(
+        @Body request: CreateSettlementRequest
+    ): Response<List<SettlementDto>>
+
+    /** Updates a settlement (e.g. approve a pending settlement). */
+    @PATCH("rest/v1/settlements")
+    @Headers("Prefer: return=representation")
+    suspend fun updateSettlement(
+        @Query(value = "id", encoded = true) idFilter: String,
+        @Body request: UpdateSettlementRequest
+    ): Response<List<SettlementDto>>
+
+    /** Deletes a settlement (e.g. reject a pending settlement). */
+    @DELETE("rest/v1/settlements")
+    suspend fun deleteSettlement(
+        @Query(value = "id", encoded = true) idFilter: String
+    ): Response<Void>
 
     /** The default split rule of the group matched by [groupIdFilter] (eq.id); empty when none is set. */
     @GET("rest/v1/group_split_rules?select=*")

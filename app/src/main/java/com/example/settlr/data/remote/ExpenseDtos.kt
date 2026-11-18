@@ -101,7 +101,24 @@ data class SettlementDto(
     @SerializedName("to_user_id") val toUserId: String,
     val amount: BigDecimal,
     val currency: String? = null,
+    val status: String? = null,
     val note: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("settled_at") val settledAt: String? = null
+)
+
+data class CreateSettlementRequest(
+    @SerializedName("group_id") val groupId: String,
+    @SerializedName("from_user_id") val fromUserId: String,
+    @SerializedName("to_user_id") val toUserId: String,
+    val amount: BigDecimal,
+    val currency: String = "PLN",
+    val status: String = "settled",
+    val note: String? = null,
+    @SerializedName("settled_at") val settledAt: String? = null
+)
+
+data class UpdateSettlementRequest(
+    val status: String,
     @SerializedName("settled_at") val settledAt: String? = null
 )
