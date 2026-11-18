@@ -19,7 +19,8 @@ data class GroupDashboardState(
     val memberUserIds: List<String> = emptyList(),
     val createdBy: String? = null,
     val rawInviteCode: String? = null,
-    val currentUserRole: String = "member"
+    val currentUserRole: String = "member",
+    val members: List<GroupMemberItem> = emptyList()
 )
 
 val GroupDashboardState.isCurrentUserOwner: Boolean

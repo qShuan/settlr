@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
@@ -88,14 +89,23 @@ class GroupViewModel(
         val currentUserId = SessionManager.currentUserId
         val otherUsers = (
             expenses.flatMap { expense -> expense.paidCents().keys + expense.splits.orEmpty().map { it.userId } } +
-                settlements.flatMap { listOf(it.fromUserId, it.toUserId) }
+                settlements.flatMap { listOf(it.fromUserId, it.toUserId) } +
+                groups.flatMap { it.memberUserIds }
             ).filter { it != currentUserId }
         val names = repository.getUserDisplayNames(otherUsers)
         val today = currentEpochDay()
         val expensesByGroup = expenses.groupBy { it.groupId }
         val settlementsByGroup = settlements.groupBy { it.groupId }
         return groups.map { group ->
-            group.withExpenses(
+            val resolvedMembers = group.members.map { m ->
+                val memberName = if (m.userId == currentUserId) "Ty" else names[m.userId] ?: m.name.ifBlank { "Nowy członek" }
+                m.copy(
+                    name = memberName,
+                    initials = com.example.settlr.data.remote.extractInitials(memberName),
+                    joinedAt = formatExpenseDate(m.joinedAt, today).ifBlank { m.joinedAt }
+                )
+            }
+            group.copy(members = resolvedMembers).withExpenses(
                 expensesByGroup[group.id].orEmpty(), currentUserId, names, today,
                 settlements = settlementsByGroup[group.id].orEmpty()
             )

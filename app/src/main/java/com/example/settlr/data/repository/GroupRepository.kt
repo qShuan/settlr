@@ -708,6 +708,17 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         currentUserId != null -> members?.firstOrNull { it.userId == currentUserId }?.role?.lowercase() ?: "member"
         else -> "member"
     }
+    val memberItems = members?.map { m ->
+        GroupMemberItem(
+            userId = m.userId,
+            name = "",
+            detail = "",
+            initials = "",
+            role = m.role ?: "member",
+            isCurrentUser = m.userId == currentUserId,
+            joinedAt = m.joinedAt
+        )
+    }.orEmpty()
 
     return GroupDashboardState(
         id = id,
@@ -725,7 +736,8 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         memberUserIds = userIds,
         createdBy = createdBy,
         rawInviteCode = inviteCode,
-        currentUserRole = resolvedRole
+        currentUserRole = resolvedRole,
+        members = memberItems
     )
 }
 
