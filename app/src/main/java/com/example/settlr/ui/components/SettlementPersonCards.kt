@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.data.model.outgoingPendingCents
+import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.ui.theme.AccentGreen
@@ -64,8 +66,11 @@ import com.example.settlr.ui.theme.TextWhite
 internal fun CreditorPersonCard(
     person: SettlementPersonItem,
     isExpanded: Boolean,
+    processingSettlementIds: Set<String>,
     onToggleExpand: () -> Unit,
-    onSettleClick: () -> Unit
+    onSettleClick: () -> Unit,
+    onApproveSettlement: (String) -> Unit,
+    onRejectSettlement: (String) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -150,6 +155,25 @@ internal fun CreditorPersonCard(
                 }
             }
 
+            // This person may also have paid the user in another group: approve it here too
+            PendingApprovalBanners(
+                person = person,
+                processingSettlementIds = processingSettlementIds,
+                onApproveSettlement = onApproveSettlement,
+                onRejectSettlement = onRejectSettlement
+            )
+
+            // Payments the user already sent to this person; they do not change the balance until approved
+            val outgoingPendingCents = person.outgoingPendingCents
+            if (outgoingPendingCents > 0L) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+
             // Expandable breakdown by group
             AnimatedVisibility(
                 visible = isExpanded,
@@ -218,9 +242,11 @@ internal fun CreditorPersonCard(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Single action button
+                    // Single action button; disabled when pending payments already cover the whole debt
+                    val canSettle = person.payableGroups().isNotEmpty()
                     Button(
                         onClick = onSettleClick,
+                        enabled = canSettle,
                         colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
@@ -228,7 +254,7 @@ internal fun CreditorPersonCard(
                             .height(44.dp)
                     ) {
                         Text(
-                            text = "Ureguluj",
+                            text = if (canSettle) "Ureguluj" else "Spłata czeka na zatwierdzenie",
                             color = DarkBtnText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -239,6 +265,7 @@ internal fun CreditorPersonCard(
         }
     }
 }
+
 /**
  * Person card when someone is in debt with user.
  * Supports expandable group breakdown (with green + / red -) and pending settlement confirmation.
@@ -247,6 +274,7 @@ internal fun CreditorPersonCard(
 internal fun DebtorPersonCard(
     person: SettlementPersonItem,
     isExpanded: Boolean,
+    processingSettlementIds: Set<String>,
     onToggleExpand: () -> Unit,
     onRemindClick: () -> Unit,
     onApproveSettlement: (String) -> Unit,
@@ -355,83 +383,12 @@ internal fun DebtorPersonCard(
             }
 
             // Pending settlement confirmation banner(s)
-            val pendingList = person.pendingSettlements
-            if (pendingList.isNotEmpty()) {
-                pendingList.forEach { pending ->
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
-                            .padding(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Payments,
-                                contentDescription = null,
-                                tint = AccentGreen,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            val methodNote = pending.note?.takeIf { it.isNotBlank() } ?: "w gotówce"
-                            val pendingCurrency = pending.currency ?: person.currency
-                            val formattedPendingAmount = formatMoney(decimalToCents(pending.amount), pendingCurrency)
-                            Text(
-                                text = "${person.name} oznaczył(a) oddanie $formattedPendingAmount ($methodNote)",
-                                color = TextWhite,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { onApproveSettlement(pending.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .weight(1.3f)
-                                    .height(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = null,
-                                    tint = DarkBtnText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Zatwierdź odbiór",
-                                    color = DarkBtnText,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            Button(
-                                onClick = { onRejectSettlement(pending.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                            ) {
-                                Text(
-                                    text = "Odrzuć",
-                                    color = TextSecondary,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            PendingApprovalBanners(
+                person = person,
+                processingSettlementIds = processingSettlementIds,
+                onApproveSettlement = onApproveSettlement,
+                onRejectSettlement = onRejectSettlement
+            )
 
             // Expandable section with groups breakdown
             AnimatedVisibility(
@@ -550,6 +507,100 @@ internal fun DebtorPersonCard(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Payments [SettlementPersonItem.pendingSettlements] the person sent to the current user, each with
+ * approve / reject buttons. Shown on both card types, because a person can owe the user in one group
+ * while the user owes them more in another.
+ */
+@Composable
+private fun PendingApprovalBanners(
+    person: SettlementPersonItem,
+    processingSettlementIds: Set<String>,
+    onApproveSettlement: (String) -> Unit,
+    onRejectSettlement: (String) -> Unit
+) {
+    val pendingList = person.pendingSettlements
+    if (pendingList.isNotEmpty()) {
+        pendingList.forEach { pending ->
+            val isProcessing = processingSettlementIds.contains(pending.id)
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardInnerBg)
+                    .padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Payments,
+                        contentDescription = null,
+                        tint = AccentGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val methodNote = pending.note?.takeIf { it.isNotBlank() } ?: "w gotówce"
+                    val pendingCurrency = pending.currency ?: person.currency
+                    val formattedPendingAmount = formatMoney(decimalToCents(pending.amount), pendingCurrency)
+                    Text(
+                        text = "${person.name} oznaczył(a) oddanie $formattedPendingAmount ($methodNote)",
+                        color = TextWhite,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onApproveSettlement(pending.id) },
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = DarkBtnText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Zatwierdź odbiór",
+                            color = DarkBtnText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Button(
+                        onClick = { onRejectSettlement(pending.id) },
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                    ) {
+                        Text(
+                            text = "Odrzuć",
+                            color = TextSecondary,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

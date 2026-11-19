@@ -71,6 +71,31 @@ fun SettlementsScreen(
         }
     }
 
+    val approveSettlement: (String) -> Unit = { settlementId ->
+        viewModel.approveSettlement(
+            settlementId = settlementId,
+            onSuccess = {
+                onGroupsRefreshed()
+                Toast.makeText(context, "Zatwierdzono odbiór spłaty!", Toast.LENGTH_SHORT).show()
+            },
+            onError = { error ->
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    val rejectSettlement: (String) -> Unit = { settlementId ->
+        viewModel.rejectSettlement(
+            settlementId = settlementId,
+            onSuccess = {
+                onGroupsRefreshed()
+                Toast.makeText(context, "Odrzucono rozliczenie", Toast.LENGTH_SHORT).show()
+            },
+            onError = { error ->
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -86,9 +111,13 @@ fun SettlementsScreen(
                 mattersCount = uiState.totalMattersCount,
                 isRefreshing = uiState.isRefreshing,
                 onRefreshClick = {
-                    viewModel.loadSettlements(silent = true)
+                    // Confirm only once fresh data is shown; a failure shows the error card instead
+                    viewModel.loadSettlements(silent = true) { loaded ->
+                        if (loaded) {
+                            Toast.makeText(context, "Odświeżono rozliczenia", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     onGroupsRefreshed()
-                    Toast.makeText(context, "Odświeżono rozliczenia", Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -179,6 +208,7 @@ fun SettlementsScreen(
                 CreditorPersonCard(
                     person = person,
                     isExpanded = isExpanded,
+                    processingSettlementIds = uiState.processingSettlementIds,
                     onToggleExpand = {
                         expandedPersonIds = if (isExpanded) {
                             expandedPersonIds - person.userId
@@ -188,7 +218,9 @@ fun SettlementsScreen(
                     },
                     onSettleClick = {
                         settlingPerson = person
-                    }
+                    },
+                    onApproveSettlement = approveSettlement,
+                    onRejectSettlement = rejectSettlement
                 )
             }
         }
@@ -222,6 +254,7 @@ fun SettlementsScreen(
                 DebtorPersonCard(
                     person = person,
                     isExpanded = isExpanded,
+                    processingSettlementIds = uiState.processingSettlementIds,
                     onToggleExpand = {
                         expandedPersonIds = if (isExpanded) {
                             expandedPersonIds - person.userId
@@ -236,30 +269,8 @@ fun SettlementsScreen(
                             Toast.LENGTH_SHORT
                         ).show()
                     },
-                    onApproveSettlement = { settlementId ->
-                        viewModel.approveSettlement(
-                            settlementId = settlementId,
-                            onSuccess = {
-                                onGroupsRefreshed()
-                                Toast.makeText(context, "Zatwierdzono odbiór spłaty!", Toast.LENGTH_SHORT).show()
-                            },
-                            onError = { error ->
-                                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    },
-                    onRejectSettlement = { settlementId ->
-                        viewModel.rejectSettlement(
-                            settlementId = settlementId,
-                            onSuccess = {
-                                onGroupsRefreshed()
-                                Toast.makeText(context, "Odrzucono rozliczenie", Toast.LENGTH_SHORT).show()
-                            },
-                            onError = { error ->
-                                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
+                    onApproveSettlement = approveSettlement,
+                    onRejectSettlement = rejectSettlement
                 )
             }
         }
@@ -271,8 +282,7 @@ fun SettlementsScreen(
     }
 
     // Modal sheet to settle debts: splits across groups, clamps max amount
-    if (settlingPerson != null) {
-        val targetPerson = settlingPerson!!
+    settlingPerson?.let { targetPerson ->
         SettleUpBottomSheet(
             person = targetPerson,
             paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
