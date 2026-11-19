@@ -28,8 +28,31 @@ data class SettlementPersonItem(
     val groupBreakdowns: List<GroupDebtBreakdown> = emptyList(),
     /** Every payment from this person waiting for the current user's approval (possibly from several groups). */
     val pendingSettlements: List<SettlementDto> = emptyList(),
+    /** Payments the current user already sent to this person that still wait for their approval. */
+    val outgoingPendingSettlements: List<SettlementDto> = emptyList(),
     val isReminded: Boolean = false
 )
+
+/** Cents the current user already sent to this person that still wait for their approval. */
+val SettlementPersonItem.outgoingPendingCents: Long
+    get() = outgoingPendingSettlements.sumOf { decimalToCents(it.amount) }
+
+/**
+ * Groups in which the current user still has to pay this person, with the debt reduced by payments
+ * already waiting for approval in that group (amountCents stays negative). Groups that are fully
+ * covered by pending payments are left out, so the same debt cannot be paid twice.
+ */
+fun SettlementPersonItem.payableGroups(): List<GroupDebtBreakdown> {
+    val pendingByGroup = outgoingPendingSettlements
+        .groupBy { it.groupId }
+        .mapValues { (_, settlements) -> settlements.sumOf { decimalToCents(it.amount) } }
+    return groupBreakdowns
+        .filter { it.amountCents < 0L }
+        .mapNotNull { group ->
+            val remainingCents = -group.amountCents - (pendingByGroup[group.groupId] ?: 0L)
+            if (remainingCents > 0L) group.copy(amountCents = -remainingCents) else null
+        }
+}
 
 /**
  * BLIK phone number and IBAN of the person being paid, loaded from Supabase for the settle-up sheet.
@@ -61,7 +84,9 @@ data class SettlementsDashboardState(
     val isSubmittingSettlement: Boolean = false,
     val selectedCurrency: String = "PLN",
     val availableCurrencies: List<String> = listOf("PLN"),
-    val recipientPaymentDetails: RecipientPaymentDetails? = null
+    val recipientPaymentDetails: RecipientPaymentDetails? = null,
+    /** Ids of pending settlements being approved or rejected right now (their buttons are disabled). */
+    val processingSettlementIds: Set<String> = emptySet()
 ) {
     val totalMattersCount: Int
         get() = debtorsCount + creditorsCount
