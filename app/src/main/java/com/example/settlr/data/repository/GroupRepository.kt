@@ -2,6 +2,8 @@ package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.resolveMemberName
+import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.AddGroupMemberRequest
 import com.example.settlr.data.remote.AddGroupMemberRpcRequest
 import com.example.settlr.data.remote.ApiClient
@@ -531,7 +533,7 @@ class GroupRepository(
                     val profile = profilesMap[member.userId]
                     val isYou = member.userId == currentUserId
                     val isOwner = member.role == "owner" || member.userId == groupDto.createdBy
-                    val name = if (isYou) "Ty" else (profile?.bestName ?: "Użytkownik ${member.userId.take(6)}")
+                    val name = resolveMemberName(member.userId, currentUserId, profile?.bestName)
                     val detail = if (isYou) {
                         if (isOwner) "Administrator (Ty)" else "Członek grupy (Ty)"
                     } else {
@@ -552,7 +554,8 @@ class GroupRepository(
                             isCurrentUser = isYou,
                             canRemove = canRemove,
                             canEditRole = canEditRole,
-                            joinedAt = member.joinedAt
+                            joinedAt = member.joinedAt,
+                            rawJoinedAt = member.joinedAt
                         )
                     )
                 }
@@ -569,7 +572,8 @@ class GroupRepository(
                         isCurrentUser = isYou,
                         canRemove = false,
                         canEditRole = false,
-                        joinedAt = groupDto.createdAt
+                        joinedAt = groupDto.createdAt,
+                        rawJoinedAt = groupDto.createdAt
                     )
                 )
             }
@@ -709,14 +713,16 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         else -> "member"
     }
     val memberItems = members?.map { m ->
+        val memberName = resolveMemberName(m.userId, currentUserId)
         GroupMemberItem(
             userId = m.userId,
-            name = "",
-            detail = "",
-            initials = "",
+            name = memberName,
+            detail = if (m.userId == currentUserId) "Członek grupy (Ty)" else "Członek grupy",
+            initials = extractInitials(memberName),
             role = m.role ?: "member",
             isCurrentUser = m.userId == currentUserId,
-            joinedAt = m.joinedAt
+            joinedAt = m.joinedAt,
+            rawJoinedAt = m.joinedAt
         )
     }.orEmpty()
 
