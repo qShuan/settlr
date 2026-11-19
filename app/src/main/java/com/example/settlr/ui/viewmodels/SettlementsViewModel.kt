@@ -17,6 +17,8 @@ import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.data.repository.netBalanceCents
 import com.example.settlr.data.repository.paidCents
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +47,9 @@ class SettlementsViewModel(
     private val remindedUserIds = mutableSetOf<String>()
     private var _userSelectedCurrency: String? = null
 
+    /** The running load; a newer load cancels it so stale results never overwrite fresh ones. */
+    private var loadJob: Job? = null
+
     /**
      * Allows user to explicitly select which currency to view and settle.
      */
@@ -58,9 +63,12 @@ class SettlementsViewModel(
 
     /**
      * Loads all groups, expenses, and settlements for the current user and calculates cross-group balances.
+     * Cancels a load that is still running. [onLoaded] receives true when fresh data was shown and
+     * false when loading failed; it is not called for a load cancelled by a newer one.
      */
-    fun loadSettlements(silent: Boolean = false) {
-        viewModelScope.launch {
+    fun loadSettlements(silent: Boolean = false, onLoaded: ((Boolean) -> Unit)? = null) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             if (!silent) {
                 _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             } else {
@@ -76,10 +84,14 @@ class SettlementsViewModel(
                         errorMessage = "Brak aktywnej sesji użytkownika"
                     )
                 }
+                onLoaded?.invoke(false)
                 return@launch
             }
 
             val groupsResult = groupRepository.getGroups()
+            // Repositories turn every exception into Result.failure, including the cancellation by a
+            // newer load: stop here instead of reporting it as an error or overwriting newer data.
+            ensureActive()
             groupsResult.fold(
                 onSuccess = { groups ->
                     if (groups.isEmpty()) {
@@ -99,6 +111,7 @@ class SettlementsViewModel(
                                 availableCurrencies = listOf("PLN")
                             )
                         }
+                        onLoaded?.invoke(true)
                         return@fold
                     }
 
@@ -116,6 +129,7 @@ class SettlementsViewModel(
                     // A failed fetch must not look like "everyone is settled": report it instead
                     val expensesResult = expenseRepository.getExpenses(groupIds)
                     val settlementsResult = expenseRepository.getAllSettlements(groupIds)
+                    ensureActive()
                     val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
                     if (fetchError != null) {
                         _uiState.update {
@@ -125,6 +139,7 @@ class SettlementsViewModel(
                                 errorMessage = "Błąd pobierania danych rozliczeń: ${fetchError.localizedMessage ?: "nieznany błąd"}"
                             )
                         }
+                        onLoaded?.invoke(false)
                         return@fold
                     }
                     val expenses = expensesResult.getOrThrow()
@@ -137,6 +152,7 @@ class SettlementsViewModel(
                         ).filter { it != currentUserId }.distinct()
 
                     val profilesMap = groupRepository.getUsersByIdsMap(otherUserIds)
+                    ensureActive()
 
                     // Map expenses and settlements by group ID
                     val expensesByGroup = expenses.groupBy { it.groupId }
@@ -169,10 +185,15 @@ class SettlementsViewModel(
                         }
                     }
 
-                    // Check for pending settlements directed to current user for active groups
-                    val pendingSettlementsByFromUser = settlements
-                        .filter { it.isPending && it.toUserId == currentUserId && activeGroupIds.contains(it.groupId) }
+                    // Pending settlements in active groups: sent to the current user (to approve)
+                    // and sent by the current user (already paid, waiting for the other person)
+                    val activePending = settlements.filter { it.isPending && activeGroupIds.contains(it.groupId) }
+                    val pendingSettlementsByFromUser = activePending
+                        .filter { it.toUserId == currentUserId }
                         .groupBy { it.fromUserId }
+                    val outgoingPendingByToUser = activePending
+                        .filter { it.fromUserId == currentUserId }
+                        .groupBy { it.toUserId }
 
                     val allCandidateUserIds = (breakdownsByUser.keys + pendingSettlementsByFromUser.keys).distinct()
 
@@ -198,6 +219,7 @@ class SettlementsViewModel(
                             currency = effectiveCurrency,
                             groupBreakdowns = breakdowns,
                             pendingSettlements = userPendingList,
+                            outgoingPendingSettlements = outgoingPendingByToUser[userId].orEmpty(),
                             isReminded = remindedUserIds.contains(userId)
                         )
 
@@ -208,8 +230,11 @@ class SettlementsViewModel(
                         }
                     }
 
-                    // Sort mustPay: largest debt first (most negative)
-                    mustPay.sortBy { it.totalBalanceCents }
+                    // Sort mustPay: payments to approve first, then largest debt first (most negative)
+                    mustPay.sortWith(
+                        compareByDescending<SettlementPersonItem> { it.pendingSettlements.isNotEmpty() }
+                            .thenBy { it.totalBalanceCents }
+                    )
                     // Sort waitingForReturn: pending confirmations first, then largest credit first
                     waitingForReturn.sortWith(
                         compareByDescending<SettlementPersonItem> { it.pendingSettlements.isNotEmpty() }
@@ -236,6 +261,7 @@ class SettlementsViewModel(
                             availableCurrencies = availableCurrencies
                         )
                     }
+                    onLoaded?.invoke(true)
                 },
                 onFailure = { error ->
                     _uiState.update {
@@ -245,6 +271,7 @@ class SettlementsViewModel(
                             errorMessage = "Błąd pobierania danych rozliczeń: ${error.localizedMessage ?: "nieznany błąd"}"
                         )
                     }
+                    onLoaded?.invoke(false)
                 }
             )
         }
@@ -340,8 +367,10 @@ class SettlementsViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (!startProcessing(settlementId)) return
         viewModelScope.launch {
             val result = expenseRepository.approveSettlement(settlementId)
+            finishProcessing(settlementId)
             result.fold(
                 onSuccess = {
                     loadSettlements(silent = true)
@@ -362,8 +391,10 @@ class SettlementsViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (!startProcessing(settlementId)) return
         viewModelScope.launch {
             val result = expenseRepository.rejectSettlement(settlementId)
+            finishProcessing(settlementId)
             result.fold(
                 onSuccess = {
                     loadSettlements(silent = true)
@@ -374,6 +405,17 @@ class SettlementsViewModel(
                 }
             )
         }
+    }
+
+    /** Marks [settlementId] as being processed; false when an approve/reject for it is already running. */
+    private fun startProcessing(settlementId: String): Boolean {
+        if (_uiState.value.processingSettlementIds.contains(settlementId)) return false
+        _uiState.update { it.copy(processingSettlementIds = it.processingSettlementIds + settlementId) }
+        return true
+    }
+
+    private fun finishProcessing(settlementId: String) {
+        _uiState.update { it.copy(processingSettlementIds = it.processingSettlementIds - settlementId) }
     }
 
     /**
