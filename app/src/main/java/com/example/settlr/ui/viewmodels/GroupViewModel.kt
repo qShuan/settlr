@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.currentEpochDay
 import com.example.settlr.data.model.formatExpenseDate
+import com.example.settlr.data.model.resolveMemberName
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
@@ -98,11 +99,15 @@ class GroupViewModel(
         val settlementsByGroup = settlements.groupBy { it.groupId }
         return groups.map { group ->
             val resolvedMembers = group.members.map { m ->
-                val memberName = if (m.userId == currentUserId) "Ty" else names[m.userId] ?: m.name.ifBlank { "Nowy członek" }
+                val memberName = resolveMemberName(
+                    userId = m.userId,
+                    currentUserId = currentUserId,
+                    knownName = m.name,
+                    displayNames = names
+                )
                 m.copy(
                     name = memberName,
-                    initials = com.example.settlr.data.remote.extractInitials(memberName),
-                    joinedAt = formatExpenseDate(m.joinedAt, today).ifBlank { m.joinedAt }
+                    initials = com.example.settlr.data.remote.extractInitials(memberName)
                 )
             }
             group.copy(members = resolvedMembers).withExpenses(
