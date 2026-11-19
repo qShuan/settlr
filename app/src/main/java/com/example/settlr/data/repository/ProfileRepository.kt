@@ -4,10 +4,14 @@ import android.content.Context
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.remote.ApiClient
+import com.example.settlr.data.remote.GetPaymentDetailsRpcRequest
+import com.example.settlr.data.remote.PaymentDetailsDto
 import com.example.settlr.data.remote.ProfileApiService
+import com.example.settlr.data.remote.SavePaymentDetailsRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseConfig
 import com.example.settlr.data.remote.UpdateAvatarUrlRequest
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -22,7 +26,9 @@ import java.util.concurrent.TimeUnit
  */
 class ProfileRepository(
     private val apiService: ProfileApiService = ApiClient.profileApiService,
-    private val downloadBytes: suspend (String) -> ByteArray? = ::defaultDownloadBytes
+    private val downloadBytes: suspend (String) -> ByteArray? = ::defaultDownloadBytes,
+    /** Dispatcher for network calls; tests pass their own so they can wait for the result. */
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 
     /**
@@ -33,7 +39,7 @@ class ProfileRepository(
         localFile: File,
         userId: String? = SessionManager.currentUserId,
         timestampMillis: Long = System.currentTimeMillis()
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(ioDispatcher) {
         if (userId.isNullOrBlank()) {
             return@withContext Result.failure(IllegalStateException("Brak zalogowanego użytkownika"))
         }
@@ -82,7 +88,7 @@ class ProfileRepository(
     /**
      * Fetches the user's remote avatar_url from public.users.
      */
-    suspend fun fetchRemoteAvatarUrl(userId: String): Result<String?> = withContext(Dispatchers.IO) {
+    suspend fun fetchRemoteAvatarUrl(userId: String): Result<String?> = withContext(ioDispatcher) {
         try {
             val response = apiService.getUserProfile(idFilter = "eq.$userId")
             if (!response.isSuccessful) {
@@ -125,6 +131,68 @@ class ProfileRepository(
             avatarUrl = remoteUrl,
             avatarVersion = currentSettings.avatarVersion + 1
         )
+    }
+
+    /** Saves the current user's BLIK phone number and IBAN in Supabase (empty string clears a value). */
+    suspend fun savePaymentDetails(phoneNumber: String, iban: String): Result<Unit> = withContext(ioDispatcher) {
+        try {
+            val response = apiService.saveMyPaymentDetails(
+                SavePaymentDetailsRpcRequest(phoneNumber = phoneNumber.trim(), iban = iban.trim())
+            )
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                val errorText = response.errorBody()?.string().orEmpty()
+                Result.failure(Exception("Błąd zapisu danych do spłaty (${response.code()}): $errorText"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Payment details of [userId], or null when they have not stored any
+     * (or the current user shares no group with them).
+     */
+    suspend fun fetchPaymentDetails(userId: String): Result<PaymentDetailsDto?> = withContext(ioDispatcher) {
+        try {
+            val response = apiService.getPaymentDetails(GetPaymentDetailsRpcRequest(userId))
+            if (response.isSuccessful) {
+                Result.success(response.body()?.firstOrNull())
+            } else {
+                Result.failure(Exception("Nie udało się pobrać danych do spłaty (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Aligns the locally cached phone number and IBAN with Supabase. Stored remote values win;
+     * when nothing is stored remotely yet, local values (saved before the cloud sync existed) are uploaded.
+     * Returns updated settings when the local copy changed, null otherwise.
+     */
+    suspend fun syncPaymentDetailsWithCloud(
+        context: Context,
+        userId: String,
+        currentSettings: UserProfileSettings
+    ): UserProfileSettings? {
+        val remote = fetchPaymentDetails(userId).getOrElse { return null }
+        if (remote == null) {
+            if (currentSettings.phoneNumber.isNotBlank() || currentSettings.iban.isNotBlank()) {
+                savePaymentDetails(currentSettings.phoneNumber, currentSettings.iban)
+            }
+            return null
+        }
+
+        val remotePhone = remote.phoneNumber.orEmpty()
+        val remoteIban = remote.iban.orEmpty()
+        if (remotePhone == currentSettings.phoneNumber && remoteIban == currentSettings.iban) {
+            return null
+        }
+        UserProfilePreferences.savePhoneNumber(context, userId, remotePhone)
+        UserProfilePreferences.saveIban(context, userId, remoteIban)
+        return currentSettings.copy(phoneNumber = remotePhone, iban = remoteIban)
     }
 
     companion object {

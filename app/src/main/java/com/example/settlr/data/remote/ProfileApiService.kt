@@ -20,6 +20,23 @@ data class UpdateAvatarUrlRequest(
     val avatarUrl: String?
 )
 
+/** Body of RPC POST /rest/v1/rpc/save_my_payment_details (see supabase/payment_details.sql). */
+data class SavePaymentDetailsRpcRequest(
+    @SerializedName("p_phone_number") val phoneNumber: String,
+    @SerializedName("p_iban") val iban: String
+)
+
+/** Body of RPC POST /rest/v1/rpc/get_payment_details. */
+data class GetPaymentDetailsRpcRequest(
+    @SerializedName("p_user_id") val userId: String
+)
+
+/** BLIK phone number and IBAN of a user; empty strings when not set. */
+data class PaymentDetailsDto(
+    @SerializedName("phone_number") val phoneNumber: String? = null,
+    val iban: String? = null
+)
+
 /**
  * Retrofit endpoints for Supabase Storage avatar uploads and public.users profile sync.
  */
@@ -53,5 +70,15 @@ interface ProfileApiService {
         @Query(value = "id", encoded = true) idFilter: String,
         @Query("select") select: String = "id,username,email,display_name,avatar_url"
     ): Response<List<UserSearchResultDto>>
+
+    /** Stores the current user's BLIK phone number and IBAN. */
+    @POST("rest/v1/rpc/save_my_payment_details")
+    suspend fun saveMyPaymentDetails(@Body request: SavePaymentDetailsRpcRequest): Response<Void>
+
+    /**
+     * Payment details of a user; empty when nothing is stored or the caller shares no group with them.
+     */
+    @POST("rest/v1/rpc/get_payment_details")
+    suspend fun getPaymentDetails(@Body request: GetPaymentDetailsRpcRequest): Response<List<PaymentDetailsDto>>
 }
 

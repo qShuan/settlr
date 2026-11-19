@@ -148,7 +148,7 @@ fun MainScreen(
         }
     }
 
-    // Sync the user's avatar from Supabase Storage / public.users when the signed-in user changes
+    // Sync the user's avatar and payment details with Supabase when the signed-in user changes
     LaunchedEffect(currentUser?.id) {
         val uid = currentUser?.id
         if (!uid.isNullOrBlank()) {
@@ -159,6 +159,14 @@ fun MainScreen(
             )
             if (synced != null) {
                 profileSettings = synced
+            }
+            val paymentSynced = profileRepository.syncPaymentDetailsWithCloud(
+                context = context,
+                userId = uid,
+                currentSettings = profileSettings
+            )
+            if (paymentSynced != null) {
+                profileSettings = paymentSynced
             }
         }
     }

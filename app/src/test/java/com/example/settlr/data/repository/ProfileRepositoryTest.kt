@@ -1,6 +1,9 @@
 package com.example.settlr.data.repository
 
+import com.example.settlr.data.remote.GetPaymentDetailsRpcRequest
+import com.example.settlr.data.remote.PaymentDetailsDto
 import com.example.settlr.data.remote.ProfileApiService
+import com.example.settlr.data.remote.SavePaymentDetailsRpcRequest
 import com.example.settlr.data.remote.SupabaseConfig
 import com.example.settlr.data.remote.UpdateAvatarUrlRequest
 import com.example.settlr.data.remote.UserSearchResultDto
@@ -57,6 +60,18 @@ private class FakeProfileApiService : ProfileApiService {
         select: String
     ): Response<List<UserSearchResultDto>> {
         return getProfileResponse()
+    }
+
+    var paymentDetailsResponse: () -> Response<List<PaymentDetailsDto>> = { Response.success(emptyList()) }
+    val savedPaymentDetails = mutableListOf<SavePaymentDetailsRpcRequest>()
+
+    override suspend fun saveMyPaymentDetails(request: SavePaymentDetailsRpcRequest): Response<Void> {
+        savedPaymentDetails += request
+        return Response.success(null)
+    }
+
+    override suspend fun getPaymentDetails(request: GetPaymentDetailsRpcRequest): Response<List<PaymentDetailsDto>> {
+        return paymentDetailsResponse()
     }
 }
 

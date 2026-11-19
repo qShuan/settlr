@@ -185,6 +185,22 @@ fun ProfileScreen(
         }
     }
 
+    // Phone number and IBAN are shown to people settling debts with this user, so they live in Supabase too
+    val savePaymentDetailsToCloud: (String, String, String) -> Unit = { phone, iban, successMessage ->
+        coroutineScope.launch {
+            profileRepository.savePaymentDetails(phone, iban).fold(
+                onSuccess = { Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show() },
+                onFailure = { error ->
+                    Toast.makeText(
+                        context,
+                        "Zapisano lokalnie, błąd chmury: ${error.localizedMessage ?: "spróbuj ponownie"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            )
+        }
+    }
+
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showIbanSheet by remember { mutableStateOf(false) }
     var showPhoneSheet by remember { mutableStateOf(false) }
@@ -892,13 +908,13 @@ fun ProfileScreen(
                 UserProfilePreferences.saveIban(context, userId, normalizedIban)
                 updateSettings(effectiveSettings.copy(iban = normalizedIban))
                 showIbanSheet = false
-                Toast.makeText(context, "Zapisano numer konta", Toast.LENGTH_SHORT).show()
+                savePaymentDetailsToCloud(effectiveSettings.phoneNumber, normalizedIban, "Zapisano numer konta")
             },
             onClearIban = {
                 UserProfilePreferences.saveIban(context, userId, "")
                 updateSettings(effectiveSettings.copy(iban = ""))
                 showIbanSheet = false
-                Toast.makeText(context, "Usunięto numer konta", Toast.LENGTH_SHORT).show()
+                savePaymentDetailsToCloud(effectiveSettings.phoneNumber, "", "Usunięto numer konta")
             }
         )
     }
@@ -911,13 +927,13 @@ fun ProfileScreen(
                 UserProfilePreferences.savePhoneNumber(context, userId, formattedPhone)
                 updateSettings(effectiveSettings.copy(phoneNumber = formattedPhone))
                 showPhoneSheet = false
-                Toast.makeText(context, "Zapisano numer telefonu", Toast.LENGTH_SHORT).show()
+                savePaymentDetailsToCloud(formattedPhone, effectiveSettings.iban, "Zapisano numer telefonu")
             },
             onClearPhone = {
                 UserProfilePreferences.savePhoneNumber(context, userId, "")
                 updateSettings(effectiveSettings.copy(phoneNumber = ""))
                 showPhoneSheet = false
-                Toast.makeText(context, "Usunięto numer telefonu", Toast.LENGTH_SHORT).show()
+                savePaymentDetailsToCloud("", effectiveSettings.iban, "Usunięto numer telefonu")
             }
         )
     }
