@@ -108,15 +108,19 @@ data class SettlementDto(
 )
 
 /**
- * Request body for RPC POST /rest/v1/rpc/record_settlement.
- * The payer is always the authenticated user and the row is always created as pending.
+ * Request body for RPC POST /rest/v1/rpc/record_settlements.
+ * The payer is always the authenticated user, every row is created as pending in its group's
+ * currency, and either all [items] are saved or none.
  */
-data class RecordSettlementRpcRequest(
-    @SerializedName("p_group_id") val groupId: String,
+data class RecordSettlementsRpcRequest(
     @SerializedName("p_to_user_id") val toUserId: String,
-    @SerializedName("p_amount") val amount: BigDecimal,
-    @SerializedName("p_currency") val currency: String = "PLN",
+    @SerializedName("p_items") val items: List<RecordSettlementItemParam>,
     @SerializedName("p_note") val note: String? = null
+)
+
+data class RecordSettlementItemParam(
+    @SerializedName("group_id") val groupId: String,
+    val amount: BigDecimal
 )
 
 /** Request body for settlement action RPCs (/rest/v1/rpc/approve_settlement, /rest/v1/rpc/reject_settlement). */

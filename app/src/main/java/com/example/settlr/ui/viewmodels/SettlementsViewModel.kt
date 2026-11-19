@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
+import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.SettlementsDashboardState
 import com.example.settlr.data.model.centsToDecimal
@@ -11,6 +12,7 @@ import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.data.repository.netBalanceCents
 import com.example.settlr.data.repository.paidCents
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,8 @@ data class GroupSettlementItem(
  */
 class SettlementsViewModel(
     private val expenseRepository: ExpenseRepository = ExpenseRepository(),
-    private val groupRepository: GroupRepository = GroupRepository()
+    private val groupRepository: GroupRepository = GroupRepository(),
+    private val profileRepository: ProfileRepository = ProfileRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettlementsDashboardState())
@@ -108,8 +111,22 @@ class SettlementsViewModel(
                     }
 
                     val groupIds = groups.map { it.id }
-                    val expenses = expenseRepository.getExpenses(groupIds).getOrDefault(emptyList())
-                    val settlements = expenseRepository.getAllSettlements(groupIds).getOrDefault(emptyList())
+                    // A failed fetch must not look like "everyone is settled": report it instead
+                    val expensesResult = expenseRepository.getExpenses(groupIds)
+                    val settlementsResult = expenseRepository.getAllSettlements(groupIds)
+                    val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
+                    if (fetchError != null) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                errorMessage = "Błąd pobierania danych rozliczeń: ${fetchError.localizedMessage ?: "nieznany błąd"}"
+                            )
+                        }
+                        return@fold
+                    }
+                    val expenses = expensesResult.getOrThrow()
+                    val settlements = settlementsResult.getOrThrow()
 
                     // Collect all other users involved in expenses or settlements
                     val otherUserIds = (
@@ -234,13 +251,14 @@ class SettlementsViewModel(
     }
 
     /**
-     * Records multiple pending settlements across different groups (splits debt across groups).
+     * Records pending settlements across different groups (splits debt across groups) in one
+     * all-or-nothing call, so a failure never leaves part of the payment saved.
      * Each one waits for [toUserId] to approve it; the debtor cannot mark a debt as paid alone.
+     * The currency of every settlement is taken from its group on the server.
      */
     fun recordSettlements(
         items: List<GroupSettlementItem>,
         toUserId: String,
-        currency: String = "PLN",
         note: String? = null,
         onSuccess: () -> Unit,
         onError: (String) -> Unit
@@ -258,32 +276,60 @@ class SettlementsViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingSettlement = true) }
-            var firstError: String? = null
-            val groupsById = _uiState.value.allGroups.associateBy { it.id }
+            val amountsByGroupId = validItems
+                .groupBy { it.groupId }
+                .mapValues { (_, groupItems) -> centsToDecimal(groupItems.sumOf { it.amountCents }) }
 
-            for (item in validItems) {
-                val groupCurrency = groupsById[item.groupId]?.currency ?: currency
-                val result = expenseRepository.recordSettlement(
-                    groupId = item.groupId,
-                    toUserId = toUserId,
-                    amount = centsToDecimal(item.amountCents),
-                    currency = groupCurrency,
-                    note = note
-                )
-                if (result.isFailure) {
-                    firstError = result.exceptionOrNull()?.localizedMessage ?: "Błąd zapisu rozliczenia"
-                    break
-                }
-            }
+            val result = expenseRepository.recordSettlements(
+                toUserId = toUserId,
+                amountsByGroupId = amountsByGroupId,
+                note = note
+            )
 
             _uiState.update { it.copy(isSubmittingSettlement = false) }
             loadSettlements(silent = true)
-            if (firstError != null) {
-                onError(firstError)
-            } else {
-                onSuccess()
+            result.fold(
+                onSuccess = { onSuccess() },
+                onFailure = { error -> onError(error.localizedMessage ?: "Błąd zapisu rozliczenia") }
+            )
+        }
+    }
+
+    /**
+     * Loads the BLIK phone number and IBAN of [userId] (the person being paid) from Supabase.
+     */
+    fun loadRecipientPaymentDetails(userId: String) {
+        _uiState.update { it.copy(recipientPaymentDetails = RecipientPaymentDetails(userId = userId)) }
+        viewModelScope.launch {
+            val result = profileRepository.fetchPaymentDetails(userId)
+            _uiState.update { state ->
+                // The sheet may have been closed or opened for someone else in the meantime
+                if (state.recipientPaymentDetails?.userId != userId) return@update state
+                val details = result.fold(
+                    onSuccess = { dto ->
+                        RecipientPaymentDetails(
+                            userId = userId,
+                            isLoading = false,
+                            phoneNumber = dto?.phoneNumber.orEmpty().trim(),
+                            iban = dto?.iban.orEmpty().trim()
+                        )
+                    },
+                    onFailure = {
+                        RecipientPaymentDetails(
+                            userId = userId,
+                            isLoading = false,
+                            errorMessage = "Nie udało się pobrać danych do spłaty"
+                        )
+                    }
+                )
+                state.copy(recipientPaymentDetails = details)
             }
         }
+    }
+
+    /** Forgets the recipient's payment details when the settle-up sheet closes. */
+    fun clearRecipientPaymentDetails() {
+        _uiState.update { it.copy(recipientPaymentDetails = null) }
     }
 
     /**

@@ -32,6 +32,18 @@ data class SettlementPersonItem(
 )
 
 /**
+ * BLIK phone number and IBAN of the person being paid, loaded from Supabase for the settle-up sheet.
+ * Empty strings mean the person has not provided the value.
+ */
+data class RecipientPaymentDetails(
+    val userId: String,
+    val isLoading: Boolean = true,
+    val phoneNumber: String = "",
+    val iban: String = "",
+    val errorMessage: String? = null
+)
+
+/**
  * Complete UI state for the Settlements tab.
  */
 data class SettlementsDashboardState(
@@ -48,7 +60,8 @@ data class SettlementsDashboardState(
     val allGroups: List<GroupDashboardState> = emptyList(),
     val isSubmittingSettlement: Boolean = false,
     val selectedCurrency: String = "PLN",
-    val availableCurrencies: List<String> = listOf("PLN")
+    val availableCurrencies: List<String> = listOf("PLN"),
+    val recipientPaymentDetails: RecipientPaymentDetails? = null
 ) {
     val totalMattersCount: Int
         get() = debtorsCount + creditorsCount

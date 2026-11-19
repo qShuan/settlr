@@ -12,7 +12,8 @@ import com.example.settlr.data.remote.CreateExpenseSplitParam
 import com.example.settlr.data.remote.ExpenseApiService
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
-import com.example.settlr.data.remote.RecordSettlementRpcRequest
+import com.example.settlr.data.remote.RecordSettlementItemParam
+import com.example.settlr.data.remote.RecordSettlementsRpcRequest
 import com.example.settlr.data.remote.SettlementActionRpcRequest
 import com.example.settlr.data.remote.SettlementDto
 import com.google.gson.JsonParser
@@ -106,27 +107,26 @@ class ExpenseRepository(
     }
 
     /**
-     * Records a payment of [amount] from the current user to [toUserId] via the record_settlement RPC.
-     * The server always stores it as pending; only [toUserId] can approve or reject it.
+     * Records payments from the current user to [toUserId] (amount per group id) via the
+     * record_settlements RPC in a single transaction: either every settlement is saved or none.
+     * The server always stores them as pending; only [toUserId] can approve or reject them.
      */
-    suspend fun recordSettlement(
-        groupId: String,
+    suspend fun recordSettlements(
         toUserId: String,
-        amount: BigDecimal,
-        currency: String = "PLN",
+        amountsByGroupId: Map<String, BigDecimal>,
         note: String? = null
-    ): Result<SettlementDto> {
+    ): Result<List<SettlementDto>> {
         return try {
-            val request = RecordSettlementRpcRequest(
-                groupId = groupId,
+            val request = RecordSettlementsRpcRequest(
                 toUserId = toUserId,
-                amount = amount.setScale(2, RoundingMode.HALF_UP),
-                currency = currency,
+                items = amountsByGroupId.map { (groupId, amount) ->
+                    RecordSettlementItemParam(groupId, amount.setScale(2, RoundingMode.HALF_UP))
+                },
                 note = note
             )
-            val response = apiService.recordSettlementRpc(request)
+            val response = apiService.recordSettlementsRpc(request)
             val created = response.body()
-            if (response.isSuccessful && created != null) {
+            if (response.isSuccessful && !created.isNullOrEmpty()) {
                 Result.success(created)
             } else if (response.isSuccessful) {
                 Result.failure(Exception("Brak danych rozliczenia w odpowiedzi serwera"))
@@ -208,7 +208,7 @@ class ExpenseRepository(
         }
         val code = json?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
         if (code == "PGRST202" || (response.code() == 404 && raw.contains("create_expense"))) {
-            return "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase."
+            return "Brak funkcji create_expense w Supabase. Uruchom skrypty 'supabase/expenses.sql' i 'supabase/advanced_split_rules.sql' w panelu Supabase."
         }
         if (raw.contains("Could not choose the best candidate function") || raw.contains("42725")) {
             return "Wykryto konflikt wersji funkcji create_expense w Supabase. Uruchom skrypt 'supabase/fix_create_expense_overloads.sql' w panelu Supabase."

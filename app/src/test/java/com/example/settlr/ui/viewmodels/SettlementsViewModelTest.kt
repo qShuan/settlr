@@ -2,16 +2,19 @@ package com.example.settlr.ui.viewmodels
 
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.ExpenseSplitDto
-import com.example.settlr.data.remote.RecordSettlementRpcRequest
+import com.example.settlr.data.remote.PaymentDetailsDto
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SettlementActionRpcRequest
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.fakes.FakeExpenseApiService
 import com.example.settlr.fakes.FakeGroupApiService
+import com.example.settlr.fakes.FakeProfileApiService
 import com.example.settlr.fakes.groupDto
+import com.example.settlr.fakes.jsonError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -21,7 +24,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,6 +39,7 @@ class SettlementsViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val groupApi = FakeGroupApiService()
     private val expenseApi = FakeExpenseApiService()
+    private val profileApi = FakeProfileApiService()
     private lateinit var viewModel: SettlementsViewModel
 
     @Before
@@ -42,7 +48,8 @@ class SettlementsViewModelTest {
         SessionManager.setSession("token", "me")
         viewModel = SettlementsViewModel(
             expenseRepository = ExpenseRepository(expenseApi),
-            groupRepository = GroupRepository(groupApi)
+            groupRepository = GroupRepository(groupApi),
+            profileRepository = ProfileRepository(profileApi, ioDispatcher = dispatcher)
         )
     }
 
@@ -117,6 +124,32 @@ class SettlementsViewModelTest {
     }
 
     @Test
+    fun loadSettlements_expensesFetchFails_setsErrorInsteadOfEmptyLists() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        expenseApi.getResult = { jsonError(500, "{}") }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertNotNull(state.errorMessage)
+        assertFalse(state.isLoading)
+    }
+
+    @Test
+    fun loadSettlements_settlementsFetchFails_setsError() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        expenseApi.allSettlementsResult = { jsonError(500, "{}") }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
     fun recordSettlements_cash_sendsPendingRpcWithAmountInCents() = runTest(dispatcher) {
         val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
         groupApi.groups = { Response.success(listOf(group)) }
@@ -124,22 +157,9 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         var successCalled = false
-        expenseApi.recordSettlementRpcResult = { req ->
-            assertEquals(BigDecimal("35.00"), req.amount)
-            assertEquals("PLN", req.currency)
-            assertEquals("u1", req.toUserId)
-            Response.success(
-                SettlementDto(
-                    id = "s1", groupId = req.groupId, fromUserId = "me", toUserId = req.toUserId,
-                    amount = req.amount, currency = req.currency, status = "pending"
-                )
-            )
-        }
-
         viewModel.recordSettlements(
             items = listOf(GroupSettlementItem(groupId = "g1", amountCents = 3500L)),
             toUserId = "u1",
-            currency = "PLN",
             note = "Gotówka",
             onSuccess = { successCalled = true },
             onError = {}
@@ -147,68 +167,64 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(successCalled)
-        assertEquals(1, expenseApi.recordSettlementRpcRequests.size)
+        assertEquals(1, expenseApi.recordSettlementsRpcRequests.size)
+        val request = expenseApi.recordSettlementsRpcRequests.first()
+        assertEquals("u1", request.toUserId)
+        assertEquals("Gotówka", request.note)
+        assertEquals(1, request.items.size)
+        assertEquals("g1", request.items.first().groupId)
+        assertEquals(BigDecimal("35.00"), request.items.first().amount)
     }
 
     @Test
-    fun recordSettlements_blik_sendsPendingRpc() = runTest(dispatcher) {
-        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
-        groupApi.groups = { Response.success(listOf(group)) }
+    fun recordSettlements_severalGroups_sentInOneAtomicRequest() = runTest(dispatcher) {
+        val groupA = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        val groupB = groupDto("g2", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(groupA, groupB)) }
         viewModel.loadSettlements()
         advanceUntilIdle()
 
-        var successCalled = false
-        expenseApi.recordSettlementRpcResult = { req ->
-            assertEquals("BLIK", req.note)
-            Response.success(
-                SettlementDto(
-                    id = "s1", groupId = req.groupId, fromUserId = "me", toUserId = req.toUserId,
-                    amount = req.amount, currency = req.currency, status = "pending"
-                )
-            )
-        }
-
         viewModel.recordSettlements(
-            items = listOf(GroupSettlementItem(groupId = "g1", amountCents = 5000L)),
+            items = listOf(
+                GroupSettlementItem(groupId = "g1", amountCents = 5000L),
+                GroupSettlementItem(groupId = "g2", amountCents = 1999L)
+            ),
             toUserId = "u1",
-            currency = "PLN",
             note = "BLIK",
-            onSuccess = { successCalled = true },
-            onError = {}
-        )
-        advanceUntilIdle()
-
-        assertTrue(successCalled)
-        assertEquals(1, expenseApi.recordSettlementRpcRequests.size)
-    }
-
-    @Test
-    fun recordSettlements_usesGroupCurrencyInsteadOfFallback() = runTest(dispatcher) {
-        val groupEur = groupDto("g_eur", currency = "EUR", memberIds = listOf("me", "u1"))
-        groupApi.groups = { Response.success(listOf(groupEur)) }
-        viewModel.loadSettlements()
-        advanceUntilIdle()
-
-        expenseApi.recordSettlementRpcResult = { req ->
-            assertEquals("EUR", req.currency)
-            Response.success(
-                SettlementDto(
-                    id = "s1", groupId = req.groupId, fromUserId = "me", toUserId = req.toUserId,
-                    amount = req.amount, currency = "EUR", status = "pending"
-                )
-            )
-        }
-
-        viewModel.recordSettlements(
-            items = listOf(GroupSettlementItem(groupId = "g_eur", amountCents = 2500L)),
-            toUserId = "u1",
-            currency = "PLN", // Caller mistakenly passed PLN, but group is EUR
             onSuccess = {},
             onError = {}
         )
         advanceUntilIdle()
 
-        assertEquals("EUR", expenseApi.recordSettlementRpcRequests.first().currency)
+        assertEquals(1, expenseApi.recordSettlementsRpcRequests.size)
+        val amounts = expenseApi.recordSettlementsRpcRequests.first().items.associate { it.groupId to it.amount }
+        assertEquals(mapOf("g1" to BigDecimal("50.00"), "g2" to BigDecimal("19.99")), amounts)
+    }
+
+    @Test
+    fun recordSettlements_rpcFails_reportsErrorWithoutSuccess() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        expenseApi.recordSettlementsRpcResult = {
+            jsonError(400, """{"message":"Odbiorca nie jest członkiem tej grupy"}""")
+        }
+
+        var successCalled = false
+        var error: String? = null
+        viewModel.recordSettlements(
+            items = listOf(GroupSettlementItem(groupId = "g1", amountCents = 2500L)),
+            toUserId = "u1",
+            onSuccess = { successCalled = true },
+            onError = { error = it }
+        )
+        advanceUntilIdle()
+
+        assertFalse(successCalled)
+        assertEquals("Odbiorca nie jest członkiem tej grupy", error)
+        assertFalse(viewModel.uiState.value.isSubmittingSettlement)
     }
 
     @Test
@@ -300,5 +316,36 @@ class SettlementsViewModelTest {
 
         assertTrue(success)
         assertEquals("s_to_reject", rejectedId)
+    }
+
+    @Test
+    fun loadRecipientPaymentDetails_readsPhoneAndIbanFromSupabase() = runTest(dispatcher) {
+        profileApi.paymentDetailsResult = {
+            Response.success(listOf(PaymentDetailsDto(phoneNumber = "+48 501 234 567", iban = "PL61109010140000071219812874")))
+        }
+
+        viewModel.loadRecipientPaymentDetails("u2")
+        advanceUntilIdle()
+
+        val details = viewModel.uiState.value.recipientPaymentDetails
+        assertNotNull(details)
+        assertEquals("u2", details?.userId)
+        assertEquals("+48 501 234 567", details?.phoneNumber)
+        assertEquals("PL61109010140000071219812874", details?.iban)
+        assertFalse(details?.isLoading ?: true)
+        assertEquals("u2", profileApi.paymentDetailsRequests.single().userId)
+    }
+
+    @Test
+    fun loadRecipientPaymentDetails_failure_setsErrorAndClearRemovesDetails() = runTest(dispatcher) {
+        profileApi.paymentDetailsResult = { jsonError(500, "{}") }
+
+        viewModel.loadRecipientPaymentDetails("u2")
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.uiState.value.recipientPaymentDetails?.errorMessage)
+
+        viewModel.clearRecipientPaymentDetails()
+        assertNull(viewModel.uiState.value.recipientPaymentDetails)
     }
 }

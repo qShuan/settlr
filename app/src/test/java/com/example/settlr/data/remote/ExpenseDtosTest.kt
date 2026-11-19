@@ -104,21 +104,25 @@ class ExpenseDtosTest {
     }
 
     @Test
-    fun recordSettlementRpcRequest_serializesCorrectly() {
-        val req = RecordSettlementRpcRequest(
-            groupId = "g1",
+    fun recordSettlementsRpcRequest_serializesCorrectly() {
+        val req = RecordSettlementsRpcRequest(
             toUserId = "u2",
-            amount = BigDecimal("45.50"),
-            currency = "PLN",
+            items = listOf(
+                RecordSettlementItemParam(groupId = "g1", amount = BigDecimal("45.50")),
+                RecordSettlementItemParam(groupId = "g2", amount = BigDecimal("4.05"))
+            ),
             note = "Obiad"
         )
         val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
-        assertEquals("g1", json.get("p_group_id").asString)
         assertEquals("u2", json.get("p_to_user_id").asString)
-        assertEquals("45.50", json.get("p_amount").asString)
-        assertEquals("PLN", json.get("p_currency").asString)
         assertEquals("Obiad", json.get("p_note").asString)
+        val items = json.getAsJsonArray("p_items")
+        assertEquals(2, items.size())
+        assertEquals("g1", items[0].asJsonObject.get("group_id").asString)
+        assertEquals("45.50", items[0].asJsonObject.get("amount").asString)
+        assertEquals("4.05", items[1].asJsonObject.get("amount").asString)
         assertFalse(json.has("p_is_settled"))
+        assertFalse(json.has("p_currency"))
     }
 
     @Test

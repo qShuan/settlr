@@ -11,22 +11,28 @@ import com.example.settlr.data.remote.GroupApiService
 import com.example.settlr.data.remote.GroupDto
 import com.example.settlr.data.remote.GroupMemberDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
+import com.example.settlr.data.remote.GetPaymentDetailsRpcRequest
 import com.example.settlr.data.remote.GetUsersByIdsRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcRequest
 import com.example.settlr.data.remote.JoinGroupByCodeRpcResponse
 import com.example.settlr.data.remote.ManageInviteCodeRpcRequest
 import com.example.settlr.data.remote.ManageInviteCodeRpcResponse
+import com.example.settlr.data.remote.PaymentDetailsDto
+import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
-import com.example.settlr.data.remote.RecordSettlementRpcRequest
+import com.example.settlr.data.remote.SavePaymentDetailsRpcRequest
+import com.example.settlr.data.remote.RecordSettlementsRpcRequest
 import com.example.settlr.data.remote.SearchUsersRpcRequest
 import com.example.settlr.data.remote.SettlementActionRpcRequest
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.UpdateGroupMemberRoleRequest
 import com.example.settlr.data.remote.UpdateGroupMemberRoleRpcRequest
+import com.example.settlr.data.remote.UpdateAvatarUrlRequest
 import com.example.settlr.data.remote.UpdateGroupRequest
 import com.example.settlr.data.remote.UserSearchResultDto
 import kotlinx.coroutines.CompletableDeferred
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
@@ -69,12 +75,14 @@ class FakeExpenseApiService : ExpenseApiService {
         return allSettlementsResult()
     }
 
-    var recordSettlementRpcResult: (RecordSettlementRpcRequest) -> Response<SettlementDto> = { req ->
+    var recordSettlementsRpcResult: (RecordSettlementsRpcRequest) -> Response<List<SettlementDto>> = { req ->
         Response.success(
-            SettlementDto(
-                id = "fake-settlement", groupId = req.groupId, fromUserId = "fake-from", toUserId = req.toUserId,
-                amount = req.amount, currency = req.currency, status = "pending", note = req.note
-            )
+            req.items.mapIndexed { index, item ->
+                SettlementDto(
+                    id = "fake-settlement-$index", groupId = item.groupId, fromUserId = "fake-from",
+                    toUserId = req.toUserId, amount = item.amount, status = "pending", note = req.note
+                )
+            }
         )
     }
     var approveSettlementRpcResult: (SettlementActionRpcRequest) -> Response<SettlementDto> = { req ->
@@ -84,13 +92,13 @@ class FakeExpenseApiService : ExpenseApiService {
     }
     var rejectSettlementRpcResult: (SettlementActionRpcRequest) -> Response<Boolean> = { Response.success(true) }
 
-    val recordSettlementRpcRequests = mutableListOf<RecordSettlementRpcRequest>()
+    val recordSettlementsRpcRequests = mutableListOf<RecordSettlementsRpcRequest>()
     val approveSettlementRpcRequests = mutableListOf<SettlementActionRpcRequest>()
     val rejectSettlementRpcRequests = mutableListOf<SettlementActionRpcRequest>()
 
-    override suspend fun recordSettlementRpc(request: RecordSettlementRpcRequest): Response<SettlementDto> {
-        recordSettlementRpcRequests += request
-        return recordSettlementRpcResult(request)
+    override suspend fun recordSettlementsRpc(request: RecordSettlementsRpcRequest): Response<List<SettlementDto>> {
+        recordSettlementsRpcRequests += request
+        return recordSettlementsRpcResult(request)
     }
 
     override suspend fun approveSettlementRpc(request: SettlementActionRpcRequest): Response<SettlementDto> {
@@ -198,3 +206,29 @@ fun groupDto(id: String, name: String = "🏔️ Tatry", currency: String = "PLN
         updatedAt = null,
         members = memberIds.map { GroupMemberDto(groupId = id, userId = it, role = if (it == owner) "owner" else "member", joinedAt = null) }
     )
+
+/** Scriptable [ProfileApiService] for the payment-details RPCs (avatar endpoints succeed with no data). */
+class FakeProfileApiService : ProfileApiService {
+    var paymentDetailsResult: (GetPaymentDetailsRpcRequest) -> Response<List<PaymentDetailsDto>> = { Response.success(emptyList()) }
+    val paymentDetailsRequests = mutableListOf<GetPaymentDetailsRpcRequest>()
+    val savedPaymentDetails = mutableListOf<SavePaymentDetailsRpcRequest>()
+
+    override suspend fun uploadAvatar(userId: String, imageBody: RequestBody, upsert: String): Response<Void> =
+        Response.success(null)
+
+    override suspend fun updateUserAvatarUrl(idFilter: String, request: UpdateAvatarUrlRequest): Response<List<UserSearchResultDto>> =
+        Response.success(emptyList())
+
+    override suspend fun getUserProfile(idFilter: String, select: String): Response<List<UserSearchResultDto>> =
+        Response.success(emptyList())
+
+    override suspend fun saveMyPaymentDetails(request: SavePaymentDetailsRpcRequest): Response<Void> {
+        savedPaymentDetails += request
+        return Response.success(null)
+    }
+
+    override suspend fun getPaymentDetails(request: GetPaymentDetailsRpcRequest): Response<List<PaymentDetailsDto>> {
+        paymentDetailsRequests += request
+        return paymentDetailsResult(request)
+    }
+}

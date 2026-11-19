@@ -31,11 +31,11 @@ interface ExpenseApiService {
         @Query(value = "group_id", encoded = true) groupIdFilter: String
     ): Response<List<SettlementDto>>
 
-    /** Records a pending settlement from the current user via RPC (see supabase/settlements.sql). */
-    @POST("rest/v1/rpc/record_settlement")
-    suspend fun recordSettlementRpc(
-        @Body request: RecordSettlementRpcRequest
-    ): Response<SettlementDto>
+    /** Records pending settlements from the current user in several groups atomically (see supabase/settlements.sql). */
+    @POST("rest/v1/rpc/record_settlements")
+    suspend fun recordSettlementsRpc(
+        @Body request: RecordSettlementsRpcRequest
+    ): Response<List<SettlementDto>>
 
     /** Approves a pending settlement via RPC. */
     @POST("rest/v1/rpc/approve_settlement")

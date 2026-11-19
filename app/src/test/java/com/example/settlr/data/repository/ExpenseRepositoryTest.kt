@@ -106,7 +106,7 @@ class ExpenseRepositoryTest {
         val message = repository.createExpense(newExpense()).exceptionOrNull()?.message
 
         assertEquals(
-            "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase.",
+            "Brak funkcji create_expense w Supabase. Uruchom skrypty 'supabase/expenses.sql' i 'supabase/advanced_split_rules.sql' w panelu Supabase.",
             message
         )
     }

@@ -81,13 +81,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
+import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
-import com.example.settlr.data.model.formatSignedBalance
+import com.example.settlr.data.model.formatSignedCents
 import com.example.settlr.data.model.parseAmountToCents
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.BadgeGreenBg
@@ -171,6 +172,16 @@ fun SettlementsScreen(
         viewModel.loadSettlements(silent = false)
     }
 
+    // Recipient's BLIK phone / IBAN come from Supabase whenever the settle-up sheet opens
+    LaunchedEffect(settlingPerson?.userId) {
+        val recipientId = settlingPerson?.userId
+        if (recipientId == null) {
+            viewModel.clearRecipientPaymentDetails()
+        } else {
+            viewModel.loadRecipientPaymentDetails(recipientId)
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -191,6 +202,30 @@ fun SettlementsScreen(
                     Toast.makeText(context, "Odświeżono rozliczenia", Toast.LENGTH_SHORT).show()
                 }
             )
+        }
+
+        // Without data an empty list would read as "everyone is settled": show loading or the error instead
+        uiState.errorMessage?.let { error ->
+            item {
+                EmptyStateCard(
+                    message = "Nie udało się pobrać rozliczeń",
+                    subtitle = "$error. Odśwież, aby spróbować ponownie."
+                )
+            }
+            return@LazyColumn
+        }
+        if (uiState.isLoading) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = AccentGreen)
+                }
+            }
+            return@LazyColumn
         }
 
         // Currency selector if multiple currencies exist
@@ -362,13 +397,13 @@ fun SettlementsScreen(
         SettleUpBottomSheet(
             person = targetPerson,
             allGroups = uiState.allGroups,
+            paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
             isSubmitting = uiState.isSubmittingSettlement,
             onDismissRequest = { settlingPerson = null },
-            onSubmitSettlements = { settlementItems, currency, note ->
+            onSubmitSettlements = { settlementItems, note ->
                 viewModel.recordSettlements(
                     items = settlementItems,
                     toUserId = targetPerson.userId,
-                    currency = currency,
                     note = note,
                     onSuccess = {
                         settlingPerson = null
@@ -514,7 +549,6 @@ private fun TotalBalanceHeroCard(
     creditorsCount: Int,
     currency: String = "PLN"
 ) {
-    val totalBalanceDouble = totalBalanceCents / 100.0
     val isPositive = totalBalanceCents > 0
     val isNegative = totalBalanceCents < 0
     val balanceColor = when {
@@ -568,7 +602,7 @@ private fun TotalBalanceHeroCard(
             // Main ammount
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = formatSignedBalance(totalBalanceDouble),
+                    text = formatSignedCents(totalBalanceCents),
                     color = balanceColor,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold
@@ -1449,9 +1483,10 @@ private fun EmptyStateCard(message: String, subtitle: String) {
 private fun SettleUpBottomSheet(
     person: SettlementPersonItem,
     allGroups: List<GroupDashboardState>,
+    paymentDetails: RecipientPaymentDetails?,
     isSubmitting: Boolean,
     onDismissRequest: () -> Unit,
-    onSubmitSettlements: (allocations: List<GroupSettlementItem>, currency: String, note: String?) -> Unit
+    onSubmitSettlements: (allocations: List<GroupSettlementItem>, note: String?) -> Unit
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -1478,15 +1513,17 @@ private fun SettleUpBottomSheet(
     val maxDebtText = centsToDecimal(maxDebtCents).toPlainString()
 
     // Load recipient settings to get phone number (for BLIK) and bank account (IBAN for transfer)
-    val recipientSettings = remember(person.userId) {
-        UserProfilePreferences.load(context, person.userId)
-    }
-    val rawPhone = recipientSettings.phoneNumber.trim()
+    val rawPhone = paymentDetails?.phoneNumber.orEmpty()
     val hasPhone = rawPhone.isNotBlank()
 
-    val rawIban = recipientSettings.iban.trim()
+    val rawIban = paymentDetails?.iban.orEmpty()
     val hasIban = rawIban.isNotBlank()
     val formattedIban = if (hasIban) UserProfilePreferences.formatIbanForInput(rawIban) else ""
+    val missingDetailsText = when {
+        paymentDetails == null || paymentDetails.isLoading -> "Wczytywanie…"
+        paymentDetails.errorMessage != null -> paymentDetails.errorMessage
+        else -> "Użytkownik nie podał informacji"
+    }
 
     var selectedPrimaryGroupId by remember(debtGroups) {
         mutableStateOf(debtGroups.maxByOrNull { Math.abs(it.amountCents) }?.groupId ?: "")
@@ -1641,7 +1678,7 @@ private fun SettleUpBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (hasPhone) rawPhone else "Użytkownik nie podał informacji",
+                                text = if (hasPhone) rawPhone else missingDetailsText,
                                 color = if (hasPhone) TextWhite else TextMuted,
                                 fontSize = 15.sp,
                                 fontWeight = if (hasPhone) FontWeight.Bold else FontWeight.Normal
@@ -1688,7 +1725,7 @@ private fun SettleUpBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (hasIban) formattedIban else "Użytkownik nie podał informacji",
+                                text = if (hasIban) formattedIban else missingDetailsText,
                                 color = if (hasIban) TextWhite else TextMuted,
                                 fontSize = 14.sp,
                                 fontWeight = if (hasIban) FontWeight.Bold else FontWeight.Normal
@@ -1878,11 +1915,7 @@ private fun SettleUpBottomSheet(
 
                     if (itemsToSettle.isNotEmpty()) {
                         // Always pending: the recipient confirms receipt in their Settlements tab
-                        onSubmitSettlements(
-                            itemsToSettle,
-                            person.currency,
-                            note
-                        )
+                        onSubmitSettlements(itemsToSettle, note)
                     }
                 },
                 enabled = canSubmit,
