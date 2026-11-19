@@ -131,4 +131,18 @@ class ExpenseDtosTest {
         val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
         assertEquals("s123", json.get("p_settlement_id").asString)
     }
+
+    @Test
+    fun settlementStatus_onlyPendingIsNotCompleted() {
+        fun settlement(status: String?) = SettlementDto(
+            id = "s", groupId = "g", fromUserId = "a", toUserId = "b", amount = BigDecimal.ONE, status = status
+        )
+
+        assertTrue(settlement("pending").isPending)
+        assertFalse(settlement("pending").isCompleted)
+        assertTrue(settlement("settled").isCompleted)
+        assertFalse(settlement("settled").isPending)
+        // Rows saved before the status column existed count as completed
+        assertTrue(settlement(null).isCompleted)
+    }
 }

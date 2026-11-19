@@ -107,6 +107,17 @@ data class SettlementDto(
     @SerializedName("settled_at") val settledAt: String? = null
 )
 
+/** Value of settlements.status while the recipient has not approved the payment yet. */
+const val SETTLEMENT_STATUS_PENDING = "pending"
+
+/** Waiting for the recipient's approval; does not change balances yet. */
+val SettlementDto.isPending: Boolean
+    get() = status == SETTLEMENT_STATUS_PENDING
+
+/** Approved settlement that counts towards balances (every status other than pending). */
+val SettlementDto.isCompleted: Boolean
+    get() = !isPending
+
 /**
  * Request body for RPC POST /rest/v1/rpc/record_settlements.
  * The payer is always the authenticated user, every row is created as pending in its group's
