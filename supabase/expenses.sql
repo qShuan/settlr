@@ -2,6 +2,10 @@
 -- Expense registration: category + weights columns, cascade deletes, read policies
 -- and the create_expense RPC used by the app.
 -- Requires public.is_member_of_group from supabase/join_group.sql.
+-- IMPORTANT: always run supabase/advanced_split_rules.sql right after this file.
+-- It replaces the 9-argument create_expense below with the current 11-argument one;
+-- leaving both makes PostgREST fail with "Could not choose the best candidate function"
+-- (fix: supabase/fix_create_expense_overloads.sql).
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
 
@@ -48,9 +52,8 @@ using (
   )
 );
 
--- 4. Creates an expense with its splits (and optional payers/items) in a single transaction.
-drop function if exists public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text);
-
+-- 4. Creates an expense with its splits in a single transaction.
+--    p_splits: [{"user_id": uuid, "share_amount": numeric, "share_percent": numeric?, "share_weight": numeric?}, ...]
 create or replace function public.create_expense(
   p_group_id uuid,
   p_title text,
@@ -60,9 +63,7 @@ create or replace function public.create_expense(
   p_split_method text,
   p_splits jsonb,
   p_description text default '',
-  p_category text default 'Inne',
-  p_payers jsonb default null,
-  p_items jsonb default null
+  p_category text default 'Inne'
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
@@ -107,15 +108,18 @@ begin
     raise exception 'Nieobsługiwana waluta: %', p_currency;
   end if;
 
-  if p_split_method not in ('equal', 'exact', 'percent', 'shares', 'adjustment', 'itemized') then
+  if p_split_method not in ('equal', 'exact', 'percent', 'shares') then
     raise exception 'Nieznany sposób podziału: %', p_split_method;
   end if;
 
-  if not public.is_user_in_group(p_group_id, p_paid_by) then
+  if not exists (
+    select 1 from public.group_members where group_id = p_group_id and user_id = p_paid_by
+  ) and not exists (
+    select 1 from public.groups where id = p_group_id and created_by = p_paid_by
+  ) then
     raise exception 'Płacący musi być członkiem grupy';
   end if;
 
-  -- Splits: unique members, non-negative cents, summing to the amount
   if p_splits is null or jsonb_typeof(p_splits) <> 'array' or jsonb_array_length(p_splits) = 0 then
     raise exception 'Podział wydatku jest pusty';
   end if;
@@ -142,91 +146,32 @@ begin
 
   if exists (
     select 1 from jsonb_to_recordset(p_splits) as s(user_id uuid)
-    where not public.is_user_in_group(p_group_id, s.user_id)
+    where not exists (
+      select 1 from public.group_members gm where gm.group_id = p_group_id and gm.user_id = s.user_id
+    ) and not exists (
+      select 1 from public.groups g where g.id = p_group_id and g.created_by = s.user_id
+    )
   ) then
     raise exception 'Wszyscy uczestnicy podziału muszą być członkami grupy';
   end if;
 
-  -- Payers (optional): unique members, positive cents, summing to the amount, including p_paid_by
-  if p_payers is not null then
-    if jsonb_typeof(p_payers) <> 'array' or jsonb_array_length(p_payers) = 0 then
-      raise exception 'Lista płacących jest pusta';
-    end if;
-
-    select count(*), count(distinct p.user_id), sum(p.amount)
-      into v_count, v_distinct, v_sum
-    from jsonb_to_recordset(p_payers) as p(user_id uuid, amount numeric);
-
-    if v_count <> v_distinct then
-      raise exception 'Ta sama osoba występuje na liście płacących więcej niż raz';
-    end if;
-
-    if exists (
-      select 1 from jsonb_to_recordset(p_payers) as p(user_id uuid, amount numeric)
-      where p.user_id is null or p.amount is null or p.amount <= 0 or round(p.amount, 2) <> p.amount
-         or not public.is_user_in_group(p_group_id, p.user_id)
-    ) then
-      raise exception 'Nieprawidłowa wpłata na liście płacących';
-    end if;
-
-    if v_sum <> p_amount then
-      raise exception 'Suma wpłat (%) różni się od kwoty wydatku (%)', v_sum, p_amount;
-    end if;
-
-    if not exists (
-      select 1 from jsonb_to_recordset(p_payers) as p(user_id uuid) where p.user_id = p_paid_by
-    ) then
-      raise exception 'Główny płacący musi być na liście płacących';
-    end if;
-  end if;
-
-  -- Items (itemized split only): positive amounts summing to the amount, each with members
-  if p_split_method = 'itemized' then
-    if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
-      raise exception 'Podział na pozycje wymaga co najmniej jednej pozycji';
-    end if;
-
-    if exists (
-      select 1 from jsonb_to_recordset(p_items) as i(amount numeric, user_ids jsonb)
-      where i.amount is null or i.amount <= 0 or round(i.amount, 2) <> i.amount
-         or i.user_ids is null or jsonb_typeof(i.user_ids) <> 'array' or jsonb_array_length(i.user_ids) = 0
-    ) then
-      raise exception 'Każda pozycja musi mieć kwotę i przypisane osoby';
-    end if;
-
-    select sum(i.amount) into v_sum from jsonb_to_recordset(p_items) as i(amount numeric);
-    if v_sum <> p_amount then
-      raise exception 'Suma pozycji (%) różni się od kwoty wydatku (%)', v_sum, p_amount;
-    end if;
-  elsif p_items is not null then
-    raise exception 'Pozycje są dozwolone tylko przy podziale na pozycje';
-  end if;
-
-  insert into public.expenses (group_id, paid_by, created_by, title, description, amount, currency, split_method, category, items)
+  insert into public.expenses (group_id, paid_by, created_by, title, description, amount, currency, split_method, category)
   values (
     p_group_id, p_paid_by, v_user_id, trim(p_title), coalesce(trim(p_description), ''),
-    p_amount, p_currency, p_split_method, coalesce(nullif(trim(p_category), ''), 'Inne'), p_items
+    p_amount, p_currency, p_split_method, coalesce(nullif(trim(p_category), ''), 'Inne')
   )
   returning id into v_expense_id;
 
-  insert into public.expense_splits (expense_id, user_id, share_amount, share_percent, share_weight, share_adjustment)
-  select v_expense_id, s.user_id, s.share_amount, s.share_percent, s.share_weight, s.share_adjustment
-  from jsonb_to_recordset(p_splits)
-    as s(user_id uuid, share_amount numeric, share_percent numeric, share_weight numeric, share_adjustment numeric);
-
-  if p_payers is not null then
-    insert into public.expense_payers (expense_id, user_id, amount)
-    select v_expense_id, p.user_id, p.amount
-    from jsonb_to_recordset(p_payers) as p(user_id uuid, amount numeric);
-  end if;
+  insert into public.expense_splits (expense_id, user_id, share_amount, share_percent, share_weight)
+  select v_expense_id, s.user_id, s.share_amount, s.share_percent, s.share_weight
+  from jsonb_to_recordset(p_splits) as s(user_id uuid, share_amount numeric, share_percent numeric, share_weight numeric);
 
   return v_expense_id;
 end;
 $$;
 
-revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb) from public, anon;
-grant execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb) to authenticated;
+revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text) from public, anon;
+grant execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text) to authenticated;
 
--- 5. Let PostgREST pick up the new tables, columns and function immediately
-
--- 5. notify pgrst, 'reload schema';
+-- 5. Let PostgREST pick up the new function and columns immediately
+notify pgrst, 'reload schema';
