@@ -18,7 +18,9 @@ import com.example.settlr.data.remote.ManageInviteCodeRpcRequest
 import com.example.settlr.data.remote.ManageInviteCodeRpcResponse
 import com.example.settlr.data.remote.RemoveGroupMemberRpcRequest
 import com.example.settlr.data.remote.SearchUsersRpcRequest
+import com.example.settlr.data.remote.CreateSettlementRequest
 import com.example.settlr.data.remote.SettlementDto
+import com.example.settlr.data.remote.UpdateSettlementRequest
 import com.example.settlr.data.remote.UpdateGroupMemberRoleRequest
 import com.example.settlr.data.remote.UpdateGroupMemberRoleRpcRequest
 import com.example.settlr.data.remote.UpdateGroupRequest
@@ -56,6 +58,36 @@ class FakeExpenseApiService : ExpenseApiService {
     override suspend fun getSettledSettlements(groupIdFilter: String): Response<List<SettlementDto>> {
         settlementFilters += groupIdFilter
         return settlementsResult()
+    }
+
+    var allSettlementsResult: () -> Response<List<SettlementDto>> = { Response.success(emptyList()) }
+    var createSettlementResult: (CreateSettlementRequest) -> Response<List<SettlementDto>> = { Response.success(emptyList()) }
+    var updateSettlementResult: (String, UpdateSettlementRequest) -> Response<List<SettlementDto>> = { _, _ -> Response.success(emptyList()) }
+    var deleteSettlementResult: (String) -> Response<Void> = { Response.success<Void>(null) }
+
+    val allSettlementFilters = mutableListOf<String>()
+    val createSettlementRequests = mutableListOf<CreateSettlementRequest>()
+    val updateSettlementRequests = mutableListOf<Pair<String, UpdateSettlementRequest>>()
+    val deleteSettlementFilters = mutableListOf<String>()
+
+    override suspend fun getAllSettlements(groupIdFilter: String): Response<List<SettlementDto>> {
+        allSettlementFilters += groupIdFilter
+        return allSettlementsResult()
+    }
+
+    override suspend fun createSettlement(request: CreateSettlementRequest): Response<List<SettlementDto>> {
+        createSettlementRequests += request
+        return createSettlementResult(request)
+    }
+
+    override suspend fun updateSettlement(idFilter: String, request: UpdateSettlementRequest): Response<List<SettlementDto>> {
+        updateSettlementRequests += idFilter to request
+        return updateSettlementResult(idFilter, request)
+    }
+
+    override suspend fun deleteSettlement(idFilter: String): Response<Void> {
+        deleteSettlementFilters += idFilter
+        return deleteSettlementResult(idFilter)
     }
 
     var splitRuleResult: () -> Response<List<GroupSplitRuleDto>> = { Response.success(emptyList()) }

@@ -34,9 +34,9 @@ fun GroupDashboardState.withExpenses(
             .filter { currentUserId != null && it.userId == currentUserId }
             .sumOf { decimalToCents(it.shareAmount) }
     }
-    val settledByMe = settlements.filter { currentUserId != null && it.fromUserId == currentUserId && (it.settledAt != null || it.status == "settled") }
+    val settledByMe = settlements.filter { currentUserId != null && it.fromUserId == currentUserId && it.status != "pending" }
         .sumOf { decimalToCents(it.amount) }
-    val settledToMe = settlements.filter { currentUserId != null && it.toUserId == currentUserId && (it.settledAt != null || it.status == "settled") }
+    val settledToMe = settlements.filter { currentUserId != null && it.toUserId == currentUserId && it.status != "pending" }
         .sumOf { decimalToCents(it.amount) }
 
     val items = expenses.sortedByDescending { it.createdAt.orEmpty() }.map { expense ->
@@ -85,9 +85,9 @@ fun calculateParticipantGroupStats(
         }
     }
 
-    val settledByUser = settlements.filter { it.fromUserId == userId && (it.settledAt != null || it.status == "settled") }
+    val settledByUser = settlements.filter { it.fromUserId == userId && it.status != "pending" }
         .sumOf { decimalToCents(it.amount) }
-    val settledToUser = settlements.filter { it.toUserId == userId && (it.settledAt != null || it.status == "settled") }
+    val settledToUser = settlements.filter { it.toUserId == userId && it.status != "pending" }
         .sumOf { decimalToCents(it.amount) }
 
     return ParticipantGroupStats(
@@ -132,7 +132,7 @@ fun netBalanceCents(
         }
     }
     for (settlement in settlements) {
-        if (settlement.settledAt == null && settlement.status != "settled") continue
+        if (settlement.status == "pending") continue
         val cents = decimalToCents(settlement.amount)
         when {
             settlement.fromUserId == currentUserId && settlement.toUserId != currentUserId -> add(settlement.toUserId, cents)
