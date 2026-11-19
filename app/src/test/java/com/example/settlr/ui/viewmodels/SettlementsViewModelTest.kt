@@ -268,24 +268,12 @@ class SettlementsViewModelTest {
         assertEquals(1, state.waitingForReturnList.size)
         val person = state.waitingForReturnList.first()
         assertEquals("Bartek", person.name)
-        assertNotNull(person.pendingSettlement)
-        assertEquals("s_pending", person.pendingSettlement?.id)
         assertEquals(1, person.pendingSettlements.size)
+        assertEquals("s_pending", person.pendingSettlements.first().id)
     }
 
     @Test
     fun approveSettlement_invokesApprovalRpcAndReloads() = runTest(dispatcher) {
-        var approvedId: String? = null
-        expenseApi.approveSettlementRpcResult = { req ->
-            approvedId = req.settlementId
-            Response.success(
-                SettlementDto(
-                    id = req.settlementId, groupId = "g1", fromUserId = "u1", toUserId = "me",
-                    amount = BigDecimal("50.00"), status = "settled"
-                )
-            )
-        }
-
         var success = false
         viewModel.approveSettlement(
             settlementId = "s_to_approve",
@@ -295,17 +283,11 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(success)
-        assertEquals("s_to_approve", approvedId)
+        assertEquals(listOf("s_to_approve"), expenseApi.approveSettlementRpcRequests.map { it.settlementId })
     }
 
     @Test
     fun rejectSettlement_invokesRejectRpcAndReloads() = runTest(dispatcher) {
-        var rejectedId: String? = null
-        expenseApi.rejectSettlementRpcResult = { req ->
-            rejectedId = req.settlementId
-            Response.success(true)
-        }
-
         var success = false
         viewModel.rejectSettlement(
             settlementId = "s_to_reject",
@@ -315,7 +297,7 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(success)
-        assertEquals("s_to_reject", rejectedId)
+        assertEquals(listOf("s_to_reject"), expenseApi.rejectSettlementRpcRequests.map { it.settlementId })
     }
 
     @Test
@@ -348,4 +330,127 @@ class SettlementsViewModelTest {
         viewModel.clearRecipientPaymentDetails()
         assertNull(viewModel.uiState.value.recipientPaymentDetails)
     }
+
+    @Test
+    fun approveSettlement_rpcFails_reportsError() = runTest(dispatcher) {
+        expenseApi.approveSettlementRpcResult = {
+            jsonError(400, """{"message":"Tylko odbiorca może zatwierdzić to rozliczenie"}""")
+        }
+
+        var error: String? = null
+        viewModel.approveSettlement(settlementId = "s1", onSuccess = {}, onError = { error = it })
+        advanceUntilIdle()
+
+        assertEquals("Tylko odbiorca może zatwierdzić to rozliczenie", error)
+    }
+
+    @Test
+    fun loadSettlements_severalPendingFromSamePerson_allAreListed() = runTest(dispatcher) {
+        val trip = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u2"))
+        val flat = groupDto("g2", currency = "PLN", memberIds = listOf("me", "u2"))
+        groupApi.groups = { Response.success(listOf(trip, flat)) }
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    pendingFrom("u2", "s1", "g1", "20.00"),
+                    pendingFrom("u2", "s2", "g2", "15.50")
+                )
+            )
+        }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val person = viewModel.uiState.value.waitingForReturnList.single()
+        assertEquals(listOf("s1", "s2"), person.pendingSettlements.map { it.id })
+    }
+
+    @Test
+    fun loadSettlements_pendingPaymentsDoNotChangeBalance_completedOnesDo() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        // u1 paid 100,00 split in half: I owe 50,00
+        expenseApi.getResult = { Response.success(listOf(expense("e1", "g1", paidBy = "u1", "me" to "50.00", "u1" to "50.00"))) }
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(id = "done", groupId = "g1", fromUserId = "me", toUserId = "u1", amount = BigDecimal("20.00"), status = "settled"),
+                    SettlementDto(id = "waiting", groupId = "g1", fromUserId = "me", toUserId = "u1", amount = BigDecimal("10.00"), status = "pending")
+                )
+            )
+        }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(-3000L, state.mustPayList.single().totalBalanceCents)
+        assertEquals(3000L, state.totalToPayCents)
+    }
+
+    @Test
+    fun loadSettlements_splitsPeopleIntoMustPayAndWaitingWithTotals() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1", "u2"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    // I paid 90,00 split equally: u1 and u2 owe me 30,00 each
+                    expense("e1", "g1", paidBy = "me", "me" to "30.00", "u1" to "30.00", "u2" to "30.00"),
+                    // u2 paid 200,00 split with me: I owe u2 100,00
+                    expense("e2", "g1", paidBy = "u2", "me" to "100.00", "u2" to "100.00")
+                )
+            )
+        }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("u2"), state.mustPayList.map { it.userId })
+        assertEquals(-7000L, state.mustPayList.single().totalBalanceCents)
+        assertEquals(listOf("u1"), state.waitingForReturnList.map { it.userId })
+        assertEquals(3000L, state.waitingForReturnList.single().totalBalanceCents)
+        assertEquals(7000L, state.totalToPayCents)
+        assertEquals(3000L, state.totalToReceiveCents)
+        assertEquals(-4000L, state.totalBalanceCents)
+        assertEquals(1, state.creditorsCount)
+        assertEquals(1, state.debtorsCount)
+    }
+
+    @Test
+    fun loadSettlements_balanceAcrossGroupsIsSummedPerPersonWithBreakdown() = runTest(dispatcher) {
+        val trip = groupDto("g1", name = "Wyjazd", currency = "PLN", memberIds = listOf("me", "u1"))
+        val flat = groupDto("g2", name = "Mieszkanie", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(trip, flat)) }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "u1", "me" to "40.00", "u1" to "40.00"),
+                    expense("e2", "g2", paidBy = "me", "me" to "15.00", "u1" to "15.00")
+                )
+            )
+        }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val person = viewModel.uiState.value.mustPayList.single()
+        assertEquals(-2500L, person.totalBalanceCents)
+        assertEquals(mapOf("g1" to -4000L, "g2" to 1500L), person.groupBreakdowns.associate { it.groupId to it.amountCents })
+    }
+
+    private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {
+        val splits = shares.map { (userId, amount) -> ExpenseSplitDto(expenseId = id, userId = userId, shareAmount = BigDecimal(amount)) }
+        return ExpenseDto(
+            id = id, groupId = groupId, paidBy = paidBy, title = id,
+            amount = splits.fold(BigDecimal.ZERO) { sum, split -> sum + split.shareAmount },
+            currency = "PLN", splits = splits
+        )
+    }
+
+    private fun pendingFrom(fromUserId: String, id: String, groupId: String, amount: String) = SettlementDto(
+        id = id, groupId = groupId, fromUserId = fromUserId, toUserId = "me",
+        amount = BigDecimal(amount), currency = "PLN", status = "pending"
+    )
 }

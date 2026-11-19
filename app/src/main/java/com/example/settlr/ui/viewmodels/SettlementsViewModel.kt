@@ -10,6 +10,8 @@ import com.example.settlr.data.model.SettlementsDashboardState
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.extractInitials
+import com.example.settlr.data.remote.isCompleted
+import com.example.settlr.data.remote.isPending
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
@@ -148,7 +150,7 @@ class SettlementsViewModel(
                     activeGroups.forEach { group ->
                         val groupExpenses = expensesByGroup[group.id].orEmpty()
                         val groupSettled = settlementsByGroup[group.id].orEmpty()
-                            .filter { it.settledAt != null || it.status == "settled" }
+                            .filter { it.isCompleted }
 
                         val netMap = netBalanceCents(groupExpenses, groupSettled, currentUserId)
                         netMap.forEach { (otherId, cents) ->
@@ -169,7 +171,7 @@ class SettlementsViewModel(
 
                     // Check for pending settlements directed to current user for active groups
                     val pendingSettlementsByFromUser = settlements
-                        .filter { it.status == "pending" && it.toUserId == currentUserId && activeGroupIds.contains(it.groupId) }
+                        .filter { it.isPending && it.toUserId == currentUserId && activeGroupIds.contains(it.groupId) }
                         .groupBy { it.fromUserId }
 
                     val allCandidateUserIds = (breakdownsByUser.keys + pendingSettlementsByFromUser.keys).distinct()
@@ -181,7 +183,6 @@ class SettlementsViewModel(
                         val breakdowns = breakdownsByUser[userId].orEmpty()
                         val totalCents = breakdowns.sumOf { it.amountCents }
                         val userPendingList = pendingSettlementsByFromUser[userId].orEmpty()
-                        val pending = userPendingList.firstOrNull()
 
                         val profile = profilesMap[userId]
                         val name = profile?.bestName ?: "Użytkownik"
@@ -196,7 +197,6 @@ class SettlementsViewModel(
                             totalBalanceCents = totalCents,
                             currency = effectiveCurrency,
                             groupBreakdowns = breakdowns,
-                            pendingSettlement = pending,
                             pendingSettlements = userPendingList,
                             isReminded = remindedUserIds.contains(userId)
                         )
@@ -390,19 +390,4 @@ class SettlementsViewModel(
         }
     }
 
-    /**
-     * Marks all waiting debtors as reminded.
-     */
-    fun remindAll() {
-        _uiState.value.waitingForReturnList.forEach {
-            remindedUserIds.add(it.userId)
-        }
-        _uiState.update { state ->
-            state.copy(
-                waitingForReturnList = state.waitingForReturnList.map {
-                    it.copy(isReminded = true)
-                }
-            )
-        }
-    }
 }

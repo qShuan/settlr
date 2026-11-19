@@ -26,7 +26,7 @@ data class SettlementPersonItem(
     val totalBalanceCents: Long,
     val currency: String = "PLN",
     val groupBreakdowns: List<GroupDebtBreakdown> = emptyList(),
-    val pendingSettlement: SettlementDto? = null,
+    /** Every payment from this person waiting for the current user's approval (possibly from several groups). */
     val pendingSettlements: List<SettlementDto> = emptyList(),
     val isReminded: Boolean = false
 )
