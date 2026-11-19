@@ -86,3 +86,34 @@ fun formatExpenseDate(createdAt: String?, todayEpochDay: Long): String {
         else -> "$d.$m.$y"
     }
 }
+
+/**
+ * Baseline exchange rates normalized to PLN (1 unit of currency = X units of PLN).
+ * Covers only the three currencies supported by the app (see SUPPORTED_CURRENCIES).
+ * Allows bidirectional conversion between any pair: USD ↔ EUR, PLN ↔ EUR, USD ↔ PLN.
+ */
+private val BASE_EXCHANGE_RATES_TO_PLN: Map<String, Double> = mapOf(
+    "PLN" to 1.0,
+    "EUR" to 4.30,
+    "USD" to 4.00
+)
+
+/**
+ * Converts a monetary amount in cents between the three supported currencies
+ * (PLN, USD, EUR) using fixed, hardcoded baseline exchange rates.
+ * Returns [amountCents] unchanged for same-currency or unknown currency codes.
+ */
+fun convertCurrency(amountCents: Long, fromCurrency: String, toCurrency: String): Long {
+    val from = fromCurrency.trim().uppercase()
+    val to = toCurrency.trim().uppercase()
+    if (from == to || amountCents == 0L) return amountCents
+
+    val rateFromToPln = BASE_EXCHANGE_RATES_TO_PLN[from] ?: 1.0
+    val rateToFromPln = BASE_EXCHANGE_RATES_TO_PLN[to] ?: 1.0
+
+    // Amount in base reference (PLN) = amountCents * rateFromToPln
+    // Amount in target currency = amountInPln / rateToFromPln
+    val amountInPln = amountCents * rateFromToPln
+    val converted = amountInPln / rateToFromPln
+    return Math.round(converted)
+}
