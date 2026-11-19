@@ -107,18 +107,19 @@ data class SettlementDto(
     @SerializedName("settled_at") val settledAt: String? = null
 )
 
-data class CreateSettlementRequest(
-    @SerializedName("group_id") val groupId: String,
-    @SerializedName("from_user_id") val fromUserId: String,
-    @SerializedName("to_user_id") val toUserId: String,
-    val amount: BigDecimal,
-    val currency: String = "PLN",
-    val status: String = "settled",
-    val note: String? = null,
-    @SerializedName("settled_at") val settledAt: String? = null
+/**
+ * Request body for RPC POST /rest/v1/rpc/record_settlement.
+ * The payer is always the authenticated user and the row is always created as pending.
+ */
+data class RecordSettlementRpcRequest(
+    @SerializedName("p_group_id") val groupId: String,
+    @SerializedName("p_to_user_id") val toUserId: String,
+    @SerializedName("p_amount") val amount: BigDecimal,
+    @SerializedName("p_currency") val currency: String = "PLN",
+    @SerializedName("p_note") val note: String? = null
 )
 
-data class UpdateSettlementRequest(
-    val status: String,
-    @SerializedName("settled_at") val settledAt: String? = null
+/** Request body for settlement action RPCs (/rest/v1/rpc/approve_settlement, /rest/v1/rpc/reject_settlement). */
+data class SettlementActionRpcRequest(
+    @SerializedName("p_settlement_id") val settlementId: String
 )

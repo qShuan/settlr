@@ -22,11 +22,12 @@ data class SettlementPersonItem(
     val name: String,
     val initials: String,
     val avatarUrl: String? = null,
-    /** Overall net balance in cents across all shared groups. Negative = you owe them, positive = they owe you. */
+    /** Overall net balance in cents across all shared groups for this currency. Negative = you owe them, positive = they owe you. */
     val totalBalanceCents: Long,
     val currency: String = "PLN",
     val groupBreakdowns: List<GroupDebtBreakdown> = emptyList(),
     val pendingSettlement: SettlementDto? = null,
+    val pendingSettlements: List<SettlementDto> = emptyList(),
     val isReminded: Boolean = false
 )
 
@@ -45,7 +46,9 @@ data class SettlementsDashboardState(
     val mustPayList: List<SettlementPersonItem> = emptyList(),
     val waitingForReturnList: List<SettlementPersonItem> = emptyList(),
     val allGroups: List<GroupDashboardState> = emptyList(),
-    val isSubmittingSettlement: Boolean = false
+    val isSubmittingSettlement: Boolean = false,
+    val selectedCurrency: String = "PLN",
+    val availableCurrencies: List<String> = listOf("PLN")
 ) {
     val totalMattersCount: Int
         get() = debtorsCount + creditorsCount

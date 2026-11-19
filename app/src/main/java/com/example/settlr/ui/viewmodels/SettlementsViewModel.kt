@@ -6,6 +6,7 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.SettlementsDashboardState
+import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.repository.ExpenseRepository
@@ -18,10 +19,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Single group settlement entry for multi-group debt settlements. */
+/** Single group settlement entry for multi-group debt settlements; [amountCents] is in the group's currency. */
 data class GroupSettlementItem(
     val groupId: String,
-    val amount: Double
+    val amountCents: Long
 )
 
 /**
@@ -37,6 +38,18 @@ class SettlementsViewModel(
     val uiState: StateFlow<SettlementsDashboardState> = _uiState.asStateFlow()
 
     private val remindedUserIds = mutableSetOf<String>()
+    private var _userSelectedCurrency: String? = null
+
+    /**
+     * Allows user to explicitly select which currency to view and settle.
+     */
+    fun selectCurrency(currency: String) {
+        val normalized = currency.trim().uppercase()
+        if (_userSelectedCurrency != normalized) {
+            _userSelectedCurrency = normalized
+            loadSettlements(silent = true)
+        }
+    }
 
     /**
      * Loads all groups, expenses, and settlements for the current user and calculates cross-group balances.
@@ -76,10 +89,22 @@ class SettlementsViewModel(
                                 creditorsCount = 0,
                                 mustPayList = emptyList(),
                                 waitingForReturnList = emptyList(),
-                                allGroups = emptyList()
+                                allGroups = emptyList(),
+                                selectedCurrency = "PLN",
+                                availableCurrencies = listOf("PLN")
                             )
                         }
                         return@fold
+                    }
+
+                    // Available currencies across all groups
+                    val allCurrencies = groups.map { it.currency.trim().uppercase() }.filter { it.isNotBlank() }.distinct()
+                    val availableCurrencies = if (allCurrencies.isEmpty()) listOf("PLN") else allCurrencies
+                    val selected = _userSelectedCurrency
+                    val effectiveCurrency = when {
+                        selected != null && availableCurrencies.contains(selected) -> selected
+                        availableCurrencies.contains("PLN") -> "PLN"
+                        else -> availableCurrencies.first()
                     }
 
                     val groupIds = groups.map { it.id }
@@ -98,10 +123,12 @@ class SettlementsViewModel(
                     val expensesByGroup = expenses.groupBy { it.groupId }
                     val settlementsByGroup = settlements.groupBy { it.groupId }
 
-                    // Per user, collect group breakdowns:
+                    // Per user, collect group breakdowns strictly for groups in effectiveCurrency
+                    val activeGroups = groups.filter { it.currency.trim().equals(effectiveCurrency, ignoreCase = true) }
+                    val activeGroupIds = activeGroups.map { it.id }.toSet()
                     val breakdownsByUser = mutableMapOf<String, MutableList<GroupDebtBreakdown>>()
 
-                    groups.forEach { group ->
+                    activeGroups.forEach { group ->
                         val groupExpenses = expensesByGroup[group.id].orEmpty()
                         val groupSettled = settlementsByGroup[group.id].orEmpty()
                             .filter { it.settledAt != null || it.status == "settled" }
@@ -123,12 +150,12 @@ class SettlementsViewModel(
                         }
                     }
 
-                    // Check for pending settlements directed to current user
-                    val pendingByFromUser = settlements
-                        .filter { it.status == "pending" && it.toUserId == currentUserId }
-                        .associateBy { it.fromUserId }
+                    // Check for pending settlements directed to current user for active groups
+                    val pendingSettlementsByFromUser = settlements
+                        .filter { it.status == "pending" && it.toUserId == currentUserId && activeGroupIds.contains(it.groupId) }
+                        .groupBy { it.fromUserId }
 
-                    val allCandidateUserIds = (breakdownsByUser.keys + pendingByFromUser.keys).distinct()
+                    val allCandidateUserIds = (breakdownsByUser.keys + pendingSettlementsByFromUser.keys).distinct()
 
                     val mustPay = mutableListOf<SettlementPersonItem>()
                     val waitingForReturn = mutableListOf<SettlementPersonItem>()
@@ -136,13 +163,13 @@ class SettlementsViewModel(
                     allCandidateUserIds.forEach { userId ->
                         val breakdowns = breakdownsByUser[userId].orEmpty()
                         val totalCents = breakdowns.sumOf { it.amountCents }
-                        val pending = pendingByFromUser[userId]
+                        val userPendingList = pendingSettlementsByFromUser[userId].orEmpty()
+                        val pending = userPendingList.firstOrNull()
 
                         val profile = profilesMap[userId]
                         val name = profile?.bestName ?: "Użytkownik"
                         val initials = extractInitials(name)
                         val avatarUrl = profile?.avatarUrl
-                        val preferredCurrency = breakdowns.firstOrNull()?.currency ?: "PLN"
 
                         val item = SettlementPersonItem(
                             userId = userId,
@@ -150,15 +177,16 @@ class SettlementsViewModel(
                             initials = initials,
                             avatarUrl = avatarUrl,
                             totalBalanceCents = totalCents,
-                            currency = preferredCurrency,
+                            currency = effectiveCurrency,
                             groupBreakdowns = breakdowns,
                             pendingSettlement = pending,
+                            pendingSettlements = userPendingList,
                             isReminded = remindedUserIds.contains(userId)
                         )
 
                         if (totalCents < 0L) {
                             mustPay.add(item)
-                        } else if (totalCents > 0L || pending != null) {
+                        } else if (totalCents > 0L || userPendingList.isNotEmpty()) {
                             waitingForReturn.add(item)
                         }
                     }
@@ -167,7 +195,7 @@ class SettlementsViewModel(
                     mustPay.sortBy { it.totalBalanceCents }
                     // Sort waitingForReturn: pending confirmations first, then largest credit first
                     waitingForReturn.sortWith(
-                        compareByDescending<SettlementPersonItem> { it.pendingSettlement != null }
+                        compareByDescending<SettlementPersonItem> { it.pendingSettlements.isNotEmpty() }
                             .thenByDescending { it.totalBalanceCents }
                     )
 
@@ -186,7 +214,9 @@ class SettlementsViewModel(
                             creditorsCount = mustPay.size,
                             mustPayList = mustPay,
                             waitingForReturnList = waitingForReturn,
-                            allGroups = groups
+                            allGroups = groups,
+                            selectedCurrency = effectiveCurrency,
+                            availableCurrencies = availableCurrencies
                         )
                     }
                 },
@@ -204,7 +234,8 @@ class SettlementsViewModel(
     }
 
     /**
-     * Records multiple settlements across different groups (splits debt across groups).
+     * Records multiple pending settlements across different groups (splits debt across groups).
+     * Each one waits for [toUserId] to approve it; the debtor cannot mark a debt as paid alone.
      */
     fun recordSettlements(
         items: List<GroupSettlementItem>,
@@ -214,13 +245,12 @@ class SettlementsViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        val currentUserId = SessionManager.currentUserId
-        if (currentUserId == null) {
+        if (SessionManager.currentUserId == null) {
             onError("Brak aktywnej sesji użytkownika")
             return
         }
 
-        val validItems = items.filter { it.amount > 0.009 }
+        val validItems = items.filter { it.amountCents > 0L }
         if (validItems.isEmpty()) {
             onError("Kwota spłaty musi być większa od zera")
             return
@@ -229,16 +259,16 @@ class SettlementsViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingSettlement = true) }
             var firstError: String? = null
+            val groupsById = _uiState.value.allGroups.associateBy { it.id }
 
             for (item in validItems) {
+                val groupCurrency = groupsById[item.groupId]?.currency ?: currency
                 val result = expenseRepository.recordSettlement(
                     groupId = item.groupId,
-                    fromUserId = currentUserId,
                     toUserId = toUserId,
-                    amount = item.amount,
-                    currency = currency,
-                    note = note,
-                    isSettled = true
+                    amount = centsToDecimal(item.amountCents),
+                    currency = groupCurrency,
+                    note = note
                 )
                 if (result.isFailure) {
                     firstError = result.exceptionOrNull()?.localizedMessage ?: "Błąd zapisu rozliczenia"

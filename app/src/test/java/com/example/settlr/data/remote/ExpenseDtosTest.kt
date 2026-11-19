@@ -102,4 +102,29 @@ class ExpenseDtosTest {
         assertNull(dto.currency)
         assertFalse(dto.title.isBlank())
     }
+
+    @Test
+    fun recordSettlementRpcRequest_serializesCorrectly() {
+        val req = RecordSettlementRpcRequest(
+            groupId = "g1",
+            toUserId = "u2",
+            amount = BigDecimal("45.50"),
+            currency = "PLN",
+            note = "Obiad"
+        )
+        val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
+        assertEquals("g1", json.get("p_group_id").asString)
+        assertEquals("u2", json.get("p_to_user_id").asString)
+        assertEquals("45.50", json.get("p_amount").asString)
+        assertEquals("PLN", json.get("p_currency").asString)
+        assertEquals("Obiad", json.get("p_note").asString)
+        assertFalse(json.has("p_is_settled"))
+    }
+
+    @Test
+    fun settlementActionRpcRequest_serializesCorrectly() {
+        val req = SettlementActionRpcRequest(settlementId = "s123")
+        val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
+        assertEquals("s123", json.get("p_settlement_id").asString)
+    }
 }

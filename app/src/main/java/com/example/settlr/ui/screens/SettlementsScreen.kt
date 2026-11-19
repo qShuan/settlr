@@ -82,9 +82,13 @@ import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.data.model.centsToDecimal
+import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatAmount
+import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.formatSignedBalance
+import com.example.settlr.data.model.parseAmountToCents
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.BadgeGreenBg
 import com.example.settlr.ui.theme.BadgeRedBg
@@ -189,6 +193,17 @@ fun SettlementsScreen(
             )
         }
 
+        // Currency selector if multiple currencies exist
+        if (uiState.availableCurrencies.size > 1) {
+            item {
+                CurrencySelectorChips(
+                    currencies = uiState.availableCurrencies,
+                    selectedCurrency = uiState.selectedCurrency,
+                    onSelect = { viewModel.selectCurrency(it) }
+                )
+            }
+        }
+
         // Balance hero card
         item {
             TotalBalanceHeroCard(
@@ -196,7 +211,8 @@ fun SettlementsScreen(
                 totalToReceiveCents = uiState.totalToReceiveCents,
                 totalToPayCents = uiState.totalToPayCents,
                 debtorsCount = uiState.debtorsCount,
-                creditorsCount = uiState.creditorsCount
+                creditorsCount = uiState.creditorsCount,
+                currency = uiState.selectedCurrency
             )
         }
 
@@ -359,7 +375,7 @@ fun SettlementsScreen(
                         onGroupsRefreshed()
                         Toast.makeText(
                             context,
-                            "Zarejestrowano spłatę dla ${targetPerson.name}!",
+                            "Wysłano rozliczenie do zatwierdzenia dla ${targetPerson.name}!",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -449,6 +465,44 @@ private fun SettlementsHeader(
 }
 
 /**
+ * Currency selector chip row displayed when groups have multiple currencies.
+ */
+@Composable
+private fun CurrencySelectorChips(
+    currencies: List<String>,
+    selectedCurrency: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        currencies.forEach { currency ->
+            val isSelected = currency.equals(selectedCurrency, ignoreCase = true)
+            val symbol = formatCurrencySymbol(currency)
+            val displayText = if (symbol.isNotBlank() && symbol != currency) "$currency ($symbol)" else currency
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isSelected) AccentGreen else BtnDark)
+                    .clickable { onSelect(currency) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = displayText,
+                    color = if (isSelected) DarkBtnText else TextWhite,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/**
  * Total balance card displaying net balance, along with sub-box for details.
  */
 @Composable
@@ -457,7 +511,8 @@ private fun TotalBalanceHeroCard(
     totalToReceiveCents: Long,
     totalToPayCents: Long,
     debtorsCount: Int,
-    creditorsCount: Int
+    creditorsCount: Int,
+    currency: String = "PLN"
 ) {
     val totalBalanceDouble = totalBalanceCents / 100.0
     val isPositive = totalBalanceCents > 0
@@ -519,7 +574,7 @@ private fun TotalBalanceHeroCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = " zł",
+                    text = " ${formatCurrencySymbol(currency)}",
                     color = balanceColor,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -557,7 +612,7 @@ private fun TotalBalanceHeroCard(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${formatAmount(totalToReceiveCents / 100.0)} zł",
+                        text = formatMoney(totalToReceiveCents, currency),
                         color = TextWhite,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -594,7 +649,7 @@ private fun TotalBalanceHeroCard(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${formatAmount(totalToPayCents / 100.0)} zł",
+                        text = formatMoney(totalToPayCents, currency),
                         color = TextWhite,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -1015,7 +1070,8 @@ private fun DebtorPersonCard(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        val subtitle = if (person.pendingSettlement != null) {
+                        val hasPending = person.pendingSettlements.isNotEmpty() || person.pendingSettlement != null
+                        val subtitle = if (hasPending) {
                             "Oczekuje na zatwierdzenie spłaty"
                         } else if (person.groupBreakdowns.size > 1) {
                             "${person.groupBreakdowns.size} grupy"
@@ -1024,19 +1080,20 @@ private fun DebtorPersonCard(
                         }
                         Text(
                             text = subtitle,
-                            color = if (person.pendingSettlement != null) AccentGreen else TextSecondary,
+                            color = if (hasPending) AccentGreen else TextSecondary,
                             fontSize = 12.sp,
-                            fontWeight = if (person.pendingSettlement != null) FontWeight.Medium else FontWeight.Normal
+                            fontWeight = if (hasPending) FontWeight.Medium else FontWeight.Normal
                         )
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(horizontalAlignment = Alignment.End) {
+                        val pendingList = if (person.pendingSettlements.isNotEmpty()) person.pendingSettlements else listOfNotNull(person.pendingSettlement)
                         val displayCents = if (person.totalBalanceCents > 0L) {
                             person.totalBalanceCents
-                        } else if (person.pendingSettlement != null) {
-                            (person.pendingSettlement.amount.toDouble() * 100).toLong()
+                        } else if (pendingList.isNotEmpty()) {
+                            pendingList.sumOf { decimalToCents(it.amount) }
                         } else {
                             person.totalBalanceCents
                         }
@@ -1054,7 +1111,7 @@ private fun DebtorPersonCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (person.pendingSettlement != null) "Do zatwierdzenia" else "Oczekuje",
+                            text = if (pendingList.isNotEmpty()) "Do zatwierdzenia" else "Oczekuje",
                             color = TextMuted,
                             fontSize = 11.sp
                         )
@@ -1071,75 +1128,80 @@ private fun DebtorPersonCard(
                 }
             }
 
-            // Pending settlement confirmation banner
-            if (person.pendingSettlement != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CardInnerBg)
-                        .padding(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Payments,
-                            contentDescription = null,
-                            tint = AccentGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val methodNote = person.pendingSettlement.note?.takeIf { it.isNotBlank() } ?: "w gotówce"
-                        Text(
-                            text = "${person.name} oznaczył(a) oddanie ${formatAmount(person.pendingSettlement.amount.toDouble())} zł ($methodNote)",
-                            color = TextWhite,
-                            fontSize = 12.sp
-                        )
-                    }
-
+            // Pending settlement confirmation banner(s)
+            val pendingList = if (person.pendingSettlements.isNotEmpty()) person.pendingSettlements else listOfNotNull(person.pendingSettlement)
+            if (pendingList.isNotEmpty()) {
+                pendingList.forEach { pending ->
                     Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CardInnerBg)
+                            .padding(12.dp)
                     ) {
-                        Button(
-                            onClick = { onApproveSettlement(person.pendingSettlement.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(40.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Outlined.CheckCircle,
+                                imageVector = Icons.Outlined.Payments,
                                 contentDescription = null,
-                                tint = DarkBtnText,
-                                modifier = Modifier.size(16.dp)
+                                tint = AccentGreen,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val methodNote = pending.note?.takeIf { it.isNotBlank() } ?: "w gotówce"
+                            val pendingCurrency = pending.currency ?: person.currency
+                            val formattedPendingAmount = formatMoney(decimalToCents(pending.amount), pendingCurrency)
                             Text(
-                                text = "Zatwierdź odbiór",
-                                color = DarkBtnText,
-                                fontWeight = FontWeight.Bold,
+                                text = "${person.name} oznaczył(a) oddanie $formattedPendingAmount ($methodNote)",
+                                color = TextWhite,
                                 fontSize = 12.sp
                             )
                         }
 
-                        Button(
-                            onClick = { onRejectSettlement(person.pendingSettlement.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "Odrzuć",
-                                color = TextSecondary,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.sp
-                            )
+                            Button(
+                                onClick = { onApproveSettlement(pending.id) },
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = DarkBtnText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Zatwierdź odbiór",
+                                    color = DarkBtnText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            Button(
+                                onClick = { onRejectSettlement(pending.id) },
+                                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Text(
+                                    text = "Odrzuć",
+                                    color = TextSecondary,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -1413,7 +1475,7 @@ private fun SettleUpBottomSheet(
         val sum = debtGroups.sumOf { Math.abs(it.amountCents) }
         if (sum > 0L) sum else Math.abs(person.totalBalanceCents)
     }
-    val maxDebtAmount = maxDebtCents / 100.0
+    val maxDebtText = centsToDecimal(maxDebtCents).toPlainString()
 
     // Load recipient settings to get phone number (for BLIK) and bank account (IBAN for transfer)
     val recipientSettings = remember(person.userId) {
@@ -1430,8 +1492,8 @@ private fun SettleUpBottomSheet(
         mutableStateOf(debtGroups.maxByOrNull { Math.abs(it.amountCents) }?.groupId ?: "")
     }
     var selectedMethod by remember { mutableStateOf(SettlePaymentMethod.BLIK) }
-    var amountText by remember(maxDebtAmount) {
-        mutableStateOf(String.format(java.util.Locale.US, "%.2f", maxDebtAmount))
+    var amountText by remember(maxDebtCents) {
+        mutableStateOf(maxDebtText)
     }
     var noteText by remember { mutableStateOf("") }
 
@@ -1440,8 +1502,7 @@ private fun SettleUpBottomSheet(
         Toast.makeText(context, "Skopiowano $label", Toast.LENGTH_SHORT).show()
     }
 
-    val parsedAmount = amountText.replace(',', '.').toDoubleOrNull() ?: 0.0
-    val totalCentsToAllocate = Math.round(parsedAmount * 100)
+    val totalCentsToAllocate = parseAmountToCents(amountText) ?: 0L
 
     val allocations = remember(debtGroups, selectedPrimaryGroupId, totalCentsToAllocate) {
         calculateDebtAllocations(debtGroups, selectedPrimaryGroupId, totalCentsToAllocate)
@@ -1675,20 +1736,19 @@ private fun SettleUpBottomSheet(
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { input ->
-                        val clean = input.replace(',', '.')
-                        val parsed = clean.toDoubleOrNull()
+                        val parsedCents = parseAmountToCents(input)
                         if (input.isBlank()) {
                             amountText = ""
-                        } else if (parsed != null) {
+                        } else if (parsedCents != null) {
                             // Enforce maximum debt limit
-                            if (parsed <= maxDebtAmount + 0.0001) {
+                            if (parsedCents <= maxDebtCents) {
                                 amountText = input
                             }
                         } else if (input.matches(Regex("^[0-9]*[.,]?[0-9]{0,2}$"))) {
                             amountText = input
                         }
                     },
-                    label = { Text("Kwota spłaty (zł)") },
+                    label = { Text("Kwota spłaty (${formatCurrencySymbol(person.currency)})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -1706,7 +1766,7 @@ private fun SettleUpBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Maks. do uregulowania: ${formatAmount(maxDebtAmount)} zł",
+                        text = "Maks. do uregulowania: ${formatMoney(maxDebtCents, person.currency)}",
                         color = TextSecondary,
                         fontSize = 11.sp
                     )
@@ -1716,7 +1776,7 @@ private fun SettleUpBottomSheet(
                             .clip(RoundedCornerShape(999.dp))
                             .background(BtnDark)
                             .clickable {
-                                amountText = String.format(java.util.Locale.US, "%.2f", maxDebtAmount)
+                                amountText = maxDebtText
                             }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
@@ -1800,7 +1860,7 @@ private fun SettleUpBottomSheet(
             )
 
             // Submit Button
-            val canSubmit = parsedAmount > 0.0 && parsedAmount <= maxDebtAmount + 0.0001 && !isSubmitting
+            val canSubmit = totalCentsToAllocate in 1L..maxDebtCents && !isSubmitting
             Button(
                 onClick = {
                     val note = noteText.ifBlank {
@@ -1814,9 +1874,10 @@ private fun SettleUpBottomSheet(
                     // Build group settlement items based on allocations
                     val itemsToSettle = allocations
                         .filter { it.allocatedCents > 0L }
-                        .map { GroupSettlementItem(it.groupId, it.allocatedCents / 100.0) }
+                        .map { GroupSettlementItem(it.groupId, it.allocatedCents) }
 
                     if (itemsToSettle.isNotEmpty()) {
+                        // Always pending: the recipient confirms receipt in their Settlements tab
                         onSubmitSettlements(
                             itemsToSettle,
                             person.currency,
@@ -1839,7 +1900,7 @@ private fun SettleUpBottomSheet(
                     )
                 } else {
                     Text(
-                        text = "Zatwierdź spłatę",
+                        text = "Wyślij do zatwierdzenia",
                         color = DarkBtnText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
