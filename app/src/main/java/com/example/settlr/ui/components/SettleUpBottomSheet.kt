@@ -48,6 +48,8 @@ import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.data.model.outgoingPendingCents
+import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
@@ -128,9 +130,13 @@ internal fun SettleUpBottomSheet(
     val clipboardManager = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Filter to groups where we actually owe money (amountCents < 0)
+    // Groups where we still owe money, minus payments already waiting for approval
     val debtGroups = remember(person) {
-        person.groupBreakdowns.filter { it.amountCents < 0L }
+        person.payableGroups()
+    }
+    // What this person owes us in other groups; it does not reduce the debt in the groups above
+    val owedToUserCents = remember(person) {
+        person.groupBreakdowns.filter { it.amountCents > 0L }.sumOf { it.amountCents }
     }
 
     val maxDebtCents = remember(debtGroups) {
@@ -428,11 +434,27 @@ internal fun SettleUpBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Maks. do uregulowania: ${formatMoney(maxDebtCents, person.currency)}",
-                        color = TextSecondary,
-                        fontSize = 11.sp
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Maks. do uregulowania: ${formatMoney(maxDebtCents, person.currency)}",
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                        if (person.outgoingPendingCents > 0L) {
+                            Text(
+                                text = "Bez spłat czekających na zatwierdzenie (${formatMoney(person.outgoingPendingCents, person.currency)})",
+                                color = TextMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        if (owedToUserCents > 0L) {
+                            Text(
+                                text = "W innych grupach ${person.name} jest Ci winien/winna ${formatMoney(owedToUserCents, person.currency)}, stąd niższe saldo łączne",
+                                color = TextMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
