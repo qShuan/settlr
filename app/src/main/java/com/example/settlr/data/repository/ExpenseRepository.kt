@@ -1,5 +1,6 @@
 package com.example.settlr.data.repository
 
+import android.util.Log
 import com.example.settlr.data.model.GroupSplitRule
 import com.example.settlr.data.model.NewExpense
 import com.example.settlr.data.model.SplitMethod
@@ -207,14 +208,29 @@ class ExpenseRepository(
             null
         }
         val code = json?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
-        if (code == "PGRST202" || (response.code() == 404 && raw.contains("create_expense"))) {
-            return "Brak funkcji create_expense w Supabase. Uruchom skrypty 'supabase/expenses.sql' i 'supabase/advanced_split_rules.sql' w panelu Supabase."
+        // Backend setup problems: the fix is for the developer (log), the user only sees a generic message
+        val developerHint = when {
+            code == "PGRST202" ->
+                "Missing RPC function in Supabase, run the matching script from supabase/: $raw"
+            raw.contains("Could not choose the best candidate function") || code == "PGRST203" || raw.contains("42725") ->
+                "Ambiguous RPC overloads in Supabase, run supabase/fix_create_expense_overloads.sql: $raw"
+            else -> null
         }
-        if (raw.contains("Could not choose the best candidate function") || raw.contains("42725")) {
-            return "Wykryto konflikt wersji funkcji create_expense w Supabase. Uruchom skrypt 'supabase/fix_create_expense_overloads.sql' w panelu Supabase."
+        if (developerHint != null) {
+            logDeveloperHint(developerHint)
+            return "$fallback. Spróbuj ponownie później."
         }
         return json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString
             ?: "$fallback (kod ${response.code()})"
+    }
+
+    private fun logDeveloperHint(message: String) {
+        // android.util.Log is not available in plain JVM unit tests
+        runCatching { Log.w(TAG, message) }
+    }
+
+    private companion object {
+        const val TAG = "ExpenseRepository"
     }
 }
 
