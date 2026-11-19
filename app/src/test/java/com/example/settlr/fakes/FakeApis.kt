@@ -211,7 +211,6 @@ fun groupDto(id: String, name: String = "🏔️ Tatry", currency: String = "PLN
 class FakeProfileApiService : ProfileApiService {
     var paymentDetailsResult: (GetPaymentDetailsRpcRequest) -> Response<List<PaymentDetailsDto>> = { Response.success(emptyList()) }
     val paymentDetailsRequests = mutableListOf<GetPaymentDetailsRpcRequest>()
-    val savedPaymentDetails = mutableListOf<SavePaymentDetailsRpcRequest>()
 
     override suspend fun uploadAvatar(userId: String, imageBody: RequestBody, upsert: String): Response<Void> =
         Response.success(null)
@@ -222,10 +221,8 @@ class FakeProfileApiService : ProfileApiService {
     override suspend fun getUserProfile(idFilter: String, select: String): Response<List<UserSearchResultDto>> =
         Response.success(emptyList())
 
-    override suspend fun saveMyPaymentDetails(request: SavePaymentDetailsRpcRequest): Response<Void> {
-        savedPaymentDetails += request
-        return Response.success(null)
-    }
+    override suspend fun saveMyPaymentDetails(request: SavePaymentDetailsRpcRequest): Response<Void> =
+        Response.success(null)
 
     override suspend fun getPaymentDetails(request: GetPaymentDetailsRpcRequest): Response<List<PaymentDetailsDto>> {
         paymentDetailsRequests += request

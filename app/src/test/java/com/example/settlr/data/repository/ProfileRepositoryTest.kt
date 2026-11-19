@@ -166,5 +166,41 @@ class ProfileRepositoryTest {
             result.getOrNull()
         )
     }
-}
 
+    @Test
+    fun `savePaymentDetails sends trimmed phone and iban`() = runBlocking {
+        val fakeApi = FakeProfileApiService()
+        val repository = ProfileRepository(apiService = fakeApi)
+
+        val result = repository.savePaymentDetails(" +48 501 234 567 ", " PL61109010140000071219812874 ")
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf(SavePaymentDetailsRpcRequest("+48 501 234 567", "PL61109010140000071219812874")),
+            fakeApi.savedPaymentDetails
+        )
+    }
+
+    @Test
+    fun `fetchPaymentDetails returns null when nothing is stored`() = runBlocking {
+        val repository = ProfileRepository(apiService = FakeProfileApiService())
+
+        val result = repository.fetchPaymentDetails("user-2")
+
+        assertTrue(result.isSuccess)
+        assertEquals(null, result.getOrNull())
+    }
+
+    @Test
+    fun `fetchPaymentDetails returns stored values and fails on server error`() = runBlocking {
+        val fakeApi = FakeProfileApiService().apply {
+            paymentDetailsResponse = { Response.success(listOf(PaymentDetailsDto(phoneNumber = "+48 600 100 200", iban = ""))) }
+        }
+        val repository = ProfileRepository(apiService = fakeApi)
+
+        assertEquals("+48 600 100 200", repository.fetchPaymentDetails("user-2").getOrNull()?.phoneNumber)
+
+        fakeApi.paymentDetailsResponse = { jsonError(500, "{}") }
+        assertTrue(repository.fetchPaymentDetails("user-2").isFailure)
+    }
+}
