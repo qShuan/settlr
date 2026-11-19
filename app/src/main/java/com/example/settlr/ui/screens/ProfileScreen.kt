@@ -187,9 +187,14 @@ fun ProfileScreen(
 
     // Phone number and IBAN are shown to people settling debts with this user, so they live in Supabase too
     val savePaymentDetailsToCloud: (String, String, String) -> Unit = { phone, iban, successMessage ->
+        // Marked as unsynced until Supabase confirms, so the next sync uploads it instead of overwriting it
+        UserProfilePreferences.setPaymentDetailsSyncPending(context, userId, true)
         coroutineScope.launch {
             profileRepository.savePaymentDetails(phone, iban).fold(
-                onSuccess = { Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show() },
+                onSuccess = {
+                    UserProfilePreferences.setPaymentDetailsSyncPending(context, userId, false)
+                    Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show()
+                },
                 onFailure = { error ->
                     Toast.makeText(
                         context,
