@@ -97,7 +97,8 @@ using (
 );
 
 -- INSERT: Only the debtor (from_user_id = auth.uid()) can record a payment, only as
--- 'pending', only to a fellow group member and with a positive amount.
+-- 'pending', only to a fellow group member, with a positive amount and in the group's
+-- currency (balances add settlement amounts without converting currencies).
 drop policy if exists "Debtor can create settlement" on public.settlements;
 create policy "Debtor can create settlement"
 on public.settlements
@@ -112,6 +113,11 @@ with check (
   and round(amount, 2) = amount
   and status = 'pending'
   and settled_at is null
+  and exists (
+    select 1 from public.groups g
+    where g.id = group_id
+      and upper(g.currency) = upper(settlements.currency)
+  )
 );
 
 -- UPDATE: Only the recipient (to_user_id = auth.uid()) can approve a pending settlement,
@@ -148,7 +154,10 @@ using (
 -- The earlier version accepted p_is_settled, which let the debtor skip approval.
 drop function if exists public.record_settlement(uuid, uuid, numeric, text, text, boolean);
 
--- Record settlement RPC: the debtor (auth.uid()) records a payment, always 'pending'
+-- Record settlement RPC: the debtor (auth.uid()) records a payment, always 'pending'.
+-- Unlike create_expense, the 'viewer' role is deliberately allowed here: a member who was
+-- switched to viewer can still have debts from earlier expenses and must be able to pay them.
+-- The payment only changes balances once the recipient approves it.
 create or replace function public.record_settlement(
   p_group_id uuid,
   p_to_user_id uuid,
