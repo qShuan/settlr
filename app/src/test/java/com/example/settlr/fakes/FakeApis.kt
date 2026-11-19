@@ -44,6 +44,8 @@ class FakeExpenseApiService : ExpenseApiService {
     var createResult: () -> Response<String> = { Response.success("expense-1") }
     var getResult: () -> Response<List<ExpenseDto>> = { Response.success(emptyList()) }
     var createGate: CompletableDeferred<Unit>? = null
+    /** When set, getExpenses suspends until it completes (lets tests cancel a load mid-request). */
+    var getGate: CompletableDeferred<Unit>? = null
 
     val createRequests = mutableListOf<CreateExpenseRpcRequest>()
     var settlementsResult: () -> Response<List<SettlementDto>> = { Response.success(emptyList()) }
@@ -57,6 +59,7 @@ class FakeExpenseApiService : ExpenseApiService {
     }
 
     override suspend fun getExpenses(groupIdFilter: String): Response<List<ExpenseDto>> {
+        getGate?.await()
         getFilters += groupIdFilter
         return getResult()
     }

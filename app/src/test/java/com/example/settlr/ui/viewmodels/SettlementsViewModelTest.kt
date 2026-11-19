@@ -1,5 +1,6 @@
 package com.example.settlr.ui.viewmodels
 
+import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.ExpenseSplitDto
 import com.example.settlr.data.remote.PaymentDetailsDto
@@ -18,7 +19,9 @@ import com.example.settlr.fakes.jsonError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -438,6 +441,122 @@ class SettlementsViewModelTest {
         val person = viewModel.uiState.value.mustPayList.single()
         assertEquals(-2500L, person.totalBalanceCents)
         assertEquals(mapOf("g1" to -4000L, "g2" to 1500L), person.groupBreakdowns.associate { it.groupId to it.amountCents })
+    }
+
+    @Test
+    fun loadSettlements_paymentFromPersonIOweOverall_isStillShownForApproval() = runTest(dispatcher) {
+        val trip = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u2"))
+        val flat = groupDto("g2", currency = "PLN", memberIds = listOf("me", "u2"))
+        groupApi.groups = { Response.success(listOf(trip, flat)) }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    // u2 owes me 30,00 in g1 ...
+                    expense("e1", "g1", paidBy = "me", "me" to "30.00", "u2" to "30.00"),
+                    // ... but I owe u2 100,00 in g2, so overall I owe u2 70,00
+                    expense("e2", "g2", paidBy = "u2", "me" to "100.00", "u2" to "100.00")
+                )
+            )
+        }
+        expenseApi.allSettlementsResult = { Response.success(listOf(pendingFrom("u2", "s_g1", "g1", "30.00"))) }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val person = viewModel.uiState.value.mustPayList.single()
+        assertEquals(-7000L, person.totalBalanceCents)
+        assertEquals(listOf("s_g1"), person.pendingSettlements.map { it.id })
+    }
+
+    @Test
+    fun loadSettlements_myPendingPaymentsAreAttachedAndReducePayableDebt() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        expenseApi.getResult = { Response.success(listOf(expense("e1", "g1", paidBy = "u1", "me" to "50.00", "u1" to "50.00"))) }
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(id = "mine", groupId = "g1", fromUserId = "me", toUserId = "u1", amount = BigDecimal("20.00"), status = "pending")
+                )
+            )
+        }
+
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val person = viewModel.uiState.value.mustPayList.single()
+        // The balance changes only after approval, but the sheet must not let me pay the same 20,00 again
+        assertEquals(-5000L, person.totalBalanceCents)
+        assertEquals(listOf("mine"), person.outgoingPendingSettlements.map { it.id })
+        assertEquals(-3000L, person.payableGroups().single().amountCents)
+        assertTrue(person.pendingSettlements.isEmpty())
+    }
+
+    @Test
+    fun approveSettlement_secondTapWhileRunning_isIgnored() = runTest(dispatcher) {
+        viewModel.approveSettlement(settlementId = "s1", onSuccess = {}, onError = {})
+        viewModel.approveSettlement(settlementId = "s1", onSuccess = {}, onError = {})
+        assertEquals(setOf("s1"), viewModel.uiState.value.processingSettlementIds)
+
+        advanceUntilIdle()
+
+        assertEquals(1, expenseApi.approveSettlementRpcRequests.size)
+        assertTrue(viewModel.uiState.value.processingSettlementIds.isEmpty())
+    }
+
+    @Test
+    fun rejectSettlement_failure_releasesProcessingState() = runTest(dispatcher) {
+        expenseApi.rejectSettlementRpcResult = { jsonError(400, """{"message":"Można odrzucić tylko oczekujące rozliczenie"}""") }
+
+        var error: String? = null
+        viewModel.rejectSettlement(settlementId = "s1", onSuccess = {}, onError = { error = it })
+        advanceUntilIdle()
+
+        assertEquals("Można odrzucić tylko oczekujące rozliczenie", error)
+        assertTrue(viewModel.uiState.value.processingSettlementIds.isEmpty())
+    }
+
+    @Test
+    fun loadSettlements_newerLoadCancelsOlderOne() = runTest(dispatcher) {
+        groupApi.groups = { Response.success(listOf(groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1")))) }
+        val results = mutableListOf<String>()
+
+        viewModel.loadSettlements(silent = true) { results += "first:$it" }
+        viewModel.loadSettlements(silent = true) { results += "second:$it" }
+        advanceUntilIdle()
+
+        assertEquals(listOf("second:true"), results)
+    }
+
+    @Test
+    fun loadSettlements_cancelledWhileFetching_doesNotReportErrorOrCallBack() = runTest(dispatcher) {
+        groupApi.groups = { Response.success(listOf(groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1")))) }
+        val results = mutableListOf<String>()
+
+        // The first load stops inside the expenses request ...
+        expenseApi.getGate = CompletableDeferred()
+        viewModel.loadSettlements(silent = true) { results += "first:$it" }
+        runCurrent()
+
+        // ... and is cancelled by a newer one while waiting for the response
+        expenseApi.getGate = null
+        viewModel.loadSettlements(silent = true) { results += "second:$it" }
+        advanceUntilIdle()
+
+        assertEquals(listOf("second:true"), results)
+        assertNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun loadSettlements_reportsFailureToCallback() = runTest(dispatcher) {
+        groupApi.groups = { Response.success(listOf(groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1")))) }
+        expenseApi.getResult = { jsonError(500, "{}") }
+        var loaded: Boolean? = null
+
+        viewModel.loadSettlements(silent = true) { loaded = it }
+        advanceUntilIdle()
+
+        assertEquals(false, loaded)
     }
 
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {
