@@ -2,7 +2,7 @@
 -- Payment details (BLIK phone number and IBAN) shown to people who settle a debt.
 -- Each user stores their own details; other users can read them only through
 -- get_payment_details, and only when they share at least one group.
--- Requires public.is_user_in_group (advanced_split_rules.sql).
+-- No other scripts required (shared groups are checked directly on group_members and groups).
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
 
@@ -82,10 +82,22 @@ begin
     raise exception 'Użytkownik nie jest uwierzytelniony';
   end if;
 
+  -- Shared group = both users are members or creators of it (same rule as is_user_in_group),
+  -- checked only over the caller's own groups instead of every group in the database.
   if v_user_id <> p_user_id and not exists (
-    select 1 from public.groups g
-    where public.is_user_in_group(g.id, v_user_id)
-      and public.is_user_in_group(g.id, p_user_id)
+    with my_groups as (
+      select gm.group_id from public.group_members gm where gm.user_id = v_user_id
+      union
+      select g.id from public.groups g where g.created_by = v_user_id
+    )
+    select 1 from my_groups m
+    where exists (
+      select 1 from public.group_members gm
+      where gm.group_id = m.group_id and gm.user_id = p_user_id
+    ) or exists (
+      select 1 from public.groups g
+      where g.id = m.group_id and g.created_by = p_user_id
+    )
   ) then
     return;
   end if;
