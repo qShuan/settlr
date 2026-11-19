@@ -168,8 +168,11 @@ class ProfileRepository(
     }
 
     /**
-     * Aligns the locally cached phone number and IBAN with Supabase. Stored remote values win;
-     * when nothing is stored remotely yet, local values (saved before the cloud sync existed) are uploaded.
+     * Aligns the locally cached phone number and IBAN with Supabase.
+     * - Local changes that failed to upload earlier (see [UserProfilePreferences.isPaymentDetailsSyncPending])
+     *   are newer than the server copy, so they are uploaded instead of being overwritten.
+     * - Otherwise stored remote values win; when nothing is stored remotely yet, local values
+     *   (saved before the cloud sync existed) are uploaded.
      * Returns updated settings when the local copy changed, null otherwise.
      */
     suspend fun syncPaymentDetailsWithCloud(
@@ -177,6 +180,13 @@ class ProfileRepository(
         userId: String,
         currentSettings: UserProfileSettings
     ): UserProfileSettings? {
+        if (UserProfilePreferences.isPaymentDetailsSyncPending(context, userId)) {
+            savePaymentDetails(currentSettings.phoneNumber, currentSettings.iban).onSuccess {
+                UserProfilePreferences.setPaymentDetailsSyncPending(context, userId, false)
+            }
+            return null
+        }
+
         val remote = fetchPaymentDetails(userId).getOrElse { return null }
         if (remote == null) {
             if (currentSettings.phoneNumber.isNotBlank() || currentSettings.iban.isNotBlank()) {
