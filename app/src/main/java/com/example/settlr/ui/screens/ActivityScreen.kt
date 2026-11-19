@@ -62,9 +62,15 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.categoryEmoji
+import com.example.settlr.data.model.convertCurrency
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.epochDayOf
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatCurrencySymbol
+import com.example.settlr.data.model.formatExpenseDate
+import com.example.settlr.data.model.formatMoney
 import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
@@ -124,7 +130,8 @@ data class ActivityEvent(
     val badgeColor: Color = SkyAccent,
     val timestamp: String = "",
     val actionLabel: String? = null,
-    val emoji: String? = null
+    val emoji: String? = null,
+    val rawTimestamp: String? = null
 )
 
 /**
@@ -141,6 +148,7 @@ data class ActivitySection(
  * Summary information for a group's overall transaction history.
  */
 data class GroupHistoryEntry(
+    val groupId: String = "",
     val groupName: String,
     val subtitle: String,
     val emoji: String = "🏔️"
@@ -150,12 +158,12 @@ data class GroupHistoryEntry(
  * Summary metrics for the user's spending during the current month.
  */
 data class MonthSummary(
-    val monthLabel: String = "Listopad 2026",
+    val monthLabel: String = "",
     val totalAmount: String = "0,00",
     val currency: String = "PLN",
-    val percentChange: String = "0%",
+    val percentChange: String? = null,
     val isIncreased: Boolean = false,
-    val comparedTo: String = "paź",
+    val comparedTo: String? = null,
     val dayRangeIndex: Int = 2
 )
 
@@ -209,21 +217,20 @@ fun ActivityScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(CardInnerBg)
-                        .clickable { }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = "Eksport",
-                            tint = AccentGreen,
+                            contentDescription = "Eksport (wkrótce)",
+                            tint = TextSecondary.copy(alpha = 0.5f),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Eksport",
-                            color = AccentGreen,
+                            color = TextSecondary.copy(alpha = 0.5f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -268,37 +275,61 @@ fun ActivityScreen(
 
         item { Spacer(modifier = Modifier.height(18.dp)) }
 
-        // Empty state when no events match current search or filters
-        if (filteredSections.isEmpty() && searchQuery.isNotEmpty()) {
+        // Loading state
+        if (isLoading) {
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 32.dp),
+                        .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Brak wyników",
-                            color = TextWhite,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Spróbuj zmienić wyszukiwanie lub filtry",
-                            color = TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = AccentGreen,
+                        modifier = Modifier.size(36.dp),
+                        strokeWidth = 3.dp
+                    )
                 }
             }
-        } else if (filteredSections.isEmpty() && groups.isEmpty()) {
-            // Empty state when no groups or transactions exist yet
+        } else if (filteredSections.isEmpty()) {
             item {
-                EmptyActivityCard(
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
+                if (groups.isEmpty()) {
+                    // Empty state when no groups exist yet
+                    EmptyActivityCard(
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                } else {
+                    // Empty state for active filter or search query
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (searchQuery.isNotEmpty()) "Brak wyników" else "Brak aktywności",
+                                color = TextWhite,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (searchQuery.isNotEmpty()) {
+                                    "Spróbuj zmienić wyszukiwanie lub filtry"
+                                } else when (selectedFilter) {
+                                    ActivityFilter.ALL -> "Brak zarejestrowanych zdarzeń w Twoich grupach"
+                                    ActivityFilter.EXPENSES -> "Brak zarejestrowanych wydatków"
+                                    ActivityFilter.SETTLEMENTS -> "Brak zarejestrowanych spłat lub rozliczeń"
+                                    ActivityFilter.REMINDERS -> "Brak aktywnych przypomnień"
+                                },
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
             }
         } else {
             // Chronological event sections grouped by date
@@ -327,7 +358,7 @@ fun ActivityScreen(
         // Group history cards shown in the default unfiltered view
         if (groupHistoryEntries.isNotEmpty() && searchQuery.isEmpty() && selectedFilter == ActivityFilter.ALL) {
             item { Spacer(modifier = Modifier.height(8.dp)) }
-            items(groupHistoryEntries, key = { it.groupName }) { entry ->
+            items(groupHistoryEntries, key = { "group_history_${it.groupId.ifBlank { "${it.groupName}_${it.hashCode()}" }}" }) { entry ->
                 GroupHistoryCard(
                     entry = entry,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -455,9 +486,9 @@ private fun MonthlySummaryCard(
     monthLabel: String,
     totalAmount: String,
     currency: String,
-    percentChange: String,
+    percentChange: String?,
     isIncreased: Boolean,
-    comparedTo: String,
+    comparedTo: String?,
     dayRangeIndex: Int,
     modifier: Modifier = Modifier
 ) {
@@ -487,26 +518,28 @@ private fun MonthlySummaryCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(changeColor.copy(alpha = 0.12f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = changeIcon,
-                            contentDescription = null,
-                            tint = changeColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "$percentChange vs $comparedTo",
-                            color = changeColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                if (!percentChange.isNullOrBlank() && !comparedTo.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(changeColor.copy(alpha = 0.12f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = changeIcon,
+                                contentDescription = null,
+                                tint = changeColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "$percentChange vs $comparedTo",
+                                color = changeColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -1036,65 +1069,401 @@ private fun resolveExpenseEmojiAndTitle(title: String, category: String?): Pair<
 }
 
 /**
+ * Computes an appropriate label for the count of events in a section,
+ * differentiating between purely financial items, group-only events, and mixed feeds.
+ */
+internal fun formatActivitySectionCountLabel(events: List<ActivityEvent>): String {
+    if (events.isEmpty()) return ""
+    val hasOnlyGroupEvents = events.all { it.type == ActivityEventType.MEMBER_JOINED }
+    val hasOnlyFinancial = events.all {
+        it.type == ActivityEventType.EXPENSE_ADDED ||
+        it.type == ActivityEventType.SETTLEMENT_RECEIVED ||
+        it.type == ActivityEventType.SETTLEMENT_PAID
+    }
+    return when {
+        hasOnlyGroupEvents -> "Grupa"
+        hasOnlyFinancial -> when {
+            events.size == 1 -> "1 transakcja"
+            events.size in 2..4 -> "${events.size} transakcje"
+            else -> "${events.size} transakcji"
+        }
+        else -> when {
+            events.size == 1 -> "1 zdarzenie"
+            events.size in 2..4 -> "${events.size} zdarzenia"
+            else -> "${events.size} zdarzeń"
+        }
+    }
+}
+
+private val POLISH_MONTH_NAMES_CAPITALIZED = listOf(
+    "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
+    "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"
+)
+private val POLISH_MONTH_SHORT = listOf(
+    "sty", "lut", "mar", "kwi", "maj", "cze",
+    "lip", "sie", "wrz", "paź", "lis", "gru"
+)
+
+private val POLISH_MONTHS_MAP = mapOf(
+    "stycznia" to 1, "styczeń" to 1,
+    "lutego" to 2, "luty" to 2,
+    "marca" to 3, "marzec" to 3,
+    "kwietnia" to 4, "kwiecień" to 4,
+    "maja" to 5, "maj" to 5,
+    "czerwca" to 6, "czerwiec" to 6,
+    "lipca" to 7, "lipiec" to 7,
+    "sierpnia" to 8, "sierpień" to 8,
+    "września" to 9, "wrzesień" to 9,
+    "października" to 10, "październik" to 10,
+    "listopada" to 11, "listopad" to 11,
+    "grudnia" to 12, "grudzień" to 12
+)
+
+private val ISO_DATE_TIME_REGEX = Regex(
+    "^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?)?"
+)
+private val CALENDAR_DATE_REGEX = Regex("^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})")
+private val DAYS_AGO_REGEX = Regex("^(\\d+)\\s+dni temu", RegexOption.IGNORE_CASE)
+private val POLISH_NAMED_DATE_REGEX = Regex(
+    "^(\\d{1,2})\\s+([a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+)(?:\\s+(\\d{4}))?",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * Parses a raw ISO timestamp or formatted display date into epoch milliseconds for chronological sorting.
+ */
+internal fun parseActivitySortTimestamp(
+    rawTimestamp: String?,
+    fallbackLabel: String?,
+    todayEpochDay: Long = currentEpochDay()
+): Long {
+    val candidates = listOfNotNull(rawTimestamp?.trim(), fallbackLabel?.trim()).filter { it.isNotEmpty() }
+    for (candidate in candidates) {
+        val isoMatch = ISO_DATE_TIME_REGEX.find(candidate)
+        if (isoMatch != null) {
+            val (yStr, mStr, dStr) = isoMatch.destructured
+            val year = yStr.toIntOrNull() ?: continue
+            val month = mStr.toIntOrNull() ?: continue
+            val day = dStr.toIntOrNull() ?: continue
+            if (month in 1..12 && day in 1..31) {
+                val epochDay = epochDayOf(year, month, day)
+                val hour = isoMatch.groups[4]?.value?.toIntOrNull() ?: 0
+                val min = isoMatch.groups[5]?.value?.toIntOrNull() ?: 0
+                val sec = isoMatch.groups[6]?.value?.toIntOrNull() ?: 0
+                return epochDay * 86_400_000L + hour * 3_600_000L + min * 60_000L + sec * 1_000L
+            }
+        }
+
+        val calMatch = CALENDAR_DATE_REGEX.find(candidate)
+        if (calMatch != null) {
+            val (dStr, mStr, yStr) = calMatch.destructured
+            val day = dStr.toIntOrNull() ?: continue
+            val month = mStr.toIntOrNull() ?: continue
+            val year = yStr.toIntOrNull() ?: continue
+            if (month in 1..12 && day in 1..31) {
+                return epochDayOf(year, month, day) * 86_400_000L + 43_200_000L
+            }
+        }
+
+        if (candidate.equals("Dzisiaj", ignoreCase = true)) {
+            return todayEpochDay * 86_400_000L + 86_399_000L
+        }
+        if (candidate.equals("Wczoraj", ignoreCase = true)) {
+            return (todayEpochDay - 1) * 86_400_000L + 86_399_000L
+        }
+        val daysAgoMatch = DAYS_AGO_REGEX.find(candidate)
+        if (daysAgoMatch != null) {
+            val daysAgo = daysAgoMatch.groupValues[1].toLongOrNull() ?: 0L
+            return (todayEpochDay - daysAgo) * 86_400_000L + 86_399_000L
+        }
+        if (candidate.contains("zeszłym", ignoreCase = true)) {
+            return (todayEpochDay - 7) * 86_400_000L
+        }
+
+        val namedMatch = POLISH_NAMED_DATE_REGEX.find(candidate)
+        if (namedMatch != null) {
+            val day = namedMatch.groupValues[1].toIntOrNull() ?: continue
+            val monthName = namedMatch.groupValues[2].lowercase()
+            val year = namedMatch.groupValues[3].toIntOrNull() ?: 2026
+            val month = POLISH_MONTHS_MAP[monthName] ?: continue
+            if (day in 1..31) {
+                return epochDayOf(year, month, day) * 86_400_000L + 43_200_000L
+            }
+        }
+    }
+    return 0L
+}
+
+/**
+ * Computes a human-readable date label for an event using raw timestamp or fallback display date.
+ */
+internal fun computeEventDateLabel(
+    rawTimestamp: String?,
+    fallbackLabel: String,
+    todayEpochDay: Long
+): String {
+    if (!rawTimestamp.isNullOrBlank()) {
+        val formatted = formatExpenseDate(rawTimestamp, todayEpochDay)
+        if (formatted.isNotBlank()) {
+            return formatted
+        }
+    }
+    return fallbackLabel.ifBlank { "Dzisiaj" }
+}
+
+/**
+ * Determines whether an expense was paid by the current user.
+ */
+internal fun isExpensePaidByUser(
+    expense: GroupExpenseItem,
+    group: GroupDashboardState
+): Boolean {
+    if (expense.isPaidByUser) return true
+    val paidByTrimmed = expense.paidBy.trim()
+    if (paidByTrimmed.equals("Ty", ignoreCase = true)) return true
+    if (paidByTrimmed.startsWith("Ty ", ignoreCase = true) || paidByTrimmed.startsWith("Ty,", ignoreCase = true)) return true
+    if (paidByTrimmed.endsWith(" i Ty", ignoreCase = true)) return true
+    if (paidByTrimmed.contains(" i Ty ", ignoreCase = true)) return true
+
+    val currentMember = group.members.firstOrNull { it.isCurrentUser }
+    if (currentMember != null && currentMember.name.isNotBlank()) {
+        val memberName = currentMember.name.trim()
+        if (paidByTrimmed.equals(memberName, ignoreCase = true)) return true
+        if (paidByTrimmed.startsWith("$memberName ", ignoreCase = true)) return true
+        if (paidByTrimmed.endsWith(" i $memberName", ignoreCase = true)) return true
+        if (paidByTrimmed.contains(" i $memberName ", ignoreCase = true)) return true
+    }
+    return false
+}
+
+/**
+ * Formats the expense payer subtitle with accurate inflection and recognition of single or co-payers.
+ */
+internal fun formatExpensePayerSubtitle(
+    paidBy: String,
+    isPaidByUser: Boolean,
+    groupName: String
+): String {
+    val trimmed = paidBy.trim()
+    val isMultiple = trimmed.contains(" i ", ignoreCase = true) || trimmed.contains("+")
+    val firstName = trimmed.split(" ").firstOrNull().orEmpty()
+    val isFemale = firstName.endsWith("a", ignoreCase = true) && !firstName.equals("Kuba", ignoreCase = true)
+
+    val payerText = when {
+        isPaidByUser && trimmed.equals("Ty", ignoreCase = true) -> "Ty opłaciłeś"
+        isPaidByUser && isMultiple -> "Współopłacone: $trimmed"
+        isPaidByUser -> "Ty opłaciłeś"
+        isMultiple -> "Opłacili: $trimmed"
+        isFemale -> "Opłaciła: $trimmed"
+        else -> "Opłacił: $trimmed"
+    }
+    return "$groupName · $payerText"
+}
+
+internal data class EventAmountDisplay(
+    val amountText: String?,
+    val amountSubtext: String?,
+    val isPositive: Boolean,
+    val isNegative: Boolean
+)
+
+/**
+ * Resolves the display amount and status subtext for an expense based on the user's actual split share and paid amount.
+ */
+internal fun resolveEventAmountDisplay(
+    expense: GroupExpenseItem,
+    group: GroupDashboardState
+): EventAmountDisplay {
+    val expenseCurrency = expense.currency ?: group.currency.ifBlank { "PLN" }
+    if (expense.userNetCents != null) {
+        val net = expense.userNetCents
+        return when {
+            net > 0L -> EventAmountDisplay(
+                amountText = "+${formatMoney(net, expenseCurrency)}",
+                amountSubtext = "do odebrania",
+                isPositive = true,
+                isNegative = false
+            )
+            net < 0L -> EventAmountDisplay(
+                amountText = "-${formatMoney(Math.abs(net), expenseCurrency)}",
+                amountSubtext = "Twój dług",
+                isPositive = false,
+                isNegative = true
+            )
+            else -> {
+                val wasInvolved = (expense.userPaidCents ?: 0L) > 0L || (expense.userShareCents ?: 0L) > 0L
+                if (wasInvolved) {
+                    EventAmountDisplay(
+                        amountText = formatMoney(0L, expenseCurrency),
+                        amountSubtext = "Rozliczone",
+                        isPositive = false,
+                        isNegative = false
+                    )
+                } else {
+                    EventAmountDisplay(
+                        amountText = expense.amount,
+                        amountSubtext = "Brak Twojego udziału",
+                        isPositive = false,
+                        isNegative = false
+                    )
+                }
+            }
+        }
+    }
+
+    // Fallback when per-user split amounts are not available (e.g. mock data)
+    val isPaidByUser = (expense.userPaidCents ?: 0L) > 0L || isExpensePaidByUser(expense, group)
+    return if (isPaidByUser) {
+        EventAmountDisplay(
+            amountText = "+${expense.amount}",
+            amountSubtext = "do odebrania",
+            isPositive = true,
+            isNegative = false
+        )
+    } else {
+        EventAmountDisplay(
+            amountText = "-${expense.amount}",
+            amountSubtext = "Twój dług",
+            isPositive = false,
+            isNegative = true
+        )
+    }
+}
+
+/**
  * Builds timeline sections by chronologically grouping expenses and member join events.
  */
 private fun buildActivitySections(groups: List<GroupDashboardState>): List<ActivitySection> {
     if (groups.isEmpty()) return emptyList()
 
-    data class EventWithDate(
+    val todayEpoch = currentEpochDay()
+
+    data class EventWithSort(
         val event: ActivityEvent,
+        val sortTimestamp: Long,
         val dateLabel: String
     )
 
-    val allEvents = mutableListOf<EventWithDate>()
+    val allEvents = mutableListOf<EventWithSort>()
 
     // Process expenses recorded in each group
     for (group in groups) {
         for (expense in group.expenses) {
-            val isPaidByUser = expense.paidBy == "Ty"
+            val isPaidByUser = (expense.userPaidCents ?: 0L) > 0L || isExpensePaidByUser(expense, group)
             val (resolvedEmoji, cleanTitle) = resolveExpenseEmojiAndTitle(
                 title = expense.title,
                 category = expense.category
             )
+            val rawTs = expense.createdAt ?: expense.rawDate
+            val dateLabel = computeEventDateLabel(rawTs, expense.date, todayEpoch)
+            val sortTs = parseActivitySortTimestamp(rawTs, dateLabel, todayEpoch)
+            val subtitle = formatExpensePayerSubtitle(
+                paidBy = expense.paidBy,
+                isPaidByUser = isPaidByUser,
+                groupName = group.groupName
+            )
+            val amountDisplay = resolveEventAmountDisplay(expense, group)
+
             allEvents.add(
-                EventWithDate(
+                EventWithSort(
                     event = ActivityEvent(
                         id = "expense_${expense.id}",
                         type = ActivityEventType.EXPENSE_ADDED,
                         title = cleanTitle,
-                        subtitle = "${group.groupName} · ${if (isPaidByUser) "Ty opłaciłeś" else "Opłacił: ${expense.paidBy}"}",
-                        amountText = if (isPaidByUser) "+${expense.amount}" else "-${expense.amount}",
-                        amountSubtext = if (isPaidByUser) "do odebrania" else "Twój dług",
-                        isPositive = isPaidByUser,
-                        isNegative = !isPaidByUser,
+                        subtitle = subtitle,
+                        amountText = amountDisplay.amountText,
+                        amountSubtext = amountDisplay.amountSubtext,
+                        isPositive = amountDisplay.isPositive,
+                        isNegative = amountDisplay.isNegative,
                         groupName = group.groupName,
-                        timestamp = expense.date,
-                        emoji = resolvedEmoji
+                        timestamp = dateLabel,
+                        emoji = resolvedEmoji,
+                        rawTimestamp = rawTs
                     ),
-                    dateLabel = expense.date.ifBlank { "Dzisiaj" }
+                    sortTimestamp = sortTs,
+                    dateLabel = dateLabel
                 )
             )
         }
     }
 
-    // Add entries for new members joining groups
+    // Process settlements recorded in each group
+    for (group in groups) {
+        for (settlement in group.settlements) {
+            val rawTs = settlement.createdAt
+            val dateLabel = computeEventDateLabel(rawTs, settlement.date, todayEpoch)
+            val sortTs = parseActivitySortTimestamp(rawTs, dateLabel, todayEpoch)
+
+            val eventType = if (settlement.isReceivedByMe) {
+                ActivityEventType.SETTLEMENT_RECEIVED
+            } else {
+                ActivityEventType.SETTLEMENT_PAID
+            }
+
+            val title = when {
+                settlement.isReceivedByMe -> "Spłata od: ${settlement.fromName}"
+                settlement.isPaidByMe -> "Spłata dla: ${settlement.toName}"
+                else -> "Rozliczenie: ${settlement.fromName} → ${settlement.toName}"
+            }
+
+            val amountText = when {
+                settlement.isReceivedByMe -> "+${settlement.amount}"
+                settlement.isPaidByMe -> "-${settlement.amount}"
+                else -> settlement.amount
+            }
+
+            val amountSubtext = when {
+                settlement.isReceivedByMe -> "Otrzymano"
+                settlement.isPaidByMe -> "Spłacono"
+                else -> "Rozliczone"
+            }
+
+            allEvents.add(
+                EventWithSort(
+                    event = ActivityEvent(
+                        id = "settlement_${settlement.id}",
+                        type = eventType,
+                        title = title,
+                        subtitle = group.groupName,
+                        amountText = amountText,
+                        amountSubtext = amountSubtext,
+                        isPositive = settlement.isReceivedByMe,
+                        isNegative = settlement.isPaidByMe,
+                        groupName = group.groupName,
+                        timestamp = dateLabel,
+                        emoji = "🤝",
+                        rawTimestamp = rawTs
+                    ),
+                    sortTimestamp = sortTs,
+                    dateLabel = dateLabel
+                )
+            )
+        }
+    }
+
+    // Add entries for new members joining groups (skipping owner/creator)
     for (group in groups) {
         for (member in group.members) {
-            if (!member.isCurrentUser && !member.joinedAt.isNullOrBlank()) {
-                val isFemale = member.name.trim().endsWith("a", ignoreCase = true)
-                val verb = if (isFemale) "dołączyła" else "dołączył"
+            val rawJoined = member.rawJoinedAt ?: member.joinedAt
+            val isOwner = member.role.equals("owner", ignoreCase = true) || member.userId == group.createdBy
+            if (!member.isCurrentUser && !isOwner && !rawJoined.isNullOrBlank()) {
                 val memberCountText = if (group.memberCount > 1) " (łącznie: ${group.memberCount} osób)" else ""
+                val dateLabel = computeEventDateLabel(member.rawJoinedAt, member.joinedAt.orEmpty(), todayEpoch)
+                val sortTs = parseActivitySortTimestamp(member.rawJoinedAt, dateLabel, todayEpoch)
+
                 allEvents.add(
-                    EventWithDate(
+                    EventWithSort(
                         event = ActivityEvent(
                             id = "member_join_${group.id}_${member.userId}",
                             type = ActivityEventType.MEMBER_JOINED,
-                            title = "${member.name} $verb do grupy",
+                            title = "Nowy członek grupy: ${member.name}",
                             subtitle = "${group.groupName}$memberCountText",
                             groupName = group.groupName,
-                            timestamp = member.joinedAt
+                            timestamp = dateLabel,
+                            rawTimestamp = rawJoined
                         ),
-                        dateLabel = member.joinedAt
+                        sortTimestamp = sortTs,
+                        dateLabel = dateLabel
                     )
                 )
             }
@@ -1103,35 +1472,19 @@ private fun buildActivitySections(groups: List<GroupDashboardState>): List<Activ
 
     if (allEvents.isEmpty()) return emptyList()
 
-    // Group collected events by date
-    val byDate = allEvents.groupBy { it.dateLabel }
+    // Sort strictly chronologically descending across all groups and event types
+    val sortedEvents = allEvents.sortedByDescending { it.sortTimestamp }
+
+    // Group collected events by date (preserves chronological order of sections)
+    val byDate = sortedEvents.groupBy { it.dateLabel }
 
     // Build sections with an appropriate label for the transaction or event count
     return byDate.map { (dateLabel, items) ->
         val sectionEvents = items.map { it.event }
-        val hasOnlyGroupEvents = sectionEvents.all { it.type == ActivityEventType.MEMBER_JOINED }
-        val hasOnlyFinancial = sectionEvents.all {
-            it.type == ActivityEventType.EXPENSE_ADDED ||
-            it.type == ActivityEventType.SETTLEMENT_RECEIVED ||
-            it.type == ActivityEventType.SETTLEMENT_PAID
-        }
-        val countWord = when {
-            hasOnlyGroupEvents -> "Grupa"
-            hasOnlyFinancial -> when {
-                sectionEvents.size == 1 -> "1 transakcja"
-                sectionEvents.size in 2..4 -> "${sectionEvents.size} transakcje"
-                else -> "${sectionEvents.size} transakcji"
-            }
-            else -> when {
-                sectionEvents.size == 1 -> "1 zdarzenie"
-                sectionEvents.size in 2..4 -> "${sectionEvents.size} zdarzenia"
-                else -> "${sectionEvents.size} zdarzeń"
-            }
-        }
         ActivitySection(
             dateLabel = dateLabel,
             eventCount = sectionEvents.size,
-            countLabel = countWord,
+            countLabel = formatActivitySectionCountLabel(sectionEvents),
             events = sectionEvents
         )
     }
@@ -1145,6 +1498,7 @@ private fun buildGroupHistoryEntries(groups: List<GroupDashboardState>): List<Gr
         val expenseCount = group.expenses.size
         val settledCount = group.balances.count { it.isSettled }
         GroupHistoryEntry(
+            groupId = group.id,
             groupName = group.groupName,
             subtitle = "Łącznie $expenseCount wydatków · $settledCount rozliczone",
             emoji = group.emoji
@@ -1153,27 +1507,103 @@ private fun buildGroupHistoryEntries(groups: List<GroupDashboardState>): List<Gr
 }
 
 /**
- * Calculates total expenses across all groups and prepares monthly summary data.
+ * Calculates user's spending in the current calendar month for the active/preferred currency,
+ * preventing cross-currency addition and avoiding hardcoded month labels or placeholder percentages.
  */
-private fun computeMonthSummary(profileSettings: UserProfileSettings? = null , groups: List<GroupDashboardState>): MonthSummary {
-    if (groups.isEmpty()) return MonthSummary()
+internal fun computeMonthSummary(
+    profileSettings: UserProfileSettings? = null,
+    groups: List<GroupDashboardState>,
+    calendar: java.util.Calendar = java.util.Calendar.getInstance()
+): MonthSummary {
+    val year = calendar.get(java.util.Calendar.YEAR)
+    val monthIndex = calendar.get(java.util.Calendar.MONTH) // 0..11
+    val currentMonthLabel = "${POLISH_MONTH_NAMES_CAPITALIZED[monthIndex]} $year"
+    val targetCurrency = profileSettings?.defaultCurrency?.takeIf { it.isNotBlank() }
+        ?: groups.firstOrNull { it.currency.isNotBlank() }?.currency
+        ?: "PLN"
 
-    val totalExpenses = groups.sumOf { it.totalGroupExpenses }
-    var currency = groups.firstOrNull()?.currency ?: "PLN"
-
-    if (profileSettings != null) {
-        currency = profileSettings.defaultCurrency;
+    if (groups.isEmpty()) {
+        return MonthSummary(
+            monthLabel = currentMonthLabel,
+            totalAmount = "0,00",
+            currency = targetCurrency,
+            percentChange = null,
+            isIncreased = false,
+            comparedTo = null,
+            dayRangeIndex = 2
+        )
     }
 
-    val formatted = formatAmount(totalExpenses)
+    val currentMonthPrefix = String.format(java.util.Locale.US, "%04d-%02d", year, monthIndex + 1)
+    val prevMonthIndex = if (monthIndex == 0) 11 else monthIndex - 1
+    val prevMonthYear = if (monthIndex == 0) year - 1 else year
+    val prevMonthPrefix = String.format(java.util.Locale.US, "%04d-%02d", prevMonthYear, prevMonthIndex + 1)
+    val prevMonthShort = POLISH_MONTH_SHORT[prevMonthIndex]
+
+    var currentMonthCents = 0L
+    var prevMonthCents = 0L
+
+    for (group in groups) {
+        val groupCurrency = group.currency.ifBlank { "PLN" }
+        for (expense in group.expenses) {
+            val expenseCurrency = expense.currency ?: groupCurrency
+            val rawCostCents = when {
+                expense.userShareCents != null -> expense.userShareCents
+                expense.userNetCents != null -> {
+                    val paid = expense.userPaidCents ?: 0L
+                    (paid - expense.userNetCents).coerceAtLeast(0L)
+                }
+                else -> {
+                    com.example.settlr.data.model.parseSignedAmountToCents(expense.amount)?.let { Math.abs(it) } ?: 0L
+                }
+            }
+
+            // Convert to user's target/default currency using fixed exchange rates
+            val expenseCostCents = convertCurrency(
+                amountCents = rawCostCents,
+                fromCurrency = expenseCurrency,
+                toCurrency = targetCurrency
+            )
+
+            val rawTs = expense.createdAt ?: expense.rawDate
+            when {
+                rawTs != null && rawTs.startsWith(currentMonthPrefix) -> {
+                    currentMonthCents += expenseCostCents
+                }
+                rawTs != null && rawTs.startsWith(prevMonthPrefix) -> {
+                    prevMonthCents += expenseCostCents
+                }
+                rawTs == null -> {
+                    // Preview or relative date without timestamp: "Dzisiaj", "Wczoraj", etc. count as current month
+                    if (expense.date.equals("Dzisiaj", ignoreCase = true) ||
+                        expense.date.equals("Wczoraj", ignoreCase = true) ||
+                        expense.date.contains("dni temu", ignoreCase = true)
+                    ) {
+                        currentMonthCents += expenseCostCents
+                    }
+                }
+            }
+        }
+    }
+
+    val formattedTotal = formatAmount(currentMonthCents / 100.0)
+
+    val (percentText, isIncreased, comparedTo) = if (prevMonthCents > 0L) {
+        val diff = currentMonthCents - prevMonthCents
+        val pct = Math.round((diff.toDouble() / prevMonthCents) * 100).toInt()
+        val sign = if (pct > 0) "+" else ""
+        Triple("$sign$pct%", pct > 0, prevMonthShort)
+    } else {
+        Triple(null, false, null)
+    }
 
     return MonthSummary(
-        monthLabel = "Listopad 2026",
-        totalAmount = formatted,
-        currency = currency,
-        percentChange = "-12%",
-        isIncreased = false,
-        comparedTo = "paź",
+        monthLabel = currentMonthLabel,
+        totalAmount = formattedTotal,
+        currency = targetCurrency,
+        percentChange = percentText,
+        isIncreased = isIncreased,
+        comparedTo = comparedTo,
         dayRangeIndex = 2
     )
 }
@@ -1208,15 +1638,10 @@ private fun filterSections(
         }
         if (filteredEvents.isEmpty()) null
         else {
-            val countWord = when {
-                filteredEvents.size == 1 -> "1 transakcja"
-                filteredEvents.size in 2..4 -> "${filteredEvents.size} transakcje"
-                else -> "${filteredEvents.size} transakcji"
-            }
             section.copy(
                 events = filteredEvents,
                 eventCount = filteredEvents.size,
-                countLabel = countWord
+                countLabel = formatActivitySectionCountLabel(filteredEvents)
             )
         }
     }
@@ -1242,14 +1667,72 @@ private fun defaultActivityPreviewGroups() = listOf(
         userContributions = 960.00,
         currency = "PLN",
         expenses = listOf(
-            com.example.settlr.data.model.GroupExpenseItem("a1", "Zakupy Biedronka", "Ty", "138,00 zł", "Dzisiaj", "Zakupy"),
-            com.example.settlr.data.model.GroupExpenseItem("a2", "Domek w Zakopanem", "Ty", "1 200,00 zł", "Wczoraj", "Nocleg"),
-            com.example.settlr.data.model.GroupExpenseItem("a3", "Obiad w Karczmie", "Tomek K.", "72,00 zł", "Wczoraj", "Jedzenie"),
-            com.example.settlr.data.model.GroupExpenseItem("a4", "Karnety narciarskie", "Ty", "620,00 zł", "12 Października", "Rozrywka")
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "a1",
+                title = "Zakupy Biedronka",
+                paidBy = "Ty",
+                amount = "138,00 zł",
+                date = "Dzisiaj",
+                category = "Zakupy",
+                userNetCents = 11040L,
+                userPaidCents = 13800L,
+                userShareCents = 2760L,
+                currency = "PLN"
+            ),
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "a2",
+                title = "Domek w Zakopanem",
+                paidBy = "Ty",
+                amount = "1 200,00 zł",
+                date = "Wczoraj",
+                category = "Nocleg",
+                userNetCents = 96000L,
+                userPaidCents = 120000L,
+                userShareCents = 24000L,
+                currency = "PLN"
+            ),
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "a3",
+                title = "Obiad w Karczmie",
+                paidBy = "Tomek K.",
+                amount = "72,00 zł",
+                date = "Wczoraj",
+                category = "Jedzenie",
+                userNetCents = -1440L,
+                userPaidCents = 0L,
+                userShareCents = 1440L,
+                currency = "PLN"
+            ),
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "a4",
+                title = "Karnety narciarskie",
+                paidBy = "Ty",
+                amount = "620,00 zł",
+                date = "12 Października",
+                category = "Rozrywka",
+                userNetCents = 49600L,
+                userPaidCents = 62000L,
+                userShareCents = 12400L,
+                currency = "PLN"
+            )
         ),
         balances = listOf(
             com.example.settlr.data.model.MemberBalanceItem("1", "Kasia M.", "KM", "K", "wisi Ci pieniądze", "+185,50 zł", "za paliwo", false, true),
             com.example.settlr.data.model.MemberBalanceItem("2", "Tomek K.", "TK", "T", "Rozliczone", "0,00 zł", "", true, false)
+        ),
+        settlements = listOf(
+            com.example.settlr.data.model.GroupSettlementItem(
+                id = "s1",
+                fromUserId = "2",
+                toUserId = "you",
+                fromName = "Tomek K.",
+                toName = "Ty",
+                amount = "50,00 zł",
+                rawAmountCents = 5000L,
+                date = "Dzisiaj",
+                currency = "PLN",
+                isReceivedByMe = true
+            )
         ),
         members = listOf(
             com.example.settlr.data.model.GroupMemberItem(
@@ -1272,8 +1755,30 @@ private fun defaultActivityPreviewGroups() = listOf(
         userContributions = 390.00,
         currency = "PLN",
         expenses = listOf(
-            com.example.settlr.data.model.GroupExpenseItem("b1", "Czynsz za mieszkanie", "Ania Z.", "950,00 zł", "Dzisiaj", "Czynsz"),
-            com.example.settlr.data.model.GroupExpenseItem("b2", "Światłowód i prąd", "Ania Z.", "290,00 zł", "Wczoraj", "Rachunki")
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "b1",
+                title = "Czynsz za mieszkanie",
+                paidBy = "Ania Z.",
+                amount = "950,00 zł",
+                date = "Dzisiaj",
+                category = "Czynsz",
+                userNetCents = -31667L,
+                userPaidCents = 0L,
+                userShareCents = 31667L,
+                currency = "PLN"
+            ),
+            com.example.settlr.data.model.GroupExpenseItem(
+                id = "b2",
+                title = "Światłowód i prąd",
+                paidBy = "Ania Z.",
+                amount = "290,00 zł",
+                date = "Wczoraj",
+                category = "Rachunki",
+                userNetCents = -9667L,
+                userPaidCents = 0L,
+                userShareCents = 9667L,
+                currency = "PLN"
+            )
         ),
         balances = listOf(
             com.example.settlr.data.model.MemberBalanceItem("4", "Ania Z.", "AZ", "A", "wisisz jej pieniądze", "-85,00 zł", "za internet", false, false)
