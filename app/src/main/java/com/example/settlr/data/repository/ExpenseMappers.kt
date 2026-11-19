@@ -3,11 +3,13 @@ package com.example.settlr.data.repository
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
+import com.example.settlr.data.model.GroupSettlementItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.ParticipantGroupStats
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
+import com.example.settlr.data.model.resolveMemberName
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.extractInitials
@@ -40,13 +42,51 @@ fun GroupDashboardState.withExpenses(
         .sumOf { decimalToCents(it.amount) }
 
     val items = expenses.sortedByDescending { it.createdAt.orEmpty() }.map { expense ->
+        val userPaidCents = if (currentUserId == null) 0L else (expense.paidCents()[currentUserId] ?: 0L)
+        val userSplits = expense.splits.orEmpty().filter { currentUserId != null && it.userId == currentUserId }
+        val hasUserSplit = userSplits.isNotEmpty()
+        val userShareCents = userSplits.sumOf { decimalToCents(it.shareAmount) }
+
+        val hasUserInvolvement = currentUserId != null && (userPaidCents > 0L || hasUserSplit)
+        val userNet = if (hasUserInvolvement) userPaidCents - userShareCents else null
+
+        val isPaidByUser = userPaidCents > 0L || (currentUserId != null && expense.paidBy == currentUserId)
+        val expenseCurrency = expense.currency ?: currency
+
         GroupExpenseItem(
             id = expense.id,
             title = expense.title,
             paidBy = payerLabel(expense, currentUserId, userNames),
-            amount = formatMoney(decimalToCents(expense.amount), expense.currency ?: currency),
+            amount = formatMoney(decimalToCents(expense.amount), expenseCurrency),
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
-            category = expense.category ?: DEFAULT_EXPENSE_CATEGORY
+            category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,
+            createdAt = expense.createdAt,
+            rawDate = expense.createdAt,
+            isPaidByUser = isPaidByUser,
+            userNetCents = userNet,
+            userPaidCents = if (currentUserId != null) userPaidCents else null,
+            userShareCents = if (hasUserSplit) userShareCents else null,
+            currency = expenseCurrency
+        )
+    }
+
+    val settlementItems = settlements.map { s ->
+        val fromName = resolveMemberName(s.fromUserId, currentUserId, null, userNames)
+        val toName = resolveMemberName(s.toUserId, currentUserId, null, userNames)
+        val sCurrency = s.currency ?: currency
+        GroupSettlementItem(
+            id = s.id,
+            fromUserId = s.fromUserId,
+            toUserId = s.toUserId,
+            fromName = fromName,
+            toName = toName,
+            amount = formatMoney(decimalToCents(s.amount), sCurrency),
+            rawAmountCents = decimalToCents(s.amount),
+            date = formatExpenseDate(s.settledAt ?: s.createdAt, todayEpochDay),
+            createdAt = s.settledAt ?: s.createdAt,
+            currency = sCurrency,
+            isPaidByMe = currentUserId != null && s.fromUserId == currentUserId,
+            isReceivedByMe = currentUserId != null && s.toUserId == currentUserId
         )
     }
 
@@ -55,7 +95,8 @@ fun GroupDashboardState.withExpenses(
         userContributions = paidByMe / 100.0,
         userBalance = (paidByMe - myShares + settledByMe - settledToMe) / 100.0,
         balances = memberBalances(netBalanceCents(expenses, settlements, currentUserId), userNames, currency),
-        expenses = items
+        expenses = items,
+        settlements = settlementItems
     )
 }
 
