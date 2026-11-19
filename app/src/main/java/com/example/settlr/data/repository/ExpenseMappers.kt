@@ -11,6 +11,7 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.extractInitials
+import com.example.settlr.data.remote.isCompleted
 
 /**
  * Fills the dashboard totals, expense list and per-member balances of a group from its [expenses]
@@ -34,9 +35,9 @@ fun GroupDashboardState.withExpenses(
             .filter { currentUserId != null && it.userId == currentUserId }
             .sumOf { decimalToCents(it.shareAmount) }
     }
-    val settledByMe = settlements.filter { currentUserId != null && it.fromUserId == currentUserId }
+    val settledByMe = settlements.filter { currentUserId != null && it.fromUserId == currentUserId && it.isCompleted }
         .sumOf { decimalToCents(it.amount) }
-    val settledToMe = settlements.filter { currentUserId != null && it.toUserId == currentUserId }
+    val settledToMe = settlements.filter { currentUserId != null && it.toUserId == currentUserId && it.isCompleted }
         .sumOf { decimalToCents(it.amount) }
 
     val items = expenses.sortedByDescending { it.createdAt.orEmpty() }.map { expense ->
@@ -85,8 +86,10 @@ fun calculateParticipantGroupStats(
         }
     }
 
-    val settledByUser = settlements.filter { it.fromUserId == userId }.sumOf { decimalToCents(it.amount) }
-    val settledToUser = settlements.filter { it.toUserId == userId }.sumOf { decimalToCents(it.amount) }
+    val settledByUser = settlements.filter { it.fromUserId == userId && it.isCompleted }
+        .sumOf { decimalToCents(it.amount) }
+    val settledToUser = settlements.filter { it.toUserId == userId && it.isCompleted }
+        .sumOf { decimalToCents(it.amount) }
 
     return ParticipantGroupStats(
         balanceCents = totalPaidCents - totalShareCents + settledByUser - settledToUser,
@@ -130,6 +133,7 @@ fun netBalanceCents(
         }
     }
     for (settlement in settlements) {
+        if (!settlement.isCompleted) continue
         val cents = decimalToCents(settlement.amount)
         when {
             settlement.fromUserId == currentUserId && settlement.toUserId != currentUserId -> add(settlement.toUserId, cents)

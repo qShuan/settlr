@@ -2,6 +2,10 @@
 -- Expense registration: category + weights columns, cascade deletes, read policies
 -- and the create_expense RPC used by the app.
 -- Requires public.is_member_of_group from supabase/join_group.sql.
+-- IMPORTANT: always run supabase/advanced_split_rules.sql right after this file.
+-- It replaces the 9-argument create_expense below with the current 11-argument one;
+-- leaving both makes PostgREST fail with "Could not choose the best candidate function"
+-- (fix: supabase/fix_create_expense_overloads.sql).
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
 

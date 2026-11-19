@@ -75,3 +75,9 @@ val Pink80 = CardBackground
 val Purple40 = Mint
 val PurpleGrey40 = TextSecondary
 val Pink40 = CardBackground
+
+// Settlements theme colors
+val BadgeGreenBg = Color(0xFF162520)
+val BadgeRedBg = Color(0xFF2D1619)
+val DividerDark = Color(0xFF252932)
+val CardSurface = Color(0xFF1B1D22)

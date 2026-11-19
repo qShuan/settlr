@@ -102,4 +102,47 @@ class ExpenseDtosTest {
         assertNull(dto.currency)
         assertFalse(dto.title.isBlank())
     }
+
+    @Test
+    fun recordSettlementsRpcRequest_serializesCorrectly() {
+        val req = RecordSettlementsRpcRequest(
+            toUserId = "u2",
+            items = listOf(
+                RecordSettlementItemParam(groupId = "g1", amount = BigDecimal("45.50")),
+                RecordSettlementItemParam(groupId = "g2", amount = BigDecimal("4.05"))
+            ),
+            note = "Obiad"
+        )
+        val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
+        assertEquals("u2", json.get("p_to_user_id").asString)
+        assertEquals("Obiad", json.get("p_note").asString)
+        val items = json.getAsJsonArray("p_items")
+        assertEquals(2, items.size())
+        assertEquals("g1", items[0].asJsonObject.get("group_id").asString)
+        assertEquals("45.50", items[0].asJsonObject.get("amount").asString)
+        assertEquals("4.05", items[1].asJsonObject.get("amount").asString)
+        assertFalse(json.has("p_is_settled"))
+        assertFalse(json.has("p_currency"))
+    }
+
+    @Test
+    fun settlementActionRpcRequest_serializesCorrectly() {
+        val req = SettlementActionRpcRequest(settlementId = "s123")
+        val json = JsonParser.parseString(gson.toJson(req)).asJsonObject
+        assertEquals("s123", json.get("p_settlement_id").asString)
+    }
+
+    @Test
+    fun settlementStatus_onlyPendingIsNotCompleted() {
+        fun settlement(status: String?) = SettlementDto(
+            id = "s", groupId = "g", fromUserId = "a", toUserId = "b", amount = BigDecimal.ONE, status = status
+        )
+
+        assertTrue(settlement("pending").isPending)
+        assertFalse(settlement("pending").isCompleted)
+        assertTrue(settlement("settled").isCompleted)
+        assertFalse(settlement("settled").isPending)
+        // Rows saved before the status column existed count as completed
+        assertTrue(settlement(null).isCompleted)
+    }
 }
