@@ -205,6 +205,47 @@ begin
 end;
 $$;
 
+-- Record settlements RPC: one payment split across several groups, all-or-nothing.
+-- p_items: [{"group_id": uuid, "amount": numeric}, ...]. The whole call runs in one
+-- transaction, so any invalid item rolls back every row created before it.
+create or replace function public.record_settlements(
+  p_to_user_id uuid,
+  p_items jsonb,
+  p_note text default null
+)
+returns setof public.settlements
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item record;
+begin
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'Lista rozliczeń jest pusta';
+  end if;
+
+  if exists (
+    select 1 from jsonb_to_recordset(p_items) as i(group_id uuid, amount numeric)
+    where i.group_id is null
+  ) then
+    raise exception 'Każde rozliczenie musi wskazywać grupę';
+  end if;
+
+  if (select count(*) from jsonb_to_recordset(p_items) as i(group_id uuid))
+     <> (select count(distinct i.group_id) from jsonb_to_recordset(p_items) as i(group_id uuid)) then
+    raise exception 'Ta sama grupa występuje w rozliczeniu więcej niż raz';
+  end if;
+
+  for v_item in
+    select i.group_id, i.amount from jsonb_to_recordset(p_items) as i(group_id uuid, amount numeric)
+  loop
+    -- record_settlement validates membership and amount; currency comes from the group
+    return next public.record_settlement(v_item.group_id, p_to_user_id, v_item.amount, null, p_note);
+  end loop;
+end;
+$$;
+
 -- Approve settlement RPC: recipient confirms receipt of a pending payment
 create or replace function public.approve_settlement(
   p_settlement_id uuid
@@ -282,6 +323,9 @@ $$;
 
 revoke execute on function public.record_settlement(uuid, uuid, numeric, text, text) from public, anon;
 grant execute on function public.record_settlement(uuid, uuid, numeric, text, text) to authenticated;
+
+revoke execute on function public.record_settlements(uuid, jsonb, text) from public, anon;
+grant execute on function public.record_settlements(uuid, jsonb, text) to authenticated;
 
 revoke execute on function public.approve_settlement(uuid) from public, anon;
 grant execute on function public.approve_settlement(uuid) to authenticated;
