@@ -5,13 +5,21 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.GroupSettlementItem
+import com.example.settlr.data.model.epochDayOf
 import com.example.settlr.data.repository.withExpenses
+import com.example.settlr.ui.screens.ActivityDirectionFilter
 import com.example.settlr.ui.screens.ActivityEvent
 import com.example.settlr.ui.screens.ActivityEventType
+import com.example.settlr.ui.screens.ActivityFilter
+import com.example.settlr.ui.screens.ActivityFilterCriteria
 import com.example.settlr.ui.screens.buildActivitySections
+import com.example.settlr.ui.screens.civilDateFromEpochDay
 import com.example.settlr.ui.screens.computeEventDateLabel
 import com.example.settlr.ui.screens.computeMonthSummary
+import com.example.settlr.ui.screens.filterSections
 import com.example.settlr.ui.screens.formatActivitySectionCountLabel
+import com.example.settlr.ui.screens.formatDateRangeLabel
+import com.example.settlr.ui.screens.formatEventDateAndTime
 import com.example.settlr.ui.screens.formatExpensePayerSubtitle
 import com.example.settlr.ui.screens.isExpensePaidByUser
 import com.example.settlr.ui.screens.parseActivitySortTimestamp
@@ -643,5 +651,177 @@ class ActivityScreenLogicTest {
         // With todayEpochDay = fixedEpochDay, formatExpenseDate gives deterministic output
         val event = sections.first().events.first()
         assertTrue(event.timestamp.isNotBlank())
+        assertEquals("20.11.2026, 10:00", event.displayDate)
+        assertEquals(epochDayOf(2026, 11, 20), event.epochDay)
+    }
+
+    @Test
+    fun computeEventDateLabel_usesCalendarAndWeekdaySystemInsteadOfDaysAgo() {
+        val today = epochDayOf(2026, 11, 20) // Friday
+
+        assertEquals(
+            "Dzisiaj · 20 listopada 2026",
+            computeEventDateLabel("2026-11-20T14:30:00Z", "", today)
+        )
+        assertEquals(
+            "Wczoraj · 19 listopada 2026",
+            computeEventDateLabel("2026-11-19T09:15:00Z", "", today)
+        )
+        assertEquals(
+            "Wtorek, 17 listopada 2026",
+            computeEventDateLabel("2026-11-17T18:00:00Z", "", today)
+        )
+        assertEquals(
+            "12 października 2026",
+            computeEventDateLabel("2026-10-12T10:00:00Z", "", today)
+        )
+    }
+
+    @Test
+    fun formatEventDateAndTime_andDateRangeLabel_formatCorrectly() {
+        assertEquals("20.11.2026, 14:30", formatEventDateAndTime("2026-11-20T14:30:00Z"))
+        assertEquals("20.11.2026", formatEventDateAndTime("2026-11-20"))
+        assertEquals("Brak daty", formatEventDateAndTime(null, ""))
+
+        assertEquals(Triple(1970, 1, 1), civilDateFromEpochDay(0L))
+        assertEquals(Triple(2026, 11, 20), civilDateFromEpochDay(epochDayOf(2026, 11, 20)))
+
+        val d1 = epochDayOf(2026, 11, 10)
+        val d2 = epochDayOf(2026, 11, 20)
+        val d3 = epochDayOf(2027, 1, 5)
+        assertEquals("10.11.2026", formatDateRangeLabel(d1, d1))
+        assertEquals("10.11 – 20.11.2026", formatDateRangeLabel(d1, d2))
+        assertEquals("10.11.2026 – 05.01.2027", formatDateRangeLabel(d1, d3))
+        assertEquals("", formatDateRangeLabel(null, null))
+    }
+
+    @Test
+    fun filterSections_filtersByTypeDirectionGroupCategoryCurrencyDateRangeAndSearch() {
+        val today = epochDayOf(2026, 11, 20)
+        val groupPln = GroupDashboardState(
+            id = "g-pln",
+            groupName = "Tatry",
+            currency = "PLN",
+            expenses = listOf(
+                GroupExpenseItem(
+                    id = "e1",
+                    title = "Zakupy",
+                    paidBy = "Ty",
+                    amount = "100,00 zł",
+                    date = "",
+                    category = "Jedzenie",
+                    createdAt = "2026-11-20T12:00:00Z",
+                    userNetCents = 5000L,
+                    userPaidCents = 10000L,
+                    userShareCents = 5000L,
+                    currency = "PLN"
+                ),
+                GroupExpenseItem(
+                    id = "e2",
+                    title = "Paliwo",
+                    paidBy = "Tomek",
+                    amount = "200,00 zł",
+                    date = "",
+                    category = "Transport",
+                    createdAt = "2026-11-10T08:00:00Z",
+                    userNetCents = -10000L,
+                    userPaidCents = 0L,
+                    userShareCents = 10000L,
+                    currency = "PLN"
+                )
+            ),
+            settlements = listOf(
+                GroupSettlementItem(
+                    id = "s1",
+                    fromUserId = "u2",
+                    toUserId = "me",
+                    fromName = "Tomek",
+                    toName = "Ty",
+                    amount = "50,00 zł",
+                    rawAmountCents = 5000L,
+                    date = "",
+                    createdAt = "2026-11-15T16:30:00Z",
+                    currency = "PLN",
+                    isReceivedByMe = true
+                )
+            ),
+            members = listOf(
+                GroupMemberItem(
+                    userId = "u3",
+                    name = "Marta",
+                    detail = "",
+                    initials = "M",
+                    joinedAt = "2026-11-18T11:00:00Z"
+                )
+            )
+        )
+        val groupEur = GroupDashboardState(
+            id = "g-eur",
+            groupName = "Rzym",
+            currency = "EUR",
+            expenses = listOf(
+                GroupExpenseItem(
+                    id = "e3",
+                    title = "Pizza",
+                    paidBy = "Marco",
+                    amount = "40,00 €",
+                    date = "",
+                    category = "Jedzenie",
+                    createdAt = "2026-11-19T20:00:00Z",
+                    userNetCents = -2000L,
+                    userPaidCents = 0L,
+                    userShareCents = 2000L,
+                    currency = "EUR"
+                )
+            )
+        )
+
+        val sections = buildActivitySections(listOf(groupPln, groupEur), todayEpochDay = today)
+
+        // Filter by MEMBERS type
+        val membersOnly = filterSections(sections, ActivityFilterCriteria(typeFilter = ActivityFilter.MEMBERS))
+            .flatMap { it.events }
+        assertEquals(listOf("member_join_g-pln_u3"), membersOnly.map { it.id })
+
+        // Filter by date range [2026-11-15..2026-11-19] (inclusive)
+        val dateFiltered = filterSections(
+            sections,
+            ActivityFilterCriteria(
+                startEpochDay = epochDayOf(2026, 11, 15),
+                endEpochDay = epochDayOf(2026, 11, 19)
+            )
+        ).flatMap { it.events }
+        assertEquals(
+            setOf("expense_e3", "member_join_g-pln_u3", "settlement_s1"),
+            dateFiltered.map { it.id }.toSet()
+        )
+
+        // Filter by category + direction
+        val foodNegative = filterSections(
+            sections,
+            ActivityFilterCriteria(
+                category = "Jedzenie",
+                directionFilter = ActivityDirectionFilter.NEGATIVE
+            )
+        ).flatMap { it.events }
+        assertEquals(listOf("expense_e3"), foodNegative.map { it.id })
+
+        // Filter by group + currency + positive direction
+        val plnPositive = filterSections(
+            sections,
+            ActivityFilterCriteria(
+                groupId = "g-pln",
+                currency = "PLN",
+                directionFilter = ActivityDirectionFilter.POSITIVE
+            )
+        ).flatMap { it.events }
+        assertEquals(setOf("expense_e1", "settlement_s1"), plnPositive.map { it.id }.toSet())
+
+        // Search by formatted date on card
+        val searchByDate = filterSections(
+            sections,
+            ActivityFilterCriteria(query = "10.11.2026")
+        ).flatMap { it.events }
+        assertEquals(listOf("expense_e2"), searchByDate.map { it.id })
     }
 }

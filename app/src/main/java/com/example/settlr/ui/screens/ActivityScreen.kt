@@ -24,12 +24,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Payment
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
+import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.GroupMemberItem
@@ -68,9 +73,10 @@ import com.example.settlr.data.model.currentEpochDay
 import com.example.settlr.data.model.epochDayOf
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatCurrencySymbol
-import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseSignedAmountToCents
+import com.example.settlr.ui.components.ActivityDateRangePickerDialog
+import com.example.settlr.ui.components.ActivityFiltersBottomSheet
 import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.rememberShimmerBrush
@@ -93,12 +99,52 @@ import com.example.settlr.ui.theme.TextWhite
 import java.util.Locale
 
 /**
- * Filter options for the activity timeline.
+ * Filter options by event type for the activity timeline.
  */
-private enum class ActivityFilter(val label: String) {
+internal enum class ActivityFilter(val label: String) {
     ALL("Wszystkie"),
     EXPENSES("Wydatki"),
-    SETTLEMENTS("Rozliczenia")
+    SETTLEMENTS("Rozliczenia"),
+    MEMBERS("Członkowie")
+}
+
+/**
+ * Filter options by balance impact direction.
+ */
+internal enum class ActivityDirectionFilter(val label: String) {
+    ALL("Wszystkie"),
+    POSITIVE("Na plus (+)"),
+    NEGATIVE("Na minus (-)"),
+    NEUTRAL("Neutralne")
+}
+
+/**
+ * Aggregated filter state for the Activity timeline.
+ */
+internal data class ActivityFilterCriteria(
+    val query: String = "",
+    val typeFilter: ActivityFilter = ActivityFilter.ALL,
+    val directionFilter: ActivityDirectionFilter = ActivityDirectionFilter.ALL,
+    val groupId: String? = null,
+    val category: String? = null,
+    val currency: String? = null,
+    val startEpochDay: Long? = null,
+    val endEpochDay: Long? = null
+) {
+    val hasDateRange: Boolean
+        get() = startEpochDay != null || endEpochDay != null
+
+    val activeExtraFilterCount: Int
+        get() = listOf(
+            directionFilter != ActivityDirectionFilter.ALL,
+            groupId != null,
+            category != null,
+            currency != null,
+            hasDateRange
+        ).count { it }
+
+    val hasActiveFilters: Boolean
+        get() = query.isNotBlank() || typeFilter != ActivityFilter.ALL || activeExtraFilterCount > 0
 }
 
 /**
@@ -124,10 +170,15 @@ data class ActivityEvent(
     val amountSubtext: String? = null,
     val isPositive: Boolean = false,
     val isNegative: Boolean = false,
+    val groupId: String? = null,
     val groupName: String? = null,
+    val category: String? = null,
+    val currency: String? = null,
     val badge: String? = null,
     val badgeColor: Color = SkyAccent,
     val timestamp: String = "",
+    val displayDate: String = "",
+    val epochDay: Long? = null,
     val emoji: String? = null,
     val rawTimestamp: String? = null
 )
@@ -181,11 +232,84 @@ fun ActivityScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf(ActivityFilter.ALL) }
+    var selectedDirection by rememberSaveable { mutableStateOf(ActivityDirectionFilter.ALL) }
+    var selectedGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCurrency by rememberSaveable { mutableStateOf<String?>(null) }
+    var startEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var endEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showDateRangeDialog by remember { mutableStateOf(false) }
+    var showFiltersSheet by remember { mutableStateOf(false) }
+
+    val criteria = remember(
+        searchQuery,
+        selectedFilter,
+        selectedDirection,
+        selectedGroupId,
+        selectedCategory,
+        selectedCurrency,
+        startEpochDay,
+        endEpochDay
+    ) {
+        ActivityFilterCriteria(
+            query = searchQuery,
+            typeFilter = selectedFilter,
+            directionFilter = selectedDirection,
+            groupId = selectedGroupId,
+            category = selectedCategory,
+            currency = selectedCurrency,
+            startEpochDay = startEpochDay,
+            endEpochDay = endEpochDay
+        )
+    }
+
+    val applyCriteria: (ActivityFilterCriteria) -> Unit = { updated ->
+        searchQuery = updated.query
+        selectedFilter = updated.typeFilter
+        selectedDirection = updated.directionFilter
+        selectedGroupId = updated.groupId
+        selectedCategory = updated.category
+        selectedCurrency = updated.currency
+        startEpochDay = updated.startEpochDay
+        endEpochDay = updated.endEpochDay
+    }
+
+    val resetAllFilters: () -> Unit = {
+        searchQuery = ""
+        selectedFilter = ActivityFilter.ALL
+        selectedDirection = ActivityDirectionFilter.ALL
+        selectedGroupId = null
+        selectedCategory = null
+        selectedCurrency = null
+        startEpochDay = null
+        endEpochDay = null
+    }
+
+    val availableCategories = remember(groups) {
+        val fromExpenses = groups.flatMap { g -> g.expenses.mapNotNull { it.category.trim().takeIf(String::isNotEmpty) } }
+        (fromExpenses + EXPENSE_CATEGORIES).distinct()
+    }
+    val availableCurrencies = remember(groups) {
+        val expenseCurrencies = groups.flatMap { g ->
+            listOf(g.currency) + g.expenses.mapNotNull { it.currency } + g.settlements.map { it.currency }
+        }
+        expenseCurrencies.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().sorted()
+    }
+
     val monthSummary = remember(groups, profileSettings) { computeMonthSummary(profileSettings, groups) }
 
-    // Filter sections based on search query and active category filter
-    val filteredSections = remember(sections, searchQuery, selectedFilter) {
-        filterSections(sections, searchQuery, selectedFilter)
+    // Filter sections based on all active criteria (search, type, direction, group, category, currency, date range)
+    val filteredSections = remember(sections, criteria) {
+        filterSections(sections, criteria)
+    }
+    val filteredEventCount = remember(filteredSections) {
+        filteredSections.sumOf { it.events.size }
+    }
+    val activeDateRangeLabel = remember(startEpochDay, endEpochDay) {
+        formatDateRangeLabel(startEpochDay, endEpochDay)
+    }
+    val selectedGroupLabel = remember(groups, selectedGroupId) {
+        groups.firstOrNull { it.id == selectedGroupId }?.let { "${it.emoji} ${it.groupName}" }
     }
 
     LazyColumn(
@@ -194,39 +318,205 @@ fun ActivityScreen(
             .background(Background),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        // Search bar
+        // Search bar + Calendar & Filters buttons
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(top = 6.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SearchInputField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = "Szukaj wydatku, osoby, grupy...",
+                    placeholder = "Szukaj wydatku, osoby, grupy, daty...",
                     modifier = Modifier.weight(1f)
                 )
+
+                // Interactive calendar date-range trigger button
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (criteria.hasDateRange) AccentGreenContainer else ChipUnselected)
+                        .border(
+                            1.dp,
+                            if (criteria.hasDateRange) AccentGreen else ChipBorder,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { showDateRangeDialog = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DateRange,
+                        contentDescription = "Filtruj po zakresie dat",
+                        tint = if (criteria.hasDateRange) AccentGreen else TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                // All-filters bottom sheet trigger button with active count badge
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (criteria.activeExtraFilterCount > 0) AccentGreenContainer else ChipUnselected)
+                        .border(
+                            1.dp,
+                            if (criteria.activeExtraFilterCount > 0) AccentGreen else ChipBorder,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { showFiltersSheet = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = "Wszystkie filtry",
+                        tint = if (criteria.activeExtraFilterCount > 0) AccentGreen else TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    if (criteria.activeExtraFilterCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(AccentGreen),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${criteria.activeExtraFilterCount}",
+                                color = DarkBtnText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Horizontal filter chip list
+        // Horizontal filter chip list (event types + calendar date range chip)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(bottom = if (criteria.activeExtraFilterCount > 0) 8.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 ActivityFilter.entries.forEach { filter ->
                     FilterChip(
                         label = filter.label,
                         isSelected = selectedFilter == filter,
                         onClick = { selectedFilter = filter }
+                    )
+                }
+
+                // Calendar date range chip directly accessible in the filter bar
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (criteria.hasDateRange) AccentGreen else ChipUnselected)
+                        .then(
+                            if (!criteria.hasDateRange) Modifier.border(1.dp, ChipBorder, RoundedCornerShape(999.dp))
+                            else Modifier
+                        )
+                        .clickable { showDateRangeDialog = true }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DateRange,
+                        contentDescription = null,
+                        tint = if (criteria.hasDateRange) DarkBtnText else TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = activeDateRangeLabel.ifBlank { "Zakres dat" },
+                        color = if (criteria.hasDateRange) DarkBtnText else TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (criteria.hasDateRange) FontWeight.Bold else FontWeight.Medium
+                    )
+                    if (criteria.hasDateRange) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Wyczyść zakres dat",
+                            tint = DarkBtnText,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable {
+                                    startEpochDay = null
+                                    endEpochDay = null
+                                }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Active secondary filters strip (group, category, direction, currency, reset)
+        if (criteria.activeExtraFilterCount > 0) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedDirection != ActivityDirectionFilter.ALL) {
+                        ActiveFilterTag(
+                            label = selectedDirection.label,
+                            onRemove = { selectedDirection = ActivityDirectionFilter.ALL }
+                        )
+                    }
+                    if (selectedGroupLabel != null) {
+                        ActiveFilterTag(
+                            label = selectedGroupLabel,
+                            onRemove = { selectedGroupId = null }
+                        )
+                    }
+                    if (selectedCategory != null) {
+                        val catEmoji = categoryEmoji(selectedCategory!!)
+                        val catLabel = if (catEmoji.isNotBlank()) "$catEmoji $selectedCategory" else selectedCategory!!
+                        ActiveFilterTag(
+                            label = catLabel,
+                            onRemove = { selectedCategory = null }
+                        )
+                    }
+                    if (selectedCurrency != null) {
+                        ActiveFilterTag(
+                            label = "Waluta: $selectedCurrency",
+                            onRemove = { selectedCurrency = null }
+                        )
+                    }
+                    if (criteria.hasDateRange && activeDateRangeLabel.isNotBlank()) {
+                        ActiveFilterTag(
+                            label = "📅 $activeDateRangeLabel",
+                            onRemove = {
+                                startEpochDay = null
+                                endEpochDay = null
+                            }
+                        )
+                    }
+                    Text(
+                        text = "Wyczyść filtry",
+                        color = AccentGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = resetAllFilters)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -266,24 +556,42 @@ fun ActivityScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = if (searchQuery.isNotEmpty()) "Brak wyników" else "Brak aktywności",
+                                text = if (criteria.hasActiveFilters) "Brak wyników" else "Brak aktywności",
                                 color = TextWhite,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (searchQuery.isNotEmpty()) {
-                                    "Spróbuj zmienić wyszukiwanie lub filtry"
+                                text = if (criteria.hasActiveFilters) {
+                                    "Spróbuj zmienić wyszukiwanie, zakres dat lub filtry"
                                 } else when (selectedFilter) {
                                     ActivityFilter.ALL -> "Brak zarejestrowanych zdarzeń w Twoich grupach"
                                     ActivityFilter.EXPENSES -> "Brak zarejestrowanych wydatków"
                                     ActivityFilter.SETTLEMENTS -> "Brak zarejestrowanych spłat lub rozliczeń"
+                                    ActivityFilter.MEMBERS -> "Brak zdarzeń dołączenia nowych członków"
                                 },
                                 color = TextSecondary,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
+                            if (criteria.hasActiveFilters) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(AccentGreenContainer)
+                                        .clickable(onClick = resetAllFilters)
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "Wyczyść wszystkie filtry",
+                                        color = AccentGreen,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -312,6 +620,70 @@ fun ActivityScreen(
             }
         }
     }
+
+    if (showDateRangeDialog) {
+        ActivityDateRangePickerDialog(
+            initialStartEpochDay = startEpochDay,
+            initialEndEpochDay = endEpochDay,
+            todayEpochDay = todayEpochDay,
+            onDismiss = { showDateRangeDialog = false },
+            onConfirm = { newStart, newEnd ->
+                startEpochDay = newStart
+                endEpochDay = newEnd
+                showDateRangeDialog = false
+            }
+        )
+    }
+
+    if (showFiltersSheet) {
+        ActivityFiltersBottomSheet(
+            criteria = criteria,
+            groups = groups,
+            availableCategories = availableCategories,
+            availableCurrencies = availableCurrencies,
+            todayEpochDay = todayEpochDay,
+            matchedCount = filteredEventCount,
+            onCriteriaChange = applyCriteria,
+            onOpenCalendarClick = {
+                showFiltersSheet = false
+                showDateRangeDialog = true
+            },
+            onResetAll = resetAllFilters,
+            onDismiss = { showFiltersSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun ActiveFilterTag(
+    label: String,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(AccentGreenContainer)
+            .border(1.dp, AccentGreen.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+            .clickable(onClick = onRemove)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            color = AccentGreen,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Usuń filtr",
+            tint = AccentGreen,
+            modifier = Modifier.size(12.dp)
+        )
+    }
 }
 
 /**
@@ -329,7 +701,7 @@ fun ActivityTopBar(
         modifier = modifier,
         title = {
             Text(
-                text = "Historia transakcji",
+                text = "Aktywność",
                 color = TextWhite,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -650,6 +1022,25 @@ private fun ActivityEventCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (event.displayDate.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = event.displayDate,
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -956,46 +1347,159 @@ private val POLISH_MONTH_NAMES_CAPITALIZED = listOf(
     "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
     "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"
 )
+private val POLISH_MONTH_GENITIVE = listOf(
+    "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
+    "lipca", "sierpnia", "września", "października", "listopada", "grudnia"
+)
 private val POLISH_MONTH_SHORT = listOf(
     "sty", "lut", "mar", "kwi", "maj", "cze",
     "lip", "sie", "wrz", "paź", "lis", "gru"
+)
+private val POLISH_WEEKDAY_NAMES = listOf(
+    "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"
 )
 
 private val ISO_DATE_TIME_REGEX = Regex(
     "^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?)?"
 )
 
+internal data class ActivityDateParts(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hour: Int?,
+    val minute: Int?,
+    val second: Int?,
+    val epochDay: Long
+)
+
+/**
+ * Parses an ISO-8601 date or timestamp into structured calendar components.
+ */
+internal fun parseActivityDateParts(rawTimestamp: String?): ActivityDateParts? {
+    val trimmed = rawTimestamp?.trim() ?: return null
+    val match = ISO_DATE_TIME_REGEX.find(trimmed) ?: return null
+    val year = match.groups[1]?.value?.toIntOrNull() ?: return null
+    val month = match.groups[2]?.value?.toIntOrNull() ?: return null
+    val day = match.groups[3]?.value?.toIntOrNull() ?: return null
+    if (month !in 1..12 || day !in 1..31) return null
+
+    val hour = match.groups[4]?.value?.toIntOrNull()?.takeIf { it in 0..23 }
+    val minute = match.groups[5]?.value?.toIntOrNull()?.takeIf { it in 0..59 }
+    val second = match.groups[6]?.value?.toIntOrNull()?.takeIf { it in 0..59 }
+
+    return ActivityDateParts(
+        year = year,
+        month = month,
+        day = day,
+        hour = hour,
+        minute = minute,
+        second = second,
+        epochDay = epochDayOf(year, month, day)
+    )
+}
+
+/**
+ * Extracts epoch day from an ISO date/timestamp, or null when missing/invalid.
+ */
+internal fun parseActivityEpochDay(rawTimestamp: String?): Long? =
+    parseActivityDateParts(rawTimestamp)?.epochDay
+
+/**
+ * Converts an epoch day (days since 1970-01-01) back into (year, month 1..12, day 1..31) without java.time (minSdk 24).
+ */
+internal fun civilDateFromEpochDay(epochDay: Long): Triple<Int, Int, Int> {
+    val z = epochDay + 719468L
+    val era = Math.floorDiv(z, 146097L)
+    val doe = z - era * 146097L
+    val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+    val y = yoe + era * 400L
+    val doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+    val mp = (5L * doy + 2L) / 153L
+    val d = (doy - (153L * mp + 2L) / 5L + 1L).toInt()
+    val m = (mp + if (mp < 10L) 3L else -9L).toInt()
+    val year = (y + if (m <= 2) 1L else 0L).toInt()
+    return Triple(year, m, d)
+}
+
+/**
+ * Formats an epoch day as "dd.MM.yyyy".
+ */
+internal fun formatEpochDayShort(epochDay: Long): String {
+    val (y, m, d) = civilDateFromEpochDay(epochDay)
+    return String.format(Locale.US, "%02d.%02d.%04d", d, m, y)
+}
+
+/**
+ * Formats an optional epoch-day range for chips and calendar header (e.g. "10.11 – 20.11.2026" or "20.11.2026").
+ */
+internal fun formatDateRangeLabel(startEpochDay: Long?, endEpochDay: Long?): String {
+    val start = startEpochDay ?: endEpochDay ?: return ""
+    val end = endEpochDay ?: start
+    val (lo, hi) = if (start <= end) start to end else end to start
+    if (lo == hi) return formatEpochDayShort(lo)
+
+    val (sy, sm, sd) = civilDateFromEpochDay(lo)
+    val (ey, em, ed) = civilDateFromEpochDay(hi)
+    return if (sy == ey) {
+        String.format(Locale.US, "%02d.%02d – %02d.%02d.%04d", sd, sm, ed, em, ey)
+    } else {
+        "${formatEpochDayShort(lo)} – ${formatEpochDayShort(hi)}"
+    }
+}
+
+/**
+ * Formats the exact date (and time when available) displayed on every individual activity card.
+ * Example: "20.11.2026, 14:30" or "20.11.2026".
+ */
+internal fun formatEventDateAndTime(rawTimestamp: String?, fallbackLabel: String = ""): String {
+    val parts = parseActivityDateParts(rawTimestamp)
+    if (parts != null) {
+        val datePart = String.format(Locale.US, "%02d.%02d.%04d", parts.day, parts.month, parts.year)
+        return if (parts.hour != null && parts.minute != null) {
+            String.format(Locale.US, "%s, %02d:%02d", datePart, parts.hour, parts.minute)
+        } else {
+            datePart
+        }
+    }
+    return fallbackLabel.trim().ifBlank { "Brak daty" }
+}
+
 /**
  * Parses a raw ISO timestamp (e.g. "2026-11-20T10:30:00Z" or "2026-11-20") into epoch milliseconds for chronological sorting.
  */
 internal fun parseActivitySortTimestamp(rawTimestamp: String?): Long {
-    val trimmed = rawTimestamp?.trim() ?: return 0L
-    val match = ISO_DATE_TIME_REGEX.find(trimmed) ?: return 0L
-    val (yStr, mStr, dStr) = match.destructured
-    val year = yStr.toIntOrNull() ?: return 0L
-    val month = mStr.toIntOrNull() ?: return 0L
-    val day = dStr.toIntOrNull() ?: return 0L
-    if (month !in 1..12 || day !in 1..31) return 0L
-
-    val epochDay = epochDayOf(year, month, day)
-    val hour = match.groups[4]?.value?.toIntOrNull() ?: 0
-    val min = match.groups[5]?.value?.toIntOrNull() ?: 0
-    val sec = match.groups[6]?.value?.toIntOrNull() ?: 0
-    return epochDay * 86_400_000L + hour * 3_600_000L + min * 60_000L + sec * 1_000L
+    val parts = parseActivityDateParts(rawTimestamp) ?: return 0L
+    val hour = parts.hour ?: 0
+    val min = parts.minute ?: 0
+    val sec = parts.second ?: 0
+    return parts.epochDay * 86_400_000L + hour * 3_600_000L + min * 60_000L + sec * 1_000L
 }
 
 /**
- * Computes a human-readable date label for an event using raw timestamp or fallback display date.
+ * Computes a clean calendar-based date section header without crude "N dni temu" labels:
+ * - Today: "Dzisiaj · 20 listopada 2026"
+ * - Yesterday: "Wczoraj · 19 listopada 2026"
+ * - Within last 7 days: "Wtorek, 17 listopada 2026"
+ * - Older/other: "12 października 2026"
  */
 internal fun computeEventDateLabel(
     rawTimestamp: String?,
     fallbackLabel: String,
     todayEpochDay: Long
 ): String {
-    if (!rawTimestamp.isNullOrBlank()) {
-        val formatted = formatExpenseDate(rawTimestamp, todayEpochDay)
-        if (formatted.isNotBlank()) {
-            return formatted
+    val parts = parseActivityDateParts(rawTimestamp)
+    if (parts != null) {
+        val monthGenitive = POLISH_MONTH_GENITIVE[parts.month - 1]
+        val fullCalendarDate = "${parts.day} $monthGenitive ${parts.year}"
+        return when (todayEpochDay - parts.epochDay) {
+            0L -> "Dzisiaj · $fullCalendarDate"
+            1L -> "Wczoraj · $fullCalendarDate"
+            in 2L..6L -> {
+                val weekdayIndex = Math.floorMod(parts.epochDay + 3L, 7L).toInt()
+                "${POLISH_WEEKDAY_NAMES[weekdayIndex]}, $fullCalendarDate"
+            }
+            else -> fullCalendarDate
         }
     }
     return fallbackLabel.ifBlank { "Bez daty" }
@@ -1136,6 +1640,8 @@ internal fun buildActivitySections(
             )
             val rawTs = expense.createdAt?.takeIf { it.isNotBlank() }
             val dateLabel = computeEventDateLabel(rawTs, expense.date, todayEpoch)
+            val displayDate = formatEventDateAndTime(rawTs, expense.date)
+            val eventEpochDay = parseActivityEpochDay(rawTs)
             val sortTs = parseActivitySortTimestamp(rawTs)
             val subtitle = formatExpensePayerSubtitle(
                 paidBy = expense.paidBy,
@@ -1143,6 +1649,8 @@ internal fun buildActivitySections(
                 groupName = group.groupName
             )
             val amountDisplay = resolveEventAmountDisplay(expense, group)
+            val expenseCurrency = (expense.currency ?: group.currency).ifBlank { "PLN" }.uppercase()
+            val expenseCategory = expense.category.trim().ifBlank { DEFAULT_EXPENSE_CATEGORY }
 
             allEvents.add(
                 EventWithSort(
@@ -1155,8 +1663,13 @@ internal fun buildActivitySections(
                         amountSubtext = amountDisplay.amountSubtext,
                         isPositive = amountDisplay.isPositive,
                         isNegative = amountDisplay.isNegative,
+                        groupId = group.id,
                         groupName = group.groupName,
+                        category = expenseCategory,
+                        currency = expenseCurrency,
                         timestamp = dateLabel,
+                        displayDate = displayDate,
+                        epochDay = eventEpochDay,
                         emoji = resolvedEmoji,
                         rawTimestamp = rawTs
                     ),
@@ -1172,7 +1685,10 @@ internal fun buildActivitySections(
         for (settlement in group.settlements) {
             val rawTs = settlement.createdAt?.takeIf { it.isNotBlank() }
             val dateLabel = computeEventDateLabel(rawTs, settlement.date, todayEpoch)
+            val displayDate = formatEventDateAndTime(rawTs, settlement.date)
+            val eventEpochDay = parseActivityEpochDay(rawTs)
             val sortTs = parseActivitySortTimestamp(rawTs)
+            val settlementCurrency = settlement.currency.ifBlank { group.currency.ifBlank { "PLN" } }.uppercase()
 
             val eventType = when {
                 settlement.isReceivedByMe -> ActivityEventType.SETTLEMENT_RECEIVED
@@ -1209,8 +1725,12 @@ internal fun buildActivitySections(
                         amountSubtext = amountSubtext,
                         isPositive = settlement.isReceivedByMe,
                         isNegative = settlement.isPaidByMe,
+                        groupId = group.id,
                         groupName = group.groupName,
+                        currency = settlementCurrency,
                         timestamp = dateLabel,
+                        displayDate = displayDate,
+                        epochDay = eventEpochDay,
                         emoji = "🤝",
                         rawTimestamp = rawTs
                     ),
@@ -1229,6 +1749,8 @@ internal fun buildActivitySections(
             if (!member.isCurrentUser && !isOwner && !joinedAt.isNullOrBlank()) {
                 val memberCountText = if (group.memberCount > 1) " (łącznie: ${group.memberCount} osób)" else ""
                 val dateLabel = computeEventDateLabel(joinedAt, joinedAt, todayEpoch)
+                val displayDate = formatEventDateAndTime(joinedAt, joinedAt)
+                val eventEpochDay = parseActivityEpochDay(joinedAt)
                 val sortTs = parseActivitySortTimestamp(joinedAt)
 
                 allEvents.add(
@@ -1238,8 +1760,12 @@ internal fun buildActivitySections(
                             type = ActivityEventType.MEMBER_JOINED,
                             title = "Nowy członek grupy: ${member.name}",
                             subtitle = "${group.groupName}$memberCountText",
+                            groupId = group.id,
                             groupName = group.groupName,
+                            currency = group.currency.ifBlank { "PLN" }.uppercase(),
                             timestamp = dateLabel,
+                            displayDate = displayDate,
+                            epochDay = eventEpochDay,
                             rawTimestamp = joinedAt
                         ),
                         sortTimestamp = sortTs,
@@ -1408,17 +1934,26 @@ internal fun computeMonthSummary(
 }
 
 /**
- * Filters timeline entries based on the selected filter and search query.
+ * Filters timeline entries based on search query, type, balance direction, group, category, currency, and date range.
  */
-private fun filterSections(
+internal fun filterSections(
     sections: List<ActivitySection>,
-    query: String,
-    filter: ActivityFilter
+    criteria: ActivityFilterCriteria
 ): List<ActivitySection> {
-    val trimmedQuery = query.trim().lowercase()
+    val trimmedQuery = criteria.query.trim().lowercase()
+    val rangeStart = criteria.startEpochDay
+    val rangeEnd = criteria.endEpochDay
+    val normalizedBounds: Pair<Long, Long>? = when {
+        rangeStart != null && rangeEnd != null ->
+            if (rangeStart <= rangeEnd) rangeStart to rangeEnd else rangeEnd to rangeStart
+        rangeStart != null -> rangeStart to rangeStart
+        rangeEnd != null -> rangeEnd to rangeEnd
+        else -> null
+    }
+
     return sections.mapNotNull { section ->
         val filteredEvents = section.events.filter { event ->
-            val matchesFilter = when (filter) {
+            val matchesType = when (criteria.typeFilter) {
                 ActivityFilter.ALL -> true
                 ActivityFilter.EXPENSES ->
                     event.type == ActivityEventType.EXPENSE_ADDED
@@ -1426,14 +1961,46 @@ private fun filterSections(
                     event.type == ActivityEventType.SETTLEMENT_RECEIVED ||
                     event.type == ActivityEventType.SETTLEMENT_PAID ||
                     event.type == ActivityEventType.SETTLEMENT_OBSERVED
+                ActivityFilter.MEMBERS ->
+                    event.type == ActivityEventType.MEMBER_JOINED
             }
+
+            val matchesDirection = when (criteria.directionFilter) {
+                ActivityDirectionFilter.ALL -> true
+                ActivityDirectionFilter.POSITIVE -> event.isPositive
+                ActivityDirectionFilter.NEGATIVE -> event.isNegative
+                ActivityDirectionFilter.NEUTRAL -> !event.isPositive && !event.isNegative
+            }
+
+            val matchesGroup = criteria.groupId == null || event.groupId == criteria.groupId
+
+            val matchesCategory = criteria.category == null ||
+                (event.category != null && event.category.equals(criteria.category, ignoreCase = true))
+
+            val matchesCurrency = criteria.currency == null ||
+                (event.currency != null && event.currency.equals(criteria.currency, ignoreCase = true))
+
+            val matchesDateRange = normalizedBounds == null || (
+                event.epochDay != null && event.epochDay in normalizedBounds.first..normalizedBounds.second
+            )
+
             val matchesSearch = trimmedQuery.isEmpty() ||
                 event.title.lowercase().contains(trimmedQuery) ||
                 event.subtitle.lowercase().contains(trimmedQuery) ||
                 event.groupName?.lowercase()?.contains(trimmedQuery) == true ||
-                event.amountText?.lowercase()?.contains(trimmedQuery) == true
+                event.category?.lowercase()?.contains(trimmedQuery) == true ||
+                event.currency?.lowercase()?.contains(trimmedQuery) == true ||
+                event.amountText?.lowercase()?.contains(trimmedQuery) == true ||
+                event.displayDate.lowercase().contains(trimmedQuery) ||
+                event.timestamp.lowercase().contains(trimmedQuery)
 
-            matchesFilter && matchesSearch
+            matchesType &&
+                matchesDirection &&
+                matchesGroup &&
+                matchesCategory &&
+                matchesCurrency &&
+                matchesDateRange &&
+                matchesSearch
         }
         if (filteredEvents.isEmpty()) null
         else {
