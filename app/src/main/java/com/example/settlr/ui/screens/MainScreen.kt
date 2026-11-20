@@ -461,7 +461,6 @@ fun MainScreen(
                     ActivityTopBar(
                         userInitials = userInitials,
                         avatarBitmap = avatarBitmap,
-                        onNotificationsClick = { /* TODO */ },
                         onProfileClick = {
                             selected = NavDestination.PROFILE
                         }
