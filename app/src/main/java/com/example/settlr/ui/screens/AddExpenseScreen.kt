@@ -257,14 +257,8 @@ fun AddExpenseScreen(
             )
         }
     ) { padding ->
-        val actionBar: @Composable () -> Unit = {
-            ActionBar(
-                groupName = state.group?.groupName.orEmpty(),
-                isSaving = state.isSaving,
-                isEnabled = state.canSubmit,
-                onClose = actions.onClose,
-                onSave = actions.onSubmit
-            )
+        val groupLabel: @Composable () -> Unit = {
+            GroupLabel(groupName = state.group?.groupName.orEmpty())
         }
         val amountCard: @Composable () -> Unit = {
             AmountCard(
@@ -299,7 +293,7 @@ fun AddExpenseScreen(
                     .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                FormPane(Modifier.weight(1f), listOf(actionBar, amountCard, titleCard, payerCard, noteCard))
+                FormPane(Modifier.weight(1f), listOf(groupLabel, amountCard, titleCard, payerCard, noteCard))
                 FormPane(Modifier.weight(1f), listOf(splitCard))
             }
         } else {
@@ -308,7 +302,7 @@ fun AddExpenseScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .adaptiveContentWidth(MaxFormWidth),
-                sections = listOf(actionBar, amountCard, titleCard, payerCard, splitCard, noteCard)
+                sections = listOf(groupLabel, amountCard, titleCard, payerCard, splitCard, noteCard)
             )
         }
     }
@@ -325,53 +319,24 @@ private fun FormPane(modifier: Modifier, sections: List<@Composable () -> Unit>)
     }
 }
 
+/** Which group the expense goes to; saving happens with the pinned button at the bottom. */
 @Composable
-private fun ActionBar(
-    groupName: String,
-    isSaving: Boolean,
-    isEnabled: Boolean,
-    onClose: () -> Unit,
-    onSave: () -> Unit
-) {
+private fun GroupLabel(groupName: String) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Start
-        ) {
-            Icon(Icons.Outlined.Groups, contentDescription = null, tint = MintText, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = groupName,
-                color = OnSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(primaryButtonColor(isEnabled || isSaving))
-                .clickable(enabled = !isSaving, role = Role.Button, onClick = onSave)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isSaving) {
-                CircularProgressIndicator(color = DarkButtonText, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-            } else {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(14.dp))
-            }
-            Spacer(Modifier.width(6.dp))
-            Text("Zapisz", color = DarkButtonText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
+        Icon(Icons.Outlined.Groups, contentDescription = null, tint = MintText, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = groupName,
+            color = OnSurface,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
