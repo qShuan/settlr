@@ -9,6 +9,7 @@ import com.example.settlr.data.repository.withExpenses
 import com.example.settlr.ui.screens.ActivityEvent
 import com.example.settlr.ui.screens.ActivityEventType
 import com.example.settlr.ui.screens.buildActivitySections
+import com.example.settlr.ui.screens.computeEventDateLabel
 import com.example.settlr.ui.screens.computeMonthSummary
 import com.example.settlr.ui.screens.formatActivitySectionCountLabel
 import com.example.settlr.ui.screens.formatExpensePayerSubtitle
@@ -114,18 +115,18 @@ class ActivityScreenLogicTest {
 
         // Model says isPaidByUser = true -> recognized
         val expenseByUserExplicit = GroupExpenseItem("e1", "Bilety", "Dominik", "100 zł", "Dzisiaj", isPaidByUser = true)
-        assertTrue(isExpensePaidByUser(expenseByUserExplicit, group))
+        assertTrue(isExpensePaidByUser(expenseByUserExplicit))
 
         // Model says userPaidCents > 0 -> recognized
         val expenseByPaidCents = GroupExpenseItem("e2", "Obiad", "Ty", "50 zł", "Dzisiaj", userPaidCents = 5000L)
-        assertTrue(isExpensePaidByUser(expenseByPaidCents, group))
+        assertTrue(isExpensePaidByUser(expenseByPaidCents))
 
         // Model says isPaidByUser = false and userPaidCents = 0 -> NOT recognized even if text matches user's name
         val expenseSameNameNotPaid = GroupExpenseItem("e3", "Paliwo", "Dominik", "200 zł", "Dzisiaj", isPaidByUser = false, userPaidCents = 0L)
-        assertFalse(isExpensePaidByUser(expenseSameNameNotPaid, group))
+        assertFalse(isExpensePaidByUser(expenseSameNameNotPaid))
 
         val expenseByOther = GroupExpenseItem("e4", "Hotel", "Tomek K.", "500 zł", "Dzisiaj", isPaidByUser = false)
-        assertFalse(isExpensePaidByUser(expenseByOther, group))
+        assertFalse(isExpensePaidByUser(expenseByOther))
     }
 
     @Test
@@ -462,9 +463,9 @@ class ActivityScreenLogicTest {
         )
 
         assertEquals("Styczeń 2027", summary.monthLabel)
-        assertEquals("200,00", summary.totalAmount)
-        assertNull(summary.percentChange)
-        assertNull(summary.comparedTo)
+        assertEquals("200,00", summary.primaryTotal.totalAmount)
+        assertNull(summary.primaryTotal.percentChange)
+        assertNull(summary.primaryTotal.comparedTo)
     }
 
     @Test
@@ -564,5 +565,82 @@ class ActivityScreenLogicTest {
         assertEquals("25,00 zł", thirdParty.amountText)
         assertEquals("Rozliczone", thirdParty.amountSubtext)
         assertEquals("Rozliczenie: Tomek → Kasia", thirdParty.title)
+    }
+
+    @Test
+    fun computeEventDateLabel_fallsBackToBezDatyInsteadOfDzisiaj() {
+        // When raw timestamp is invalid or null, and fallback is blank -> returns "Bez daty"
+        assertEquals("Bez daty", computeEventDateLabel(null, "", todayEpochDay = 20777L))
+        assertEquals("Bez daty", computeEventDateLabel("", "   ", todayEpochDay = 20777L))
+        assertEquals("Bez daty", computeEventDateLabel("invalid-date", "", todayEpochDay = 20777L))
+
+        // When fallback label is provided, it is preserved
+        assertEquals("12.10.2026", computeEventDateLabel(null, "12.10.2026", todayEpochDay = 20777L))
+    }
+
+    @Test
+    fun computeMonthSummary_zeroPercentChangeHidesBadgeWithoutGreenZero() {
+        val testCalendar = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 15)
+        }
+
+        // 100 PLN in current month, exactly 100 PLN in previous month -> 0% diff
+        val group = GroupDashboardState(
+            id = "g1",
+            currency = "PLN",
+            expenses = listOf(
+                GroupExpenseItem(
+                    id = "e1",
+                    title = "Grudzień",
+                    paidBy = "Ty",
+                    amount = "100,00 zł",
+                    date = "15.12.2026",
+                    createdAt = "2026-12-15T12:00:00Z",
+                    userShareCents = 10000L,
+                    currency = "PLN"
+                ),
+                GroupExpenseItem(
+                    id = "e2",
+                    title = "Listopad",
+                    paidBy = "Ty",
+                    amount = "100,00 zł",
+                    date = "20.11.2026",
+                    createdAt = "2026-11-20T12:00:00Z",
+                    userShareCents = 10000L,
+                    currency = "PLN"
+                )
+            )
+        )
+
+        val summary = computeMonthSummary(groups = listOf(group), calendar = testCalendar)
+        assertEquals("100,00", summary.primaryTotal.totalAmount)
+        assertNull("0% change should not show a percent badge", summary.primaryTotal.percentChange)
+        assertFalse(summary.primaryTotal.isIncreased)
+    }
+
+    @Test
+    fun buildActivitySections_acceptsInjectedTodayEpochDayForClockIndependence() {
+        val fixedEpochDay = 20777L // Fixed test day
+        val group = GroupDashboardState(
+            id = "g1",
+            groupName = "Test",
+            expenses = listOf(
+                GroupExpenseItem(
+                    id = "e1",
+                    title = "Zakupy",
+                    paidBy = "Ty",
+                    amount = "50,00 zł",
+                    date = "Dzisiaj",
+                    createdAt = "2026-11-20T10:00:00Z",
+                    currency = "PLN"
+                )
+            )
+        )
+
+        val sections = buildActivitySections(listOf(group), todayEpochDay = fixedEpochDay)
+        assertEquals(1, sections.size)
+        // With todayEpochDay = fixedEpochDay, formatExpenseDate gives deterministic output
+        val event = sections.first().events.first()
+        assertTrue(event.timestamp.isNotBlank())
     }
 }
