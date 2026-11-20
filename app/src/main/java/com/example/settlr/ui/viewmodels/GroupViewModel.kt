@@ -4,11 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.currentEpochDay
-import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.resolveMemberName
 import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
+import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.paidCents
@@ -90,9 +90,9 @@ class GroupViewModel(
         val currentUserId = SessionManager.currentUserId
         val otherUsers = (
             expenses.flatMap { expense -> expense.paidCents().keys + expense.splits.orEmpty().map { it.userId } } +
-                settlements.flatMap { listOf(it.fromUserId, it.toUserId) } +
-                groups.flatMap { it.memberUserIds }
-            ).filter { it != currentUserId }
+                settlements.flatMap { listOf(it.fromUserId, it.toUserId) }
+            ).distinct()
+            .filter { it != currentUserId }
         val names = repository.getUserDisplayNames(otherUsers)
         val today = currentEpochDay()
         val expensesByGroup = expenses.groupBy { it.groupId }
@@ -107,7 +107,7 @@ class GroupViewModel(
                 )
                 m.copy(
                     name = memberName,
-                    initials = com.example.settlr.data.remote.extractInitials(memberName)
+                    initials = extractInitials(memberName)
                 )
             }
             group.copy(members = resolvedMembers).withExpenses(

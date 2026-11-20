@@ -86,4 +86,3 @@ fun formatExpenseDate(createdAt: String?, todayEpochDay: Long): String {
         else -> "$d.$m.$y"
     }
 }
-

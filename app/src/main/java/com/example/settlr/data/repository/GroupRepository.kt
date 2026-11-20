@@ -701,7 +701,7 @@ private fun formatErrorMessage(raw: String): String {
 /**
  * Maps a [GroupDto] from the API to a [GroupDashboardState] used by the UI.
  */
-fun GroupDto.toGroupDashboardState(): GroupDashboardState {
+fun GroupDto.toGroupDashboardState(displayNames: Map<String, String> = emptyMap()): GroupDashboardState {
     val (extractedEmoji, cleanName) = extractEmojiAndName(name)
     val userIds = members?.map { it.userId } ?: listOfNotNull(createdBy)
     val currentUserId = SessionManager.currentUserId
@@ -711,7 +711,7 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         else -> "member"
     }
     val memberItems = members?.map { m ->
-        val memberName = resolveMemberName(m.userId, currentUserId)
+        val memberName = resolveMemberName(m.userId, currentUserId, displayNames = displayNames)
         GroupMemberItem(
             userId = m.userId,
             name = memberName,
