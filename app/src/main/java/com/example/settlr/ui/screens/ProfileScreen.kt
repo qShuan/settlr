@@ -1,5 +1,7 @@
 package com.example.settlr.ui.screens
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.BiometricAvailability
 import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.NotificationHelper
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.local.authenticateWithBiometrics
@@ -178,6 +181,10 @@ fun ProfileScreen(
             }
         }
     }
+    val notificationsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
     val launchAvatarPicker = {
         if (!isUploadingAvatar) {
             BiometricLockController.suppressNextBackgroundLock()
@@ -702,6 +709,19 @@ fun ProfileScreen(
                             onCheckedChange = { enabled ->
                                 UserProfilePreferences.savePushNotifications(context, userId, enabled)
                                 updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasSystemPermission(context)) {
+                                    try {
+                                        BiometricLockController.suppressNextBackgroundLock()
+                                        notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } catch (_: Exception) {
+                                        BiometricLockController.consumeBackgroundLockSuppression()
+                                    }
+                                }
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "Włączono powiadomienia" else "Wyłączono powiadomienia",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         )
 

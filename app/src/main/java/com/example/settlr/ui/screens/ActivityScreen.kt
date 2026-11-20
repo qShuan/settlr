@@ -79,6 +79,7 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseSignedAmountToCents
 import com.example.settlr.ui.components.ActivityDateRangePickerDialog
 import com.example.settlr.ui.components.ActivityFiltersBottomSheet
+import com.example.settlr.ui.components.NotificationBellButton
 import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.rememberShimmerBrush
@@ -705,6 +706,8 @@ fun ActivityTopBar(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
     avatarBitmap: ImageBitmap? = null,
+    unreadNotificationsCount: Int = 0,
+    onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
 ) {
     TopAppBar(
@@ -720,6 +723,11 @@ fun ActivityTopBar(
             )
         },
         actions = {
+            NotificationBellButton(
+                unreadCount = unreadNotificationsCount,
+                onClick = onNotificationsClick
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
                     .padding(end = 12.dp)

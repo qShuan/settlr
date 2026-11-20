@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -25,8 +26,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.settlr.data.local.BiometricAvailability
 import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.NotificationHelper
 import com.example.settlr.data.local.UserFriendsPreferences
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.authenticateWithBiometrics
@@ -39,9 +42,11 @@ import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
+import com.example.settlr.data.remote.NotificationDto
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.ui.components.BiometricLockOverlay
 import com.example.settlr.ui.components.BottomNavBar
@@ -49,6 +54,7 @@ import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.JoinGroupQrDialog
 import com.example.settlr.ui.components.NavDestination
+import com.example.settlr.ui.components.NotificationsBottomSheet
 import com.example.settlr.ui.components.QuickPersonItem
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -105,6 +111,11 @@ fun MainScreen(
     var addingExpenseGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var quickExpensePerson by rememberSaveable(stateSaver = QuickPersonItemSaver) { mutableStateOf<QuickPersonItem?>(null) }
     val groupRepository = remember { GroupRepository() }
+    val notificationRepository = remember { NotificationRepository() }
+    val coroutineScope = rememberCoroutineScope()
+    var notificationsList by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    val unreadNotificationsCount = remember(notificationsList) { notificationsList.count { !it.isRead } }
     var quickProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
     val initialLockNeeded = remember(currentUser?.id, requireInitialBiometricUnlock) {
         val biometricsEnabled = UserProfilePreferences.load(context, currentUser?.id).biometricsEnabled
@@ -157,6 +168,23 @@ fun MainScreen(
     LaunchedEffect(currentUser?.id, sessionToken, isAppLocked) {
         if (!isAppLocked) {
             groupViewModel.loadGroups()
+        }
+    }
+
+    // Fetch & poll notifications while unlocked; respect user's pushNotificationsEnabled setting
+    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, profileSettings.pushNotificationsEnabled) {
+        if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
+        while (true) {
+            notificationRepository.getNotifications().onSuccess { fetched ->
+                notificationsList = fetched
+                NotificationHelper.notifyNewUnread(
+                    context = context,
+                    userId = currentUser?.id,
+                    notifications = fetched,
+                    notificationsEnabled = profileSettings.pushNotificationsEnabled
+                )
+            }
+            kotlinx.coroutines.delay(20_000L)
         }
     }
 
@@ -512,10 +540,14 @@ fun MainScreen(
                                     GroupDashboardTopBar(
                                         userInitials = userInitials,
                                         avatarBitmap = avatarBitmap,
+                                        unreadNotificationsCount = unreadNotificationsCount,
                                         onAddGroupClick = {
                                             showCreateGroupSheet = true
                                         },
                                         onJoinQrClick = handleJoinQrClick,
+                                        onNotificationsClick = {
+                                            showNotificationsSheet = true
+                                        },
                                         onProfileClick = {
                                             selected = NavDestination.PROFILE
                                         }
@@ -525,6 +557,10 @@ fun MainScreen(
                                     ActivityTopBar(
                                         userInitials = userInitials,
                                         avatarBitmap = avatarBitmap,
+                                        unreadNotificationsCount = unreadNotificationsCount,
+                                        onNotificationsClick = {
+                                            showNotificationsSheet = true
+                                        },
                                         onProfileClick = {
                                             selected = NavDestination.PROFILE
                                         }
@@ -728,6 +764,29 @@ fun MainScreen(
                                 }
                             )
                         }
+                    )
+                }
+
+                // In-app notifications sheet
+                if (!isAppLocked && showNotificationsSheet) {
+                    NotificationsBottomSheet(
+                        notifications = notificationsList,
+                        notificationsEnabled = profileSettings.pushNotificationsEnabled,
+                        onMarkAsRead = { notificationId ->
+                            notificationsList = notificationsList.map {
+                                if (it.id == notificationId) it.copy(isRead = true) else it
+                            }
+                            coroutineScope.launch {
+                                notificationRepository.markAsRead(notificationId)
+                            }
+                        },
+                        onMarkAllAsRead = {
+                            notificationsList = notificationsList.map { it.copy(isRead = true) }
+                            coroutineScope.launch {
+                                notificationRepository.markAllAsRead()
+                            }
+                        },
+                        onDismiss = { showNotificationsSheet = false }
                     )
                 }
             }

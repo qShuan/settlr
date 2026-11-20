@@ -26,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.data.model.formatMoney
+import com.example.settlr.data.remote.SendBulkReminderItem
+import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.ui.components.CreditorPersonCard
 import com.example.settlr.ui.components.CurrencySelectorChips
 import com.example.settlr.ui.components.DebtOptimizationWipCard
@@ -54,6 +58,8 @@ import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.viewmodels.SettlementsViewModel
 import com.example.settlr.ui.theme.adaptiveContentWidth
 
+import kotlinx.coroutines.launch
+
 @Composable
 fun SettlementsScreen(
     modifier: Modifier = Modifier,
@@ -62,6 +68,8 @@ fun SettlementsScreen(
     onGroupsRefreshed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val notificationRepository = remember { NotificationRepository() }
     val uiState by viewModel.uiState.collectAsState()
 
     var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
@@ -186,7 +194,32 @@ fun SettlementsScreen(
                     Toast.makeText(context, "Optymalne rozliczenie jest w przygotowaniu", Toast.LENGTH_SHORT).show()
                 },
                 onRemindAllClick = {
-                    Toast.makeText(context, "Przypomnienia: funkcja w przygotowaniu", Toast.LENGTH_SHORT).show()
+                    val debtors = uiState.waitingForReturnList
+                    if (debtors.isEmpty()) {
+                        Toast.makeText(context, "Brak osób do przypomnienia", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val items = debtors.map { person ->
+                            SendBulkReminderItem(
+                                recipientId = person.userId,
+                                amountText = formatMoney(person.totalBalanceCents, person.currency)
+                            )
+                        }
+                        coroutineScope.launch {
+                            notificationRepository.sendBulkReminders(items).fold(
+                                onSuccess = { sentCount ->
+                                    val msg = when (sentCount) {
+                                        0 -> "Nie udało się wysłać przypomnień"
+                                        1 -> "Wysłano przypomnienie do 1 osoby"
+                                        else -> "Wysłano przypomnienia do $sentCount osób"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { err ->
+                                    Toast.makeText(context, err.localizedMessage ?: "Błąd wysyłania przypomnień", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
                 }
             )
         }
@@ -273,11 +306,27 @@ fun SettlementsScreen(
                         }
                     },
                     onRemindClick = {
-                        Toast.makeText(
-                            context,
-                            "Powiadomienia: funkcja w przygotowaniu",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        coroutineScope.launch {
+                            notificationRepository.sendReminder(
+                                recipientId = person.userId,
+                                amountText = formatMoney(person.totalBalanceCents, person.currency)
+                            ).fold(
+                                onSuccess = {
+                                    Toast.makeText(
+                                        context,
+                                        "Wysłano przypomnienie do ${person.name}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onFailure = { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.localizedMessage ?: "Nie udało się wysłać przypomnienia",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
+                        }
                     },
                     onApproveSettlement = approveSettlement,
                     onRejectSettlement = rejectSettlement

@@ -51,6 +51,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,7 +86,10 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.ui.components.GlowCard
+import com.example.settlr.ui.components.NotificationBellButton
+import kotlinx.coroutines.launch
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.BadgeRedBg
@@ -323,10 +328,29 @@ fun GroupSectionWidget(
                         }
                     } else {
                         state.balances.forEach { item ->
+                            val remindScope = rememberCoroutineScope()
+                            val notificationRepository = remember { NotificationRepository() }
                             MemberBalanceCard(
                                 item = item,
                                 onRemindClick = {
-                                    Toast.makeText(context, "Wysłano przypomnienie do ${item.name}", Toast.LENGTH_SHORT).show()
+                                    remindScope.launch {
+                                        notificationRepository.sendReminder(
+                                            recipientId = item.id,
+                                            groupId = state.id,
+                                            amountText = item.amountText
+                                        ).fold(
+                                            onSuccess = {
+                                                Toast.makeText(context, "Wysłano przypomnienie do ${item.name}", Toast.LENGTH_SHORT).show()
+                                            },
+                                            onFailure = { err ->
+                                                Toast.makeText(
+                                                    context,
+                                                    err.localizedMessage ?: "Nie udało się wysłać przypomnienia",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        )
+                                    }
                                 }
                             )
                         }
@@ -365,8 +389,10 @@ fun GroupDashboardTopBar(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
     avatarBitmap: ImageBitmap? = null,
+    unreadNotificationsCount: Int = 0,
     onAddGroupClick: () -> Unit = {},
     onJoinQrClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {}
 ) {
     TopAppBar(
@@ -436,7 +462,14 @@ fun GroupDashboardTopBar(
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+
+            NotificationBellButton(
+                unreadCount = unreadNotificationsCount,
+                onClick = onNotificationsClick
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             // User avatar / initials badge
             Box(

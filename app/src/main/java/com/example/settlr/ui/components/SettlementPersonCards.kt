@@ -499,7 +499,7 @@ internal fun DebtorPersonCard(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Przypomnij (W przygotowaniu)",
+                                    text = "Przypomnij o spłacie",
                                     color = OnSurface,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
