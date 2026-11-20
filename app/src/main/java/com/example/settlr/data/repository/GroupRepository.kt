@@ -2,6 +2,8 @@ package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.resolveMemberName
+import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.AddGroupMemberRequest
 import com.example.settlr.data.remote.AddGroupMemberRpcRequest
 import com.example.settlr.data.remote.ApiClient
@@ -531,7 +533,7 @@ class GroupRepository(
                     val profile = profilesMap[member.userId]
                     val isYou = member.userId == currentUserId
                     val isOwner = member.role == "owner" || member.userId == groupDto.createdBy
-                    val name = if (isYou) "Ty" else (profile?.bestName ?: "Użytkownik ${member.userId.take(6)}")
+                    val name = resolveMemberName(member.userId, currentUserId, profile?.bestName)
                     val detail = if (isYou) {
                         if (isOwner) "Administrator (Ty)" else "Członek grupy (Ty)"
                     } else {
@@ -699,7 +701,7 @@ private fun formatErrorMessage(raw: String): String {
 /**
  * Maps a [GroupDto] from the API to a [GroupDashboardState] used by the UI.
  */
-fun GroupDto.toGroupDashboardState(): GroupDashboardState {
+fun GroupDto.toGroupDashboardState(displayNames: Map<String, String> = emptyMap()): GroupDashboardState {
     val (extractedEmoji, cleanName) = extractEmojiAndName(name)
     val userIds = members?.map { it.userId } ?: listOfNotNull(createdBy)
     val currentUserId = SessionManager.currentUserId
@@ -708,6 +710,18 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         currentUserId != null -> members?.firstOrNull { it.userId == currentUserId }?.role?.lowercase() ?: "member"
         else -> "member"
     }
+    val memberItems = members?.map { m ->
+        val memberName = resolveMemberName(m.userId, currentUserId, displayNames = displayNames)
+        GroupMemberItem(
+            userId = m.userId,
+            name = memberName,
+            detail = if (m.userId == currentUserId) "Członek grupy (Ty)" else "Członek grupy",
+            initials = extractInitials(memberName),
+            role = m.role ?: "member",
+            isCurrentUser = m.userId == currentUserId,
+            joinedAt = m.joinedAt
+        )
+    }.orEmpty()
 
     return GroupDashboardState(
         id = id,
@@ -725,7 +739,8 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
         memberUserIds = userIds,
         createdBy = createdBy,
         rawInviteCode = inviteCode,
-        currentUserRole = resolvedRole
+        currentUserRole = resolvedRole,
+        members = memberItems
     )
 }
 

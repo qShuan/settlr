@@ -16,10 +16,12 @@ data class GroupDashboardState(
     val userContributions: Double = 960.00,
     val balances: List<MemberBalanceItem> = emptyList(),
     val expenses: List<GroupExpenseItem> = emptyList(),
+    val settlements: List<GroupSettlementItem> = emptyList(),
     val memberUserIds: List<String> = emptyList(),
     val createdBy: String? = null,
     val rawInviteCode: String? = null,
-    val currentUserRole: String = "member"
+    val currentUserRole: String = "member",
+    val members: List<GroupMemberItem> = emptyList()
 )
 
 val GroupDashboardState.isCurrentUserOwner: Boolean
@@ -94,8 +96,51 @@ data class GroupExpenseItem(
     val paidBy: String,
     val amount: String,
     val date: String,
-    val category: String = "Inne"
+    val category: String = "Inne",
+    val createdAt: String? = null,
+    val isPaidByUser: Boolean = false,
+    val userNetCents: Long? = null,
+    val userPaidCents: Long? = null,
+    val userShareCents: Long? = null,
+    val isUserInvolved: Boolean = true,
+    val currency: String? = null
 )
+
+/**
+ * Model representing a completed settlement between group members.
+ */
+data class GroupSettlementItem(
+    val id: String,
+    val fromUserId: String,
+    val toUserId: String,
+    val fromName: String,
+    val toName: String,
+    val amount: String,
+    val rawAmountCents: Long,
+    val date: String,
+    val createdAt: String? = null,
+    val currency: String = "PLN",
+    val isPaidByMe: Boolean = false,
+    val isReceivedByMe: Boolean = false
+)
+
+/**
+ * Resolves a unified display name for a group member across all screens.
+ */
+fun resolveMemberName(
+    userId: String,
+    currentUserId: String?,
+    knownName: String? = null,
+    displayNames: Map<String, String> = emptyMap()
+): String {
+    if (currentUserId != null && userId == currentUserId) return "Ty"
+    val fromMap = displayNames[userId]?.trim()
+    if (!fromMap.isNullOrEmpty()) return fromMap
+    val trimmedKnown = knownName?.trim()
+    if (!trimmedKnown.isNullOrEmpty()) return trimmedKnown
+    val fallbackId = userId.trim().take(6)
+    return if (fallbackId.isNotEmpty()) "Użytkownik $fallbackId" else "Użytkownik"
+}
 
 /**
  * Supported currency in the application.

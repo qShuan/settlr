@@ -15,6 +15,7 @@ val AccentGreenContainer = Color(0xFF0F261E)
 val CoralRose = Color(0xFFF43F5E) // Debt / Negative balance
 val SkyAccent = Color(0xFF38BDF8) // Category / Info
 val ExpenseRed = Color(0xFFFF5252)
+val AmberAccent = Color(0xFFFBBF24) // Warning / Reminder
 
 // Danger / Destruction colors
 val DangerRedBtn = Color(0xFFA6131F)
