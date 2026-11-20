@@ -24,6 +24,20 @@ fun currentWindowWidth(): WindowWidth {
     }
 }
 
+/** Material window height classes: [Compact] covers small phones and phones in landscape. */
+enum class WindowHeight { Compact, Medium, Expanded }
+
+@Composable
+fun currentWindowHeight(): WindowHeight {
+    val heightDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    return when {
+        // Material puts the limit at 480dp; small phones (640dp) also need the tighter layout
+        heightDp < 700.dp -> WindowHeight.Compact
+        heightDp < 900.dp -> WindowHeight.Medium
+        else -> WindowHeight.Expanded
+    }
+}
+
 /** Widest a single column of content gets; past this, lines and cards become hard to scan. */
 val MaxContentWidth = 720.dp
 

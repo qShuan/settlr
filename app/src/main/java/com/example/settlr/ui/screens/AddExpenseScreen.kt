@@ -107,8 +107,10 @@ import com.example.settlr.ui.components.SectionLabel
 import com.example.settlr.ui.components.primaryButtonColor
 import com.example.settlr.ui.theme.MaxFormWidth
 import com.example.settlr.ui.theme.MemberAvatarYou
+import com.example.settlr.ui.theme.WindowHeight
 import com.example.settlr.ui.theme.WindowWidth
 import com.example.settlr.ui.theme.adaptiveContentWidth
+import com.example.settlr.ui.theme.currentWindowHeight
 import com.example.settlr.ui.theme.currentWindowWidth
 
 private val TileShape = RoundedCornerShape(16.dp)
@@ -1045,13 +1047,18 @@ private fun SubmitButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // On short screens (small phones, landscape) the pinned button must leave room for the form
+    val compact = currentWindowHeight() == WindowHeight.Compact
+    val titleSize = if (compact) 17.sp else 22.sp
+    val amountSize = if (compact) 14.sp else 22.sp
+    val lineHeight = if (compact) 20.sp else 28.sp
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(CircleShape)
             .background(primaryButtonColor(isEnabled || isSaving))
             .clickable(enabled = !isSaving, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -1062,9 +1069,9 @@ private fun SubmitButton(
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Zatwierdź wydatek", color = DarkButtonText, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+            Text("Zatwierdź wydatek", color = DarkButtonText, fontSize = titleSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
             if (amountText != null) {
-                Text("($amountText)", color = DarkButtonText, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+                Text("($amountText)", color = DarkButtonText, fontSize = amountSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
             }
         }
     }
