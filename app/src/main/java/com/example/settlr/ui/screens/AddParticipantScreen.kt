@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -89,18 +90,17 @@ import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.SearchInputField
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.PillBorder
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.settlr.ui.theme.ExpenseRed
@@ -122,7 +122,7 @@ fun AddParticipantScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showQrDialog by remember { mutableStateOf(false) }
 
     // Poll while QR dialog is open so new participants show up automatically
@@ -346,13 +346,13 @@ fun AddParticipantScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Dodaj uczestnika",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -364,12 +364,12 @@ fun AddParticipantScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Wróć",
-                            tint = TextWhite
+                            tint = OnSurface
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background
+                    containerColor = SurfaceBase
                 )
             )
         }
@@ -396,7 +396,7 @@ fun AddParticipantScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "${group.groupName} • ${group.memberCount} członków",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -410,7 +410,7 @@ fun AddParticipantScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(SettlrShapes.Card)
-                        .background(CardBg)
+                        .background(SurfaceContainer)
                         .padding(16.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -434,7 +434,7 @@ fun AddParticipantScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Link,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -442,7 +442,7 @@ fun AddParticipantScreen(
                                 Column {
                                     Text(
                                         text = "Zaproś kodem lub QR",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -453,7 +453,7 @@ fun AddParticipantScreen(
                                         } else {
                                             "Kod zaproszenia został unieważniony"
                                         },
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -465,14 +465,14 @@ fun AddParticipantScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(BtnDark)
+                                        .background(SurfaceContainerHighest)
                                         .clickable { showQrDialog = true },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.QrCode,
                                         contentDescription = "Pokaż kod QR",
-                                        tint = TextWhite,
+                                        tint = OnSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -485,7 +485,7 @@ fun AddParticipantScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(CardInnerBg)
+                                    .background(SurfaceContainerHigh)
                                     .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
@@ -496,7 +496,7 @@ fun AddParticipantScreen(
                                 ) {
                                     Text(
                                         text = inviteCode,
-                                        color = AccentGreen,
+                                        color = ElectricEmerald,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -509,7 +509,7 @@ fun AddParticipantScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(BtnDark)
+                                            .background(SurfaceContainerHighest)
                                             .clickable {
                                                 copyToClipboard(context, inviteCode)
                                             }
@@ -519,13 +519,13 @@ fun AddParticipantScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.ContentCopy,
                                                 contentDescription = null,
-                                                tint = AccentGreen,
+                                                tint = ElectricEmerald,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = "Skopiuj",
-                                                color = TextWhite,
+                                                color = OnSurface,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -539,7 +539,7 @@ fun AddParticipantScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(BtnDark)
+                                    .background(SurfaceContainerHighest)
                                     .clickable {
                                         shareInviteCode(context, group.groupName, inviteCode)
                                     }
@@ -550,13 +550,13 @@ fun AddParticipantScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Share,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Udostępnij",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -567,13 +567,13 @@ fun AddParticipantScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(CardInnerBg)
+                                    .background(SurfaceContainerHigh)
                                     .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Text(
                                     text = "Kod zaproszenia jest obecnie wyłączony. Administrator grupy może wygenerować nowy kod w ustawieniach grupy.",
-                                    color = TextSecondary,
+                                    color = OnSurfaceVariant,
                                     fontSize = 12.sp
                                 )
                             }
@@ -587,7 +587,7 @@ fun AddParticipantScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Znajdź lub wpisz dane kontaktu",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -608,7 +608,7 @@ fun AddParticipantScreen(
                             ) {
                                 Text(
                                     text = "Wyniki wyszukiwania",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -628,7 +628,7 @@ fun AddParticipantScreen(
                                     }
                                     Text(
                                         text = countLabel,
-                                        color = AccentGreen,
+                                        color = ElectricEmerald,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp
@@ -648,7 +648,7 @@ fun AddParticipantScreen(
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -662,7 +662,7 @@ fun AddParticipantScreen(
                                                     searchResults.isNotEmpty() -> "Wszyscy pasujący użytkownicy należą już do tej grupy"
                                                     else -> "Brak pasujących użytkowników w bazie"
                                                 },
-                                                color = if (searchError != null) ExpenseRed else TextMuted,
+                                                color = if (searchError != null) ExpenseRed else OnSurfaceMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = TextAlign.Center
                                             )
@@ -677,7 +677,7 @@ fun AddParticipantScreen(
                                             Card(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(16.dp),
-                                                colors = CardDefaults.cardColors(containerColor = CardBg)
+                                                colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                             ) {
                                                 Box(
                                                 modifier = Modifier
@@ -719,12 +719,12 @@ fun AddParticipantScreen(
                                                             modifier = Modifier
                                                                 .size(40.dp)
                                                                 .clip(CircleShape)
-                                                                .background(AvatarBgDark),
+                                                                .background(SurfaceContainerHighest),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Text(
                                                                 text = user.initials,
-                                                                color = AccentGreen,
+                                                                color = ElectricEmerald,
                                                                 fontSize = 14.sp,
                                                                 fontWeight = FontWeight.Bold
                                                             )
@@ -735,7 +735,7 @@ fun AddParticipantScreen(
                                                         Column {
                                                             Text(
                                                                 text = user.bestName,
-                                                                color = TextWhite,
+                                                                color = OnSurface,
                                                                 fontSize = 13.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 maxLines = 1,
@@ -744,7 +744,7 @@ fun AddParticipantScreen(
                                                             Spacer(modifier = Modifier.height(2.dp))
                                                             Text(
                                                                 text = user.detail,
-                                                                color = TextSecondary,
+                                                                color = OnSurfaceVariant,
                                                                 fontSize = 11.sp,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -757,7 +757,7 @@ fun AddParticipantScreen(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(999.dp))
-                                                            .background(if (isAdded) AccentGreenContainer else BtnDark)
+                                                            .background(if (isAdded) AccentGreenContainer else SurfaceContainerHighest)
                                                             .clickable {
                                                                 if (!isAdded) {
                                                                     coroutineScope.launch {
@@ -786,13 +786,13 @@ fun AddParticipantScreen(
                                                             Icon(
                                                                 imageVector = if (isAdded) Icons.Default.Check else Icons.Outlined.PersonAdd,
                                                                 contentDescription = null,
-                                                                tint = if (isAdded) AccentGreen else TextWhite,
+                                                                tint = if (isAdded) ElectricEmerald else OnSurface,
                                                                 modifier = Modifier.size(13.dp)
                                                             )
                                                             Spacer(modifier = Modifier.width(4.dp))
                                                             Text(
                                                                 text = if (isAdded) "Dodano" else "Dodaj",
-                                                                color = if (isAdded) AccentGreen else TextWhite,
+                                                                color = if (isAdded) ElectricEmerald else OnSurface,
                                                                 fontSize = 11.sp,
                                                                 fontWeight = FontWeight.Bold
                                                             )
@@ -813,7 +813,7 @@ fun AddParticipantScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(CardBg)
+                            .background(SurfaceContainer)
                             .clickable(enabled = !isResolvingPickedContact) {
                                 val hasPermission = ContextCompat.checkSelfPermission(
                                     context,
@@ -851,14 +851,14 @@ fun AddParticipantScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.ContactPhone,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text = "Wybierz z kontaktów telefonu",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -866,7 +866,7 @@ fun AddParticipantScreen(
 
                             if (isResolvingPickedContact) {
                                 CircularProgressIndicator(
-                                    color = AccentGreen,
+                                    color = ElectricEmerald,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -874,7 +874,7 @@ fun AddParticipantScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = null,
-                                    tint = TextSecondary,
+                                    tint = OnSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -893,13 +893,13 @@ fun AddParticipantScreen(
                     ) {
                         Text(
                             text = "Ostatnio rozliczani",
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "SZYBKIE DODANIE",
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp
@@ -910,7 +910,7 @@ fun AddParticipantScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = SettlrShapes.Card,
-                            colors = CardDefaults.cardColors(containerColor = CardBg)
+                            colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -927,7 +927,7 @@ fun AddParticipantScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = SettlrShapes.Card,
-                            colors = CardDefaults.cardColors(containerColor = CardBg)
+                            colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -938,14 +938,14 @@ fun AddParticipantScreen(
                             ) {
                                 Text(
                                     text = "Nie ma jeszcze nikogo w ostatnio rozliczanych",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
                                     text = "Osoby ze wspólnych grup i Twoi znajomi pojawią się tutaj automatycznie.",
-                                    color = TextMuted,
+                                    color = OnSurfaceMuted,
                                     fontSize = 12.sp,
                                     textAlign = TextAlign.Center
                                 )
@@ -960,7 +960,7 @@ fun AddParticipantScreen(
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = SettlrShapes.Card,
-                                    colors = CardDefaults.cardColors(containerColor = CardBg)
+                                    colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -977,12 +977,12 @@ fun AddParticipantScreen(
                                                 modifier = Modifier
                                                     .size(44.dp)
                                                     .clip(CircleShape)
-                                                    .background(AvatarBgDark),
+                                                    .background(SurfaceContainerHighest),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = candidate.initials,
-                                                    color = TextWhite,
+                                                    color = OnSurface,
                                                     fontSize = 15.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -993,7 +993,7 @@ fun AddParticipantScreen(
                                             Column {
                                                 Text(
                                                     text = candidate.name,
-                                                    color = TextWhite,
+                                                    color = OnSurface,
                                                     fontSize = 14.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
@@ -1002,7 +1002,7 @@ fun AddParticipantScreen(
                                                 Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                     text = candidate.detail,
-                                                    color = TextSecondary,
+                                                    color = OnSurfaceVariant,
                                                     fontSize = 12.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -1012,13 +1012,13 @@ fun AddParticipantScreen(
                                                     Icon(
                                                         imageVector = Icons.Outlined.Group,
                                                         contentDescription = null,
-                                                        tint = if (candidate.isFromSharedGroup) AccentGreen else TextSecondary,
+                                                        tint = if (candidate.isFromSharedGroup) ElectricEmerald else OnSurfaceVariant,
                                                         modifier = Modifier.size(12.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                     Text(
                                                         text = candidate.infoTag,
-                                                        color = if (candidate.isFromSharedGroup) AccentGreen else TextSecondary,
+                                                        color = if (candidate.isFromSharedGroup) ElectricEmerald else OnSurfaceVariant,
                                                         fontSize = 11.sp,
                                                         fontWeight = if (candidate.isFromSharedGroup) FontWeight.SemiBold else FontWeight.Normal
                                                     )
@@ -1031,7 +1031,7 @@ fun AddParticipantScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
-                                                .background(if (isAdded) AccentGreenContainer else BtnDark)
+                                                .background(if (isAdded) AccentGreenContainer else SurfaceContainerHighest)
                                                 .clickable(enabled = !isAdded && !isAddingThis) {
                                                     addingRecentUserId = candidate.userId
                                                     coroutineScope.launch {
@@ -1067,7 +1067,7 @@ fun AddParticipantScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 if (isAddingThis) {
                                                     CircularProgressIndicator(
-                                                        color = AccentGreen,
+                                                        color = ElectricEmerald,
                                                         strokeWidth = 2.dp,
                                                         modifier = Modifier.size(13.dp)
                                                     )
@@ -1075,14 +1075,14 @@ fun AddParticipantScreen(
                                                     Icon(
                                                         imageVector = if (isAdded) Icons.Default.Check else Icons.Outlined.PersonAdd,
                                                         contentDescription = null,
-                                                        tint = if (isAdded) AccentGreen else TextWhite,
+                                                        tint = if (isAdded) ElectricEmerald else OnSurface,
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
                                                     text = if (isAdded) "Dodano" else "Dodaj",
-                                                    color = if (isAdded) AccentGreen else TextWhite,
+                                                    color = if (isAdded) ElectricEmerald else OnSurface,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -1111,11 +1111,11 @@ fun AddParticipantScreen(
     unmatchedPickedContact?.let { contact ->
         AlertDialog(
             onDismissRequest = { unmatchedPickedContact = null },
-            containerColor = CardBg,
+            containerColor = SurfaceContainer,
             title = {
                 Text(
                     text = "Zaproś ${contact.bestLabel}",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -1124,7 +1124,7 @@ fun AddParticipantScreen(
                     if (contact.detailText.isNotBlank()) {
                         Text(
                             text = contact.detailText,
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 13.sp
                         )
                     }
@@ -1134,7 +1134,7 @@ fun AddParticipantScreen(
                         } else {
                             "Nie znaleziono tej osoby w bazie Settlr, a kod zaproszenia grupy został unieważniony."
                         },
-                        color = TextMuted,
+                        color = OnSurfaceMuted,
                         fontSize = 13.sp
                     )
                 }
@@ -1152,8 +1152,8 @@ fun AddParticipantScreen(
                             )
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AccentGreen,
-                            contentColor = DarkBtnText
+                            containerColor = ElectricEmerald,
+                            contentColor = DarkButtonText
                         )
                     ) {
                         Text(
@@ -1165,7 +1165,7 @@ fun AddParticipantScreen(
             },
             dismissButton = {
                 TextButton(onClick = { unmatchedPickedContact = null }) {
-                    Text(text = "Zamknij", color = TextSecondary)
+                    Text(text = "Zamknij", color = OnSurfaceVariant)
                 }
             }
         )

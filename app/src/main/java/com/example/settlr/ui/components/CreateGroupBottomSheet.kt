@@ -47,19 +47,18 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.Border
-import com.example.settlr.ui.theme.CardBg
 import com.example.settlr.ui.theme.ChipBorder
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.SurfaceContainerHighest
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 
 private val SheetBackground = SurfaceContainer
 private val InputBg = SurfaceContainerHigh
@@ -174,14 +173,14 @@ private fun CreateGroupSheetContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Nowa grupa rozliczeniowa",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "Wprowadź nazwę i wybierz ikonę",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 13.sp
                 )
             }
@@ -197,7 +196,7 @@ private fun CreateGroupSheetContent(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Zamknij",
-                    tint = TextSecondary,
+                    tint = OnSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -208,7 +207,7 @@ private fun CreateGroupSheetContent(
         // Emoji picker section
         Text(
             text = "IKONA GRUPY",
-            color = TextMuted,
+            color = OnSurfaceMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
@@ -235,11 +234,11 @@ private fun CreateGroupSheetContent(
                             modifier = Modifier
                                 .size(54.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) AccentGreenContainer else CardBg)
+                                .background(if (isSelected) AccentGreenContainer else SurfaceContainerHigh)
                                 .then(
                                     if (isSelected) Modifier.border(
                                         1.5.dp,
-                                        AccentGreen,
+                                        ElectricEmerald,
                                         RoundedCornerShape(14.dp)
                                     )
                                     else Modifier
@@ -259,7 +258,7 @@ private fun CreateGroupSheetContent(
         // Group name input
         Text(
             text = "NAZWA GRUPY",
-            color = TextMuted,
+            color = OnSurfaceMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
@@ -287,15 +286,15 @@ private fun CreateGroupSheetContent(
                     groupName = it
                     if (nameError && it.isNotBlank()) nameError = false
                 },
-                textStyle = TextStyle(color = TextWhite, fontSize = 15.sp),
-                cursorBrush = SolidColor(AccentGreen),
+                textStyle = TextStyle(color = OnSurface, fontSize = 15.sp),
+                cursorBrush = SolidColor(ElectricEmerald),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 decorationBox = { innerTextField ->
                     if (groupName.isEmpty()) {
                         Text(
                             text = "np. Wyjazd w Tatry, Mieszkanie",
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 15.sp
                         )
                     }
@@ -318,7 +317,7 @@ private fun CreateGroupSheetContent(
         // Group description input (optional)
         Text(
             text = "OPIS (OPCJONALNIE)",
-            color = TextMuted,
+            color = OnSurfaceMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
@@ -339,8 +338,8 @@ private fun CreateGroupSheetContent(
             BasicTextField(
                 value = groupDescription,
                 onValueChange = { groupDescription = it },
-                textStyle = TextStyle(color = TextWhite, fontSize = 15.sp),
-                cursorBrush = SolidColor(AccentGreen),
+                textStyle = TextStyle(color = OnSurface, fontSize = 15.sp),
+                cursorBrush = SolidColor(ElectricEmerald),
                 singleLine = false,
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),
@@ -348,7 +347,7 @@ private fun CreateGroupSheetContent(
                     if (groupDescription.isEmpty()) {
                         Text(
                             text = "np. Wydatki na domek, karnety i jedzenie",
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 15.sp
                         )
                     }
@@ -362,7 +361,7 @@ private fun CreateGroupSheetContent(
         // Currency selector
         Text(
             text = "WALUTA",
-            color = TextMuted,
+            color = OnSurfaceMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
@@ -383,11 +382,11 @@ private fun CreateGroupSheetContent(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) AccentGreenContainer else CardBg)
+                        .background(if (isSelected) AccentGreenContainer else SurfaceContainerHigh)
                         .then(
                             if (isSelected) Modifier.border(
                                 1.5.dp,
-                                AccentGreen,
+                                ElectricEmerald,
                                 RoundedCornerShape(12.dp)
                             )
                             else Modifier
@@ -398,7 +397,7 @@ private fun CreateGroupSheetContent(
                 ) {
                     Text(
                         text = currency,
-                        color = if (isSelected) AccentGreen else TextSecondary,
+                        color = if (isSelected) ElectricEmerald else OnSurfaceVariant,
                         fontSize = 14.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -414,7 +413,7 @@ private fun CreateGroupSheetContent(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (isCreating) AccentGreen.copy(alpha = 0.6f) else AccentGreen)
+                .background(if (isCreating) ElectricEmerald.copy(alpha = 0.6f) else ElectricEmerald)
                 .clickable(enabled = !isCreating) {
                     if (groupName.isBlank()) {
                         nameError = true
@@ -433,13 +432,13 @@ private fun CreateGroupSheetContent(
             if (isCreating) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
-                    color = DarkBtnText,
+                    color = DarkButtonText,
                     strokeWidth = 2.5.dp
                 )
             } else {
                 Text(
                     text = "Utwórz grupę",
-                    color = DarkBtnText,
+                    color = DarkButtonText,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )

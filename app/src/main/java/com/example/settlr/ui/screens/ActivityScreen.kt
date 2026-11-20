@@ -74,22 +74,21 @@ import com.example.settlr.data.model.parseSignedAmountToCents
 import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.rememberShimmerBrush
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AppTheme
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.ChipBorder
-import com.example.settlr.ui.theme.ChipUnselected
 import com.example.settlr.ui.theme.CoralRose
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.SkyAccent
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import java.util.Locale
 import com.example.settlr.ui.components.GlowCard
 import com.example.settlr.ui.theme.SettlrShapes
@@ -194,7 +193,7 @@ fun ActivityScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
             .adaptiveContentWidth(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
@@ -271,7 +270,7 @@ fun ActivityScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = if (searchQuery.isNotEmpty()) "Brak wyników" else "Brak aktywności",
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -284,7 +283,7 @@ fun ActivityScreen(
                                     ActivityFilter.EXPENSES -> "Brak zarejestrowanych wydatków"
                                     ActivityFilter.SETTLEMENTS -> "Brak zarejestrowanych spłat lub rozliczeń"
                                 },
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -334,7 +333,7 @@ fun ActivityTopBar(
         title = {
             Text(
                 text = "Historia transakcji",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -347,7 +346,7 @@ fun ActivityTopBar(
                     .padding(end = 12.dp)
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(AvatarBgDark)
+                    .background(SurfaceContainerHighest)
                     .clickable(onClick = onProfileClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -361,14 +360,14 @@ fun ActivityTopBar(
                 } else {
                     Text(
                         text = userInitials,
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = Background)
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceBase)
     )
 }
 
@@ -384,7 +383,7 @@ private fun FilterChip(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (isSelected) AccentGreen else ChipUnselected)
+            .background(if (isSelected) ElectricEmerald else SurfaceContainerHigh)
             .then(
                 if (!isSelected) Modifier.border(1.dp, ChipBorder, RoundedCornerShape(999.dp))
                 else Modifier
@@ -394,7 +393,7 @@ private fun FilterChip(
     ) {
         Text(
             text = label,
-            color = if (isSelected) DarkBtnText else TextSecondary,
+            color = if (isSelected) DarkButtonText else OnSurfaceVariant,
             fontSize = 13.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )
@@ -411,7 +410,7 @@ private fun MonthlySummaryCard(
 ) {
     val primary = summary.primaryTotal
     val currencySymbol = formatCurrencySymbol(primary.currency)
-    val changeColor = if (primary.isIncreased) ExpenseRed else AccentGreen
+    val changeColor = if (primary.isIncreased) ExpenseRed else ElectricEmerald
     val changeIcon = if (primary.isIncreased) Icons.Default.TrendingUp else Icons.Default.TrendingDown
 
     GlowCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
@@ -425,7 +424,7 @@ private fun MonthlySummaryCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = summary.monthLabel,
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -462,14 +461,14 @@ private fun MonthlySummaryCard(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = primary.totalAmount,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = currencySymbol,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 3.dp)
@@ -478,7 +477,7 @@ private fun MonthlySummaryCard(
 
         Text(
             text = "Twoich łącznych wydatków w tym miesiącu",
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 12.sp
         )
 
@@ -486,7 +485,7 @@ private fun MonthlySummaryCard(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "Wydatki w innych walutach:",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -499,17 +498,17 @@ private fun MonthlySummaryCard(
             ) {
                 summary.totals.drop(1).forEach { other ->
                     val otherSymbol = formatCurrencySymbol(other.currency)
-                    val otherChangeColor = if (other.isIncreased) ExpenseRed else AccentGreen
+                    val otherChangeColor = if (other.isIncreased) ExpenseRed else ElectricEmerald
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "${other.totalAmount} $otherSymbol",
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -551,19 +550,19 @@ private fun SectionHeader(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(TextMuted)
+                    .background(OnSurfaceMuted)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = label,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
         }
         Text(
             text = countText,
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 12.sp
         )
     }
@@ -580,7 +579,7 @@ private fun ActivityEventCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -616,7 +615,7 @@ private fun ActivityEventCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = event.title,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -643,7 +642,7 @@ private fun ActivityEventCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = event.subtitle,
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -658,9 +657,9 @@ private fun ActivityEventCard(
                         Text(
                             text = event.amountText,
                             color = when {
-                                event.isPositive -> AccentGreen
+                                event.isPositive -> ElectricEmerald
                                 event.isNegative -> ExpenseRed
-                                else -> TextWhite
+                                else -> OnSurface
                             },
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
@@ -669,9 +668,9 @@ private fun ActivityEventCard(
                             Text(
                                 text = event.amountSubtext,
                                 color = when {
-                                    event.isPositive -> AccentGreen.copy(alpha = 0.7f)
+                                    event.isPositive -> ElectricEmerald.copy(alpha = 0.7f)
                                     event.isNegative -> ExpenseRed.copy(alpha = 0.7f)
-                                    else -> TextSecondary
+                                    else -> OnSurfaceVariant
                                 },
                                 fontSize = 11.sp
                             )
@@ -683,13 +682,13 @@ private fun ActivityEventCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(CardInnerBg),
+                            .background(SurfaceContainerHigh),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Group,
                             contentDescription = null,
-                            tint = TextSecondary,
+                            tint = OnSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -711,7 +710,7 @@ private fun ActivityEventSkeleton(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .clip(SettlrShapes.Card)
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -753,7 +752,7 @@ private fun EmptyActivityCard(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -765,7 +764,7 @@ private fun EmptyActivityCard(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "📋", fontSize = 32.sp)
@@ -775,7 +774,7 @@ private fun EmptyActivityCard(modifier: Modifier = Modifier) {
 
             Text(
                 text = "Brak aktywności",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -785,7 +784,7 @@ private fun EmptyActivityCard(modifier: Modifier = Modifier) {
 
             Text(
                 text = "Dodaj swój pierwszy wydatek do grupy,\naby zobaczyć tutaj historię transakcji.",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
@@ -808,11 +807,11 @@ private fun eventIcon(type: ActivityEventType): ImageVector = when (type) {
  * Determines the tint color for the event icon.
  */
 private fun eventIconTint(type: ActivityEventType): Color = when (type) {
-    ActivityEventType.EXPENSE_ADDED -> AccentGreen
+    ActivityEventType.EXPENSE_ADDED -> ElectricEmerald
     ActivityEventType.SETTLEMENT_RECEIVED -> SkyAccent
-    ActivityEventType.SETTLEMENT_PAID -> AccentGreen
-    ActivityEventType.SETTLEMENT_OBSERVED -> TextSecondary
-    ActivityEventType.MEMBER_JOINED -> TextSecondary
+    ActivityEventType.SETTLEMENT_PAID -> ElectricEmerald
+    ActivityEventType.SETTLEMENT_OBSERVED -> OnSurfaceVariant
+    ActivityEventType.MEMBER_JOINED -> OnSurfaceVariant
 }
 
 /**
@@ -825,8 +824,8 @@ private fun eventIconBackground(event: ActivityEvent): Color = when (event.type)
     }
     ActivityEventType.SETTLEMENT_RECEIVED -> SkyAccent.copy(alpha = 0.15f)
     ActivityEventType.SETTLEMENT_PAID -> AccentGreenContainer
-    ActivityEventType.SETTLEMENT_OBSERVED -> CardInnerBg
-    ActivityEventType.MEMBER_JOINED -> AvatarBgDark
+    ActivityEventType.SETTLEMENT_OBSERVED -> SurfaceContainerHigh
+    ActivityEventType.MEMBER_JOINED -> SurfaceContainerHighest
 }
 
 /**

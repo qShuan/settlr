@@ -67,7 +67,7 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.calculateParticipantGroupStats
-import com.example.settlr.ui.theme.Background
+import com.example.settlr.ui.theme.SurfaceBase
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import com.example.settlr.ui.theme.AccentGreenContainer
@@ -160,7 +160,7 @@ fun EditParticipantScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = {
             TopAppBar(
                 title = {
@@ -183,7 +183,7 @@ fun EditParticipantScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background,
+                    containerColor = SurfaceBase,
                     titleContentColor = EditParticipantTextWhite
                 )
             )

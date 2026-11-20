@@ -51,17 +51,17 @@ import com.example.settlr.ui.components.JoinGroupQrDialog
 import com.example.settlr.ui.components.NavDestination
 import com.example.settlr.ui.components.QuickPersonItem
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
-import com.example.settlr.ui.theme.AccentGreen
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.TextSecondary
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.viewmodels.GroupViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.example.settlr.ui.components.SettlrNavigationRail
@@ -143,7 +143,7 @@ fun MainScreen(
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
-    val groupsListState = rememberLazyStaggeredGridState()
+    val groupsListState = rememberLazyGridState()
 
     // GroupViewModel, loads groups from Supabase
     val groupViewModel: GroupViewModel = viewModel()
@@ -238,6 +238,27 @@ fun MainScreen(
     val editingParticipant = editingParticipantMember?.let { member ->
         groupsList.find { it.id == editingParticipantGroupId }?.let { it to member }
     }
+    // A group can leave the list while its screen is open (deleted or the user was removed
+    // elsewhere): close that screen for good and say why. An empty list is skipped, because
+    // it is also what the first load after process death starts from.
+    LaunchedEffect(groupsList) {
+        if (groupsList.isEmpty()) return@LaunchedEffect
+        val ids = groupsList.mapTo(HashSet()) { it.id }
+        fun String?.isGone() = this != null && this !in ids
+        val anyGone = managingGroupId.isGone() || addingParticipantGroupId.isGone() ||
+            addingExpenseGroupId.isGone() || showingQrGroupId.isGone() || editingParticipantGroupId.isGone()
+        if (anyGone) {
+            if (managingGroupId.isGone()) managingGroupId = null
+            if (addingParticipantGroupId.isGone()) addingParticipantGroupId = null
+            if (addingExpenseGroupId.isGone()) addingExpenseGroupId = null
+            if (showingQrGroupId.isGone()) showingQrGroupId = null
+            if (editingParticipantGroupId.isGone()) {
+                editingParticipantGroupId = null
+                editingParticipantMember = null
+            }
+            Toast.makeText(context, "Ta grupa nie jest już dostępna", Toast.LENGTH_SHORT).show()
+        }
+    }
     val friendUserIds = remember(groupsList, currentUser?.id) {
         collectFriendSharedGroups(groupsList, currentUser?.id).keys
     }
@@ -264,7 +285,7 @@ fun MainScreen(
                 name = candidate.name,
                 initial = candidate.initials,
                 balanceText = candidate.subtitle,
-                balanceColor = if (candidate.isFriend) AccentGreen else TextSecondary
+                balanceColor = if (candidate.isFriend) ElectricEmerald else OnSurfaceVariant
             )
         }
     }
@@ -469,246 +490,246 @@ fun MainScreen(
             else -> {
                 // Tablets, foldables and landscape get a side rail instead of the bottom bar
                 val useNavigationRail = currentWindowWidth() != WindowWidth.Compact
-                Row(modifier = Modifier.fillMaxSize().background(Background)) {
-                if (useNavigationRail) {
-                    SettlrNavigationRail(
-                        selected = selected,
-                        onDestinationSelected = { selected = it },
-                        onAddExpenseClick = { showSelectGroupSheet = true }
+                Row(modifier = Modifier.fillMaxSize().background(SurfaceBase)) {
+                    if (useNavigationRail) {
+                        SettlrNavigationRail(
+                            selected = selected,
+                            onDestinationSelected = { selected = it },
+                            onAddExpenseClick = { showSelectGroupSheet = true }
+                        )
+                    }
+                    Scaffold(
+                        modifier = modifier.weight(1f),
+                        containerColor = SurfaceBase,
+                        contentWindowInsets = if (useNavigationRail) {
+                            ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+                        } else {
+                            ScaffoldDefaults.contentWindowInsets
+                        },
+                        topBar = {
+                            when (selected) {
+                                NavDestination.GROUPS -> {
+                                    GroupDashboardTopBar(
+                                        userInitials = userInitials,
+                                        avatarBitmap = avatarBitmap,
+                                        onAddGroupClick = {
+                                            showCreateGroupSheet = true
+                                        },
+                                        onJoinQrClick = handleJoinQrClick,
+                                        onProfileClick = {
+                                            selected = NavDestination.PROFILE
+                                        }
+                                    )
+                                }
+                                NavDestination.ACTIVITY -> {
+                                    ActivityTopBar(
+                                        userInitials = userInitials,
+                                        avatarBitmap = avatarBitmap,
+                                        onProfileClick = {
+                                            selected = NavDestination.PROFILE
+                                        }
+                                    )
+                                }
+                                else -> {}
+                            }
+                        },
+                        bottomBar = {
+                            if (!useNavigationRail) {
+                                BottomNavBar(
+                                    selected = selected,
+                                    onDestinationSelected = { selected = it },
+                                    onAddExpenseClick = {
+                                        showSelectGroupSheet = true
+                                    }
+                                )
+                            }
+                        }
+                    ) { padding ->
+                        // SaveableStateProvider preserves state for each tab (scroll position, expansions, forms)
+                        saveableStateHolder.SaveableStateProvider(key = selected) {
+                            when (selected) {
+                                NavDestination.GROUPS -> {
+                                    GroupDashboardScreen(
+                                        modifier = Modifier.padding(padding),
+                                        userInitials = userInitials,
+                                        groups = groupsList,
+                                        isLoading = groupUiState.isLoading,
+                                        listState = groupsListState,
+                                        expandedGroupIds = expandedGroupIds,
+                                        onToggleGroupExpand = { groupId ->
+                                            expandedGroupIds = if (expandedGroupIds.contains(groupId)) {
+                                                expandedGroupIds - groupId
+                                            } else {
+                                                expandedGroupIds + groupId
+                                            }
+                                        },
+                                        onAddGroupClick = {
+                                            showCreateGroupSheet = true
+                                        },
+                                        onJoinQrClick = handleJoinQrClick,
+                                        onManageGroupClick = { group ->
+                                            managingGroupId = group.id
+                                        },
+                                        onAddExpenseClick = { group ->
+                                            if (group.canAddExpenses) {
+                                                addingExpenseGroupId = group.id
+                                            } else {
+                                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onSettleUpClick = { group ->
+                                            if (group.canAddExpenses) {
+                                                Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onScanOcrClick = { group ->
+                                            if (group.canAddExpenses) {
+                                                Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onShareQrClick = { group ->
+                                            if (group.inviteCode.isNotBlank()) {
+                                                showingQrGroupId = group.id
+                                            } else {
+                                                Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onInviteFriendsClick = { group ->
+                                            if (group.canAddParticipants) {
+                                                addingParticipantGroupId = group.id
+                                            } else {
+                                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie uczestników", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                                NavDestination.PROFILE -> {
+                                    ProfileScreen(
+                                        currentUser = currentUser,
+                                        modifier = Modifier.padding(padding),
+                                        groupsCount = groupsList.size,
+                                        friendsCount = totalFriendsCount,
+                                        profileSettings = profileSettings,
+                                        onProfileSettingsChanged = { profileSettings = it },
+                                        onUpdateAccountProfile = onUpdateAccountProfile,
+                                        onUpdateEmail = onUpdateEmail,
+                                        onUpdatePassword = onUpdatePassword,
+                                        onLogout = onLogout,
+                                        onManageGroupsClick = {
+                                            selected = NavDestination.GROUPS
+                                        },
+                                        onFriendsClick = {
+                                            showFriendsScreen = true
+                                        }
+                                    )
+                                }
+                                NavDestination.ACTIVITY -> {
+                                    ActivityScreen(
+                                        modifier = Modifier.padding(padding),
+                                        groups = groupsList,
+                                        profileSettings = profileSettings,
+                                        isLoading = groupUiState.isLoading
+                                    )
+                                }
+                                NavDestination.SETTLEMENTS -> {
+                                    SettlementsScreen(
+                                        modifier = Modifier.padding(padding),
+                                        onGroupsRefreshed = {
+                                            groupViewModel.loadGroups(silent = true)
+                                        }
+                                    )
+                                }
+                                else -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(padding),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = selected.label, color = OnSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Select group for a new expense
+                if (!isAppLocked && showSelectGroupSheet) {
+                    SelectExpenseGroupBottomSheet(
+                        groups = groupsList.filter { it.canAddExpenses },
+                        quickPeople = quickPeople,
+                        onDismissRequest = { showSelectGroupSheet = false },
+                        onGroupSelected = { chosenGroup ->
+                            showSelectGroupSheet = false
+                            if (chosenGroup.canAddExpenses) {
+                                addingExpenseGroupId = chosenGroup.id
+                            } else {
+                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onQuickPersonSelected = { person ->
+                            showSelectGroupSheet = false
+                            quickExpensePerson = person
+                        }
                     )
                 }
-                Scaffold(
-                    modifier = modifier.weight(1f),
-                    containerColor = Background,
-                    contentWindowInsets = if (useNavigationRail) {
-                        ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+
+                // Create a new group
+                if (!isAppLocked && showCreateGroupSheet) {
+                    CreateGroupBottomSheet(
+                        isCreating = groupUiState.isCreatingGroup,
+                        initialCurrency = profileSettings.defaultCurrency,
+                        onDismissRequest = { showCreateGroupSheet = false },
+                        onCreateGroup = { name, description, emoji, currency ->
+                            groupViewModel.createGroup(
+                                name = name,
+                                description = description,
+                                emoji = emoji,
+                                currency = currency
+                            )
+                        }
+                    )
+                }
+
+                // Group QR code presentation dialog
+                if (!isAppLocked && showingQrGroup != null) {
+                    val currentGroup = showingQrGroup
+                    if (currentGroup.inviteCode.isNotBlank()) {
+                        GroupQrCodeDialog(
+                            group = currentGroup,
+                            onDismissRequest = {
+                                showingQrGroupId = null
+                                groupViewModel.loadGroups(silent = true)
+                            }
+                        )
                     } else {
-                        ScaffoldDefaults.contentWindowInsets
-                    },
-        topBar = {
-            when (selected) {
-                NavDestination.GROUPS -> {
-                    GroupDashboardTopBar(
-                        userInitials = userInitials,
-                        avatarBitmap = avatarBitmap,
-                        onAddGroupClick = {
-                            showCreateGroupSheet = true
-                        },
-                        onJoinQrClick = handleJoinQrClick,
-                        onProfileClick = {
-                            selected = NavDestination.PROFILE
-                        }
-                    )
-                }
-                NavDestination.ACTIVITY -> {
-                    ActivityTopBar(
-                        userInitials = userInitials,
-                        avatarBitmap = avatarBitmap,
-                        onProfileClick = {
-                            selected = NavDestination.PROFILE
-                        }
-                    )
-                }
-                else -> {}
-            }
-        },
-        bottomBar = {
-            if (!useNavigationRail) {
-                BottomNavBar(
-                    selected = selected,
-                    onDestinationSelected = { selected = it },
-                    onAddExpenseClick = {
-                        showSelectGroupSheet = true
-                    }
-                )
-            }
-        }
-    ) { padding ->
-        // SaveableStateProvider preserves state for each tab (scroll position, expansions, forms)
-        saveableStateHolder.SaveableStateProvider(key = selected) {
-            when (selected) {
-                NavDestination.GROUPS -> {
-                    GroupDashboardScreen(
-                        modifier = Modifier.padding(padding),
-                        userInitials = userInitials,
-                        groups = groupsList,
-                        isLoading = groupUiState.isLoading,
-                        listState = groupsListState,
-                        expandedGroupIds = expandedGroupIds,
-                        onToggleGroupExpand = { groupId ->
-                            expandedGroupIds = if (expandedGroupIds.contains(groupId)) {
-                                expandedGroupIds - groupId
-                            } else {
-                                expandedGroupIds + groupId
-                            }
-                        },
-                        onAddGroupClick = {
-                            showCreateGroupSheet = true
-                        },
-                        onJoinQrClick = handleJoinQrClick,
-                        onManageGroupClick = { group ->
-                            managingGroupId = group.id
-                        },
-                        onAddExpenseClick = { group ->
-                            if (group.canAddExpenses) {
-                                addingExpenseGroupId = group.id
-                            } else {
-                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onSettleUpClick = { group ->
-                            if (group.canAddExpenses) {
-                                Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onScanOcrClick = { group ->
-                            if (group.canAddExpenses) {
-                                Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onShareQrClick = { group ->
-                            if (group.inviteCode.isNotBlank()) {
-                                showingQrGroupId = group.id
-                            } else {
-                                Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onInviteFriendsClick = { group ->
-                            if (group.canAddParticipants) {
-                                addingParticipantGroupId = group.id
-                            } else {
-                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie uczestników", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-                }
-                NavDestination.PROFILE -> {
-                    ProfileScreen(
-                        currentUser = currentUser,
-                        modifier = Modifier.padding(padding),
-                        groupsCount = groupsList.size,
-                        friendsCount = totalFriendsCount,
-                        profileSettings = profileSettings,
-                        onProfileSettingsChanged = { profileSettings = it },
-                        onUpdateAccountProfile = onUpdateAccountProfile,
-                        onUpdateEmail = onUpdateEmail,
-                        onUpdatePassword = onUpdatePassword,
-                        onLogout = onLogout,
-                        onManageGroupsClick = {
-                            selected = NavDestination.GROUPS
-                        },
-                        onFriendsClick = {
-                            showFriendsScreen = true
-                        }
-                    )
-                }
-                NavDestination.ACTIVITY -> {
-                    ActivityScreen(
-                        modifier = Modifier.padding(padding),
-                        groups = groupsList,
-                        profileSettings = profileSettings,
-                        isLoading = groupUiState.isLoading
-                    )
-                }
-                NavDestination.SETTLEMENTS -> {
-                    SettlementsScreen(
-                        modifier = Modifier.padding(padding),
-                        onGroupsRefreshed = {
-                            groupViewModel.loadGroups(silent = true)
-                        }
-                    )
-                }
-                else -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = selected.label, color = TextSecondary)
+                        showingQrGroupId = null
                     }
                 }
-            }
-        }
-    }
+
+                // Join group via QR code or invite link dialog
+                if (!isAppLocked && showJoinQrDialog) {
+                    JoinGroupQrDialog(
+                        onDismissRequest = { showJoinQrDialog = false },
+                        onJoinGroup = { codeOrUrl ->
+                            showJoinQrDialog = false
+                            groupViewModel.joinGroup(
+                                groupIdOrLink = codeOrUrl,
+                                onSuccess = { joined ->
+                                    Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
+                                },
+                                onError = { error ->
+                                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    )
                 }
-
-    // Select group for a new expense
-    if (!isAppLocked && showSelectGroupSheet) {
-        SelectExpenseGroupBottomSheet(
-            groups = groupsList.filter { it.canAddExpenses },
-            quickPeople = quickPeople,
-            onDismissRequest = { showSelectGroupSheet = false },
-            onGroupSelected = { chosenGroup ->
-                showSelectGroupSheet = false
-                if (chosenGroup.canAddExpenses) {
-                    addingExpenseGroupId = chosenGroup.id
-                } else {
-                    Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onQuickPersonSelected = { person ->
-                showSelectGroupSheet = false
-                quickExpensePerson = person
-            }
-        )
-    }
-
-    // Create a new group
-    if (!isAppLocked && showCreateGroupSheet) {
-        CreateGroupBottomSheet(
-            isCreating = groupUiState.isCreatingGroup,
-            initialCurrency = profileSettings.defaultCurrency,
-            onDismissRequest = { showCreateGroupSheet = false },
-            onCreateGroup = { name, description, emoji, currency ->
-                groupViewModel.createGroup(
-                    name = name,
-                    description = description,
-                    emoji = emoji,
-                    currency = currency
-                )
-            }
-        )
-    }
-
-    // Group QR code presentation dialog
-    if (!isAppLocked && showingQrGroup != null) {
-        val currentGroup = showingQrGroup
-        if (currentGroup.inviteCode.isNotBlank()) {
-            GroupQrCodeDialog(
-                group = currentGroup,
-                onDismissRequest = {
-                    showingQrGroupId = null
-                    groupViewModel.loadGroups(silent = true)
-                }
-            )
-        } else {
-            showingQrGroupId = null
-        }
-    }
-
-    // Join group via QR code or invite link dialog
-    if (!isAppLocked && showJoinQrDialog) {
-        JoinGroupQrDialog(
-            onDismissRequest = { showJoinQrDialog = false },
-            onJoinGroup = { codeOrUrl ->
-                showJoinQrDialog = false
-                groupViewModel.joinGroup(
-                    groupIdOrLink = codeOrUrl,
-                    onSuccess = { joined ->
-                        Toast.makeText(context, "Dołączono do grupy: ${joined.groupName}", Toast.LENGTH_SHORT).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-        )
-    }
             }
         }
 
@@ -729,36 +750,66 @@ fun MainScreen(
     }
 }
 
-private val GroupMemberItemSaver = Saver<GroupMemberItem?, List<Any?>>(
+// Keyed (not positional) so adding or reordering a field cannot silently shift the others;
+// an empty map stands for "no screen open".
+private val GroupMemberItemSaver = mapSaver<GroupMemberItem?>(
     save = { member ->
         member?.let {
-            listOf(it.userId, it.name, it.detail, it.initials, it.role, it.isCurrentUser, it.canRemove, it.canEditRole, it.joinedAt)
-        }
+            mapOf(
+                "userId" to it.userId,
+                "name" to it.name,
+                "detail" to it.detail,
+                "initials" to it.initials,
+                "role" to it.role,
+                "isCurrentUser" to it.isCurrentUser,
+                "canRemove" to it.canRemove,
+                "canEditRole" to it.canEditRole,
+                "joinedAt" to it.joinedAt
+            )
+        } ?: emptyMap()
     },
     restore = { values ->
-        GroupMemberItem(
-            userId = values[0] as String,
-            name = values[1] as String,
-            detail = values[2] as String,
-            initials = values[3] as String,
-            role = values[4] as String,
-            isCurrentUser = values[5] as Boolean,
-            canRemove = values[6] as Boolean,
-            canEditRole = values[7] as Boolean,
-            joinedAt = values[8] as String?
-        )
+        if (values.isEmpty()) {
+            null
+        } else {
+            GroupMemberItem(
+                userId = values["userId"] as String,
+                name = values["name"] as String,
+                detail = values["detail"] as String,
+                initials = values["initials"] as String,
+                role = values["role"] as String,
+                isCurrentUser = values["isCurrentUser"] as Boolean,
+                canRemove = values["canRemove"] as Boolean,
+                canEditRole = values["canEditRole"] as Boolean,
+                joinedAt = values["joinedAt"] as String?
+            )
+        }
     }
 )
 
-private val QuickPersonItemSaver = Saver<QuickPersonItem?, List<Any>>(
-    save = { person -> person?.let { listOf(it.userId, it.name, it.initial, it.balanceText, it.balanceColor.toArgb()) } },
+private val QuickPersonItemSaver = mapSaver<QuickPersonItem?>(
+    save = { person ->
+        person?.let {
+            mapOf(
+                "userId" to it.userId,
+                "name" to it.name,
+                "initial" to it.initial,
+                "balanceText" to it.balanceText,
+                "balanceColor" to it.balanceColor.toArgb()
+            )
+        } ?: emptyMap()
+    },
     restore = { values ->
-        QuickPersonItem(
-            userId = values[0] as String,
-            name = values[1] as String,
-            initial = values[2] as String,
-            balanceText = values[3] as String,
-            balanceColor = Color(values[4] as Int)
-        )
+        if (values.isEmpty()) {
+            null
+        } else {
+            QuickPersonItem(
+                userId = values["userId"] as String,
+                name = values["name"] as String,
+                initial = values["initial"] as String,
+                balanceText = values["balanceText"] as String,
+                balanceColor = Color(values["balanceColor"] as Int)
+            )
+        }
     }
 )

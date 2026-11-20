@@ -28,7 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.ui.screens.AuthScreen
 import com.example.settlr.ui.screens.MainScreen
 import com.example.settlr.ui.theme.AppTheme
-import com.example.settlr.ui.theme.Background
+import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.viewmodels.AuthViewModel
 
 class MainActivity : FragmentActivity() {
@@ -75,7 +75,7 @@ fun SettlrApp() {
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Background
+        color = SurfaceBase
     ) {
         AnimatedContent(
             targetState = uiState.authenticatedUser != null,

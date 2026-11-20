@@ -39,8 +39,8 @@ import com.example.settlr.ui.components.SectionTitle
 import com.example.settlr.ui.components.SettleUpBottomSheet
 import com.example.settlr.ui.components.SettlementsHeader
 import com.example.settlr.ui.components.TotalBalanceHeroCard
-import com.example.settlr.ui.theme.AccentGreen
-import com.example.settlr.ui.theme.Background
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.viewmodels.SettlementsViewModel
 import com.example.settlr.ui.theme.adaptiveContentWidth
@@ -101,7 +101,7 @@ fun SettlementsScreen(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
             .adaptiveContentWidth()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
@@ -142,7 +142,7 @@ fun SettlementsScreen(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = AccentGreen)
+                    CircularProgressIndicator(color = ElectricEmerald)
                 }
             }
             return@LazyColumn
@@ -232,14 +232,14 @@ fun SettlementsScreen(
             Spacer(modifier = Modifier.height(4.dp))
             SectionTitle(
                 title = "Czekasz na zwrot (Do odebrania)",
-                dotColor = AccentGreen,
+                dotColor = ElectricEmerald,
                 badgeText = when (uiState.debtorsCount) {
                     0 -> "0 oczekujących"
                     1 -> "1 oczekująca"
                     in 2..4 -> "${uiState.debtorsCount} oczekujące"
                     else -> "${uiState.debtorsCount} oczekujących"
                 },
-                badgeColor = AccentGreen
+                badgeColor = ElectricEmerald
             )
         }
 

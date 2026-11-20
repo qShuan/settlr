@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.SettlrShapes
 
 @Composable
@@ -45,7 +45,7 @@ fun rememberShimmerBrush(): Brush {
         ),
         label = "shimmerOffset"
     )
-    val base = CardInnerBg
+    val base = SurfaceContainerHigh
     val highlight = Color(0xFF2E333E)
     return Brush.linearGradient(
         colors = listOf(base, highlight, base),
@@ -80,7 +80,7 @@ fun PersonRowSkeleton(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(horizontal = 14.dp, vertical = 12.dp)
     } else {
         modifier
@@ -143,7 +143,7 @@ fun GroupCardSkeleton(
         modifier = modifier
             .fillMaxWidth()
             .clip(SettlrShapes.Card)
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

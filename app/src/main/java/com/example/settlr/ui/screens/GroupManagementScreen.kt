@@ -63,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -96,25 +97,24 @@ import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.ChipBorder
-import com.example.settlr.ui.theme.ChipUnselected
 import com.example.settlr.ui.theme.DangerBorder
 import com.example.settlr.ui.theme.DangerCardBg
 import com.example.settlr.ui.theme.DangerRedBtn
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.MemberAvatarNegative
 import com.example.settlr.ui.theme.MemberAvatarNeutral
 import com.example.settlr.ui.theme.MemberAvatarYou
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.MaxFormWidth
 import com.example.settlr.ui.theme.SettlrShapes
 import com.example.settlr.ui.theme.adaptiveContentWidth
@@ -158,13 +158,13 @@ fun GroupManagementScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var groupName by remember(group.groupName) { mutableStateOf(group.groupName) }
-    var groupDescription by remember(group.description) { mutableStateOf(group.description) }
-    var selectedEmoji by remember(group.emoji) { mutableStateOf(group.emoji.ifBlank { "🏔️" }) }
+    var groupName by rememberSaveable(group.groupName) { mutableStateOf(group.groupName) }
+    var groupDescription by rememberSaveable(group.description) { mutableStateOf(group.description) }
+    var selectedEmoji by rememberSaveable(group.emoji) { mutableStateOf(group.emoji.ifBlank { "🏔️" }) }
     var currentInviteCode by remember(group.inviteCode) { mutableStateOf(group.inviteCode) }
     var isUpdatingInviteCode by remember { mutableStateOf(false) }
-    var selectedCurrency by remember(group.currency) { mutableStateOf(group.currency.ifBlank { "PLN" }) }
-    var simplifyDebts by remember { mutableStateOf(true) }
+    var selectedCurrency by rememberSaveable(group.currency) { mutableStateOf(group.currency.ifBlank { "PLN" }) }
+    var simplifyDebts by rememberSaveable { mutableStateOf(true) }
 
     var showEmojiDialog by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
@@ -209,13 +209,13 @@ fun GroupManagementScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Edytuj grupę",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -227,7 +227,7 @@ fun GroupManagementScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Wróć",
-                            tint = TextWhite
+                            tint = OnSurface
                         )
                     }
                 },
@@ -237,7 +237,7 @@ fun GroupManagementScreen(
                             modifier = Modifier
                                 .padding(end = 12.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(AccentGreen)
+                                .background(ElectricEmerald)
                                 .clickable(enabled = !isSaving) {
                                     if (groupName.trim().isBlank()) {
                                         Toast.makeText(context, "Nazwa grupy nie może być pusta", Toast.LENGTH_SHORT).show()
@@ -256,7 +256,7 @@ fun GroupManagementScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (isSaving) {
                                     CircularProgressIndicator(
-                                        color = DarkBtnText,
+                                        color = DarkButtonText,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -264,14 +264,14 @@ fun GroupManagementScreen(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = DarkBtnText,
+                                        tint = DarkButtonText,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Zapisz",
-                                    color = DarkBtnText,
+                                    color = DarkButtonText,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -280,7 +280,7 @@ fun GroupManagementScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background
+                    containerColor = SurfaceBase
                 )
             )
         }
@@ -305,7 +305,7 @@ fun GroupManagementScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(CardBg)
+                            .background(SurfaceContainer)
                             .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(14.dp))
                             .padding(12.dp)
                     ) {
@@ -313,13 +313,13 @@ fun GroupManagementScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = roleInfoText,
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
                             )
@@ -333,7 +333,7 @@ fun GroupManagementScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = SettlrShapes.Card,
-                    colors = CardDefaults.cardColors(containerColor = CardBg)
+                    colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                 ) {
                     Column(
                         modifier = Modifier
@@ -353,7 +353,7 @@ fun GroupManagementScreen(
                                     modifier = Modifier
                                         .size(64.dp)
                                         .clip(RoundedCornerShape(18.dp))
-                                        .background(CardInnerBg)
+                                        .background(SurfaceContainerHigh)
                                         .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(18.dp))
                                         .clickable { showEmojiDialog = true },
                                     contentAlignment = Alignment.Center
@@ -370,15 +370,15 @@ fun GroupManagementScreen(
                                         .align(Alignment.BottomEnd)
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(AccentGreen)
-                                        .border(BorderStroke(2.dp, CardBg), CircleShape)
+                                        .background(ElectricEmerald)
+                                        .border(BorderStroke(2.dp, SurfaceContainer), CircleShape)
                                         .clickable { showEmojiDialog = true },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = "Zmień ikonę",
-                                        tint = DarkBtnText,
+                                        tint = DarkButtonText,
                                         modifier = Modifier.size(12.dp)
                                     )
                                 }
@@ -390,7 +390,7 @@ fun GroupManagementScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "NAZWA GRUPY",
-                                    color = TextSecondary,
+                                    color = OnSurfaceVariant,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     letterSpacing = 0.8.sp
@@ -401,23 +401,23 @@ fun GroupManagementScreen(
                                     onValueChange = { groupName = it },
                                     singleLine = true,
                                     textStyle = TextStyle(
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    cursorBrush = SolidColor(AccentGreen),
+                                    cursorBrush = SolidColor(ElectricEmerald),
                                     decorationBox = { innerTextField ->
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(CardInnerBg)
+                                                .background(SurfaceContainerHigh)
                                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                         ) {
                                             if (groupName.isEmpty()) {
                                                 Text(
                                                     text = "Wpisz nazwę grupy...",
-                                                    color = TextMuted,
+                                                    color = OnSurfaceMuted,
                                                     fontSize = 15.sp
                                                 )
                                             }
@@ -433,7 +433,7 @@ fun GroupManagementScreen(
                         // Description
                         Text(
                             text = "OPIS GRUPY (OPCJONALNIE)",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.8.sp
@@ -443,23 +443,23 @@ fun GroupManagementScreen(
                             value = groupDescription,
                             onValueChange = { groupDescription = it },
                             textStyle = TextStyle(
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 14.sp
                             ),
-                            cursorBrush = SolidColor(AccentGreen),
+                            cursorBrush = SolidColor(ElectricEmerald),
                             maxLines = 3,
                             decorationBox = { innerTextField ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(CardInnerBg)
+                                        .background(SurfaceContainerHigh)
                                         .padding(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
                                     if (groupDescription.isEmpty()) {
                                         Text(
                                             text = "np. Wspólne wydatki z wyjazdu, rachunki za mieszkanie...",
-                                            color = TextMuted,
+                                            color = OnSurfaceMuted,
                                             fontSize = 13.sp
                                         )
                                     }
@@ -476,7 +476,7 @@ fun GroupManagementScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = SettlrShapes.Card,
-                    colors = CardDefaults.cardColors(containerColor = CardBg)
+                    colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                 ) {
                     Column(
                         modifier = Modifier
@@ -491,13 +491,13 @@ fun GroupManagementScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Link,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Link i kod QR zaproszenia",
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -507,7 +507,7 @@ fun GroupManagementScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(CardInnerBg)
+                                .background(SurfaceContainerHigh)
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -526,7 +526,7 @@ fun GroupManagementScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.QrCode,
                                             contentDescription = "Pokaż kod QR",
-                                            tint = AccentGreen,
+                                            tint = ElectricEmerald,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -537,12 +537,12 @@ fun GroupManagementScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Kod zaproszenia",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 11.sp
                                     )
                                     Text(
                                         text = currentInviteCode.ifBlank { "Kod unieważniony" },
-                                        color = if (currentInviteCode.isBlank()) TextMuted else TextWhite,
+                                        color = if (currentInviteCode.isBlank()) OnSurfaceMuted else OnSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -556,7 +556,7 @@ fun GroupManagementScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(ChipUnselected)
+                                            .background(SurfaceContainerHigh)
                                             .clickable {
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 val clip = ClipData.newPlainText("Kod zaproszenia", currentInviteCode)
@@ -569,13 +569,13 @@ fun GroupManagementScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.ContentCopy,
                                                 contentDescription = null,
-                                                tint = AccentGreen,
+                                                tint = ElectricEmerald,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = "Kopiuj",
-                                                color = AccentGreen,
+                                                color = ElectricEmerald,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -594,7 +594,7 @@ fun GroupManagementScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(CardInnerBg)
+                                    .background(SurfaceContainerHigh)
                                     .clickable(enabled = !isUpdatingInviteCode) {
                                         isUpdatingInviteCode = true
                                         coroutineScope.launch {
@@ -616,7 +616,7 @@ fun GroupManagementScreen(
                             ) {
                                 Text(
                                     text = if (currentInviteCode.isBlank()) "Wygeneruj kod" else "Zmień kod",
-                                    color = AccentGreen,
+                                    color = ElectricEmerald,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -627,7 +627,7 @@ fun GroupManagementScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(CardInnerBg)
+                                        .background(SurfaceContainerHigh)
                                         .clickable(enabled = !isUpdatingInviteCode) {
                                             isUpdatingInviteCode = true
                                             coroutineScope.launch {
@@ -649,7 +649,7 @@ fun GroupManagementScreen(
                                 ) {
                                     Text(
                                         text = "Unieważnij",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -675,13 +675,13 @@ fun GroupManagementScreen(
                         Icon(
                             imageVector = Icons.Outlined.Tune,
                             contentDescription = null,
-                            tint = AccentGreen,
+                            tint = ElectricEmerald,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Ustawienia Finansowe",
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -691,7 +691,7 @@ fun GroupManagementScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = SettlrShapes.Card,
-                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             // Currency
@@ -704,12 +704,12 @@ fun GroupManagementScreen(
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(CardInnerBg),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = currentSymbol,
-                                        color = AccentGreen,
+                                        color = ElectricEmerald,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -720,13 +720,13 @@ fun GroupManagementScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Waluta główna",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = "Przeliczniki bazowe w grupie",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -735,7 +735,7 @@ fun GroupManagementScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(ChipUnselected)
+                                        .background(SurfaceContainerHigh)
                                         .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(999.dp))
                                         .clickable { showCurrencyDialog = true }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -743,7 +743,7 @@ fun GroupManagementScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = "$selectedCurrency ($currentSymbol)",
-                                            color = AccentGreen,
+                                            color = ElectricEmerald,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -751,7 +751,7 @@ fun GroupManagementScreen(
                                         Icon(
                                             imageVector = Icons.Default.KeyboardArrowDown,
                                             contentDescription = null,
-                                            tint = AccentGreen,
+                                            tint = ElectricEmerald,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -769,13 +769,13 @@ fun GroupManagementScreen(
                                     modifier = Modifier
                                         .size(42.dp)
                                         .clip(CircleShape)
-                                        .background(CardInnerBg),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AltRoute,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -785,13 +785,13 @@ fun GroupManagementScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Upraszczanie długów",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = "Algorytm automatycznie minimalizuje łączną liczbę przelewów między członkami zespołu.",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp,
                                         lineHeight = 16.sp
                                     )
@@ -804,9 +804,9 @@ fun GroupManagementScreen(
                                     onCheckedChange = { simplifyDebts = it },
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
-                                        checkedTrackColor = AccentGreen,
-                                        uncheckedThumbColor = TextMuted,
-                                        uncheckedTrackColor = ChipUnselected
+                                        checkedTrackColor = ElectricEmerald,
+                                        uncheckedThumbColor = OnSurfaceMuted,
+                                        uncheckedTrackColor = SurfaceContainerHigh
                                     )
                                 )
                             }
@@ -830,7 +830,7 @@ fun GroupManagementScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Uczestnicy",
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -839,12 +839,12 @@ fun GroupManagementScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(ChipUnselected)
+                                    .background(SurfaceContainerHigh)
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "$displayCount",
-                                    color = TextSecondary,
+                                    color = OnSurfaceVariant,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -864,13 +864,13 @@ fun GroupManagementScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.PersonAdd,
                                     contentDescription = null,
-                                    tint = AccentGreen,
+                                    tint = ElectricEmerald,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = "Dodaj osobę",
-                                    color = AccentGreen,
+                                    color = ElectricEmerald,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -882,7 +882,7 @@ fun GroupManagementScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = SettlrShapes.Card,
-                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -900,7 +900,7 @@ fun GroupManagementScreen(
                             } else if (membersList.isEmpty()) {
                                 Text(
                                     text = "Brak uczestników w grupie",
-                                    color = TextMuted,
+                                    color = OnSurfaceMuted,
                                     fontSize = 13.sp,
                                     modifier = Modifier.padding(vertical = 8.dp)
                                 )
@@ -934,7 +934,7 @@ fun GroupManagementScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Zarządzanie statusem grupy",
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -944,7 +944,7 @@ fun GroupManagementScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = SettlrShapes.Card,
-                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             // Leave group
@@ -955,13 +955,13 @@ fun GroupManagementScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Opuść grupę",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = "Wymaga wyzerowanego salda własnego",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -969,7 +969,7 @@ fun GroupManagementScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(BtnDark)
+                                        .background(SurfaceContainerHighest)
                                         .clickable(enabled = !isLeaving) {
                                             if (balanceState(group.userBalance) != BalanceState.SETTLED) {
                                                 Toast.makeText(context, "Aby opuścić grupę, wyzeruj najpierw swoje saldo", Toast.LENGTH_SHORT).show()
@@ -981,14 +981,14 @@ fun GroupManagementScreen(
                                 ) {
                                     if (isLeaving) {
                                         CircularProgressIndicator(
-                                            color = AccentGreen,
+                                            color = ElectricEmerald,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     } else {
                                         Text(
                                             text = "Opuść",
-                                            color = TextSecondary,
+                                            color = OnSurfaceVariant,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -1001,23 +1001,23 @@ fun GroupManagementScreen(
                             // Current balance info
                             val formattedBalance = "${formatSignedBalance(group.userBalance)} ${group.currency}"
                             val balanceColor = when (balanceState(group.userBalance)) {
-                                BalanceState.POSITIVE -> AccentGreen
+                                BalanceState.POSITIVE -> ElectricEmerald
                                 BalanceState.NEGATIVE -> ExpenseRed
-                                BalanceState.SETTLED -> TextWhite
+                                BalanceState.SETTLED -> OnSurface
                             }
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(CardInnerBg)
+                                    .background(SurfaceContainerHigh)
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Outlined.Info,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -1036,7 +1036,7 @@ fun GroupManagementScreen(
                                                 append(" (rozlicz najpierw)")
                                             }
                                         },
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -1065,7 +1065,7 @@ fun GroupManagementScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = "Usuń grupę trwale",
-                                            color = TextWhite,
+                                            color = OnSurface,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -1075,7 +1075,7 @@ fun GroupManagementScreen(
 
                                     Text(
                                         text = "Ta operacja bezpowrotnie wyczyści rejestry wydatków, paragony oraz zniweczy relacje dłużne. Dostępna tylko, gdy wszystkie salda są uregulowane (0,00 zł).",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 12.sp,
                                         lineHeight = 16.sp
                                     )
@@ -1132,7 +1132,7 @@ fun GroupManagementScreen(
             title = {
                 Text(
                     text = "Wybierz ikonę grupy",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -1148,11 +1148,11 @@ fun GroupManagementScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) AccentGreenContainer else CardInnerBg)
+                                .background(if (isSelected) AccentGreenContainer else SurfaceContainerHigh)
                                 .then(
                                     if (isSelected) Modifier.border(
                                         1.5.dp,
-                                        AccentGreen,
+                                        ElectricEmerald,
                                         RoundedCornerShape(14.dp)
                                     )
                                     else Modifier
@@ -1170,10 +1170,10 @@ fun GroupManagementScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showEmojiDialog = false }) {
-                    Text(text = "Zamknij", color = AccentGreen)
+                    Text(text = "Zamknij", color = ElectricEmerald)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1184,7 +1184,7 @@ fun GroupManagementScreen(
             title = {
                 Text(
                     text = "Wybierz walutę główną",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -1199,9 +1199,9 @@ fun GroupManagementScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) AccentGreenContainer else CardBg)
+                                .background(if (isSelected) AccentGreenContainer else SurfaceContainer)
                                 .border(
-                                    BorderStroke(1.dp, if (isSelected) AccentGreen else Color.Transparent),
+                                    BorderStroke(1.dp, if (isSelected) ElectricEmerald else Color.Transparent),
                                     RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
@@ -1217,14 +1217,14 @@ fun GroupManagementScreen(
                             ) {
                                 Text(
                                     text = "${currency.code} (${currency.symbol})",
-                                    color = if (isSelected) AccentGreen else TextWhite,
+                                    color = if (isSelected) ElectricEmerald else OnSurface,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
                                 if (isSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1235,10 +1235,10 @@ fun GroupManagementScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showCurrencyDialog = false }) {
-                    Text(text = "Zamknij", color = AccentGreen)
+                    Text(text = "Zamknij", color = ElectricEmerald)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1256,7 +1256,7 @@ fun GroupManagementScreen(
             text = {
                 Text(
                     text = "Czy na pewno chcesz bezpowrotnie usunąć grupę \"$groupName\"? Ta operacja wyczyści rejestry wydatków, salda i historię rozliczeń. Tej operacji nie można cofnąć.",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -1274,10 +1274,10 @@ fun GroupManagementScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(text = "Anuluj", color = TextSecondary)
+                    Text(text = "Anuluj", color = OnSurfaceVariant)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1289,7 +1289,7 @@ fun GroupManagementScreen(
             title = {
                 Text(
                     text = if (isSoleMember) "Opuścić i usunąć grupę?" else "Opuścić grupę?",
-                    color = if (isSoleMember) ExpenseRed else TextWhite,
+                    color = if (isSoleMember) ExpenseRed else OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -1300,7 +1300,7 @@ fun GroupManagementScreen(
                     } else {
                         "Czy na pewno chcesz opuścić grupę \"$groupName\"?"
                     },
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -1312,7 +1312,7 @@ fun GroupManagementScreen(
                         onLeaveGroup(group.id)
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSoleMember) DangerRedBtn else BtnDark
+                        containerColor = if (isSoleMember) DangerRedBtn else SurfaceContainerHighest
                     )
                 ) {
                     Text(
@@ -1324,10 +1324,10 @@ fun GroupManagementScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveConfirmDialog = false }) {
-                    Text(text = "Anuluj", color = TextSecondary)
+                    Text(text = "Anuluj", color = OnSurfaceVariant)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1339,7 +1339,7 @@ fun GroupManagementScreen(
             title = {
                 Text(
                     text = "Usunąć z grupy?",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1347,7 +1347,7 @@ fun GroupManagementScreen(
             text = {
                 Text(
                     text = "Czy na pewno chcesz usunąć użytkownika \"${member.name}\" z tej grupy? Ta osoba straci dostęp do grupy i jej rozliczeń.",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -1393,10 +1393,10 @@ fun GroupManagementScreen(
                     onClick = { memberToRemove = null },
                     enabled = !isRemovingMember
                 ) {
-                    Text(text = "Anuluj", color = TextSecondary)
+                    Text(text = "Anuluj", color = OnSurfaceVariant)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1440,7 +1440,7 @@ private fun GroupMemberRow(
             ) {
                 Text(
                     text = item.initials,
-                    color = if (item.isCurrentUser) AccentGreen else TextWhite,
+                    color = if (item.isCurrentUser) ElectricEmerald else OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1452,7 +1452,7 @@ private fun GroupMemberRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = item.name,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1468,7 +1468,7 @@ private fun GroupMemberRow(
                         ) {
                             Text(
                                 text = "Administrator",
-                                color = AccentGreen,
+                                color = ElectricEmerald,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1478,12 +1478,12 @@ private fun GroupMemberRow(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(ChipUnselected)
+                                .background(SurfaceContainerHigh)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "Obserwator",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1493,7 +1493,7 @@ private fun GroupMemberRow(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = item.detail,
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1505,7 +1505,7 @@ private fun GroupMemberRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .background(ChipUnselected)
+                .background(SurfaceContainerHigh)
                 .clickable(onClick = onEditClick)
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
@@ -1513,13 +1513,13 @@ private fun GroupMemberRow(
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "Edytuj uczestnika",
-                    tint = AccentGreen,
+                    tint = ElectricEmerald,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Edytuj",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1537,9 +1537,9 @@ private fun OwnerParticipantRow(
     val isPositive = userBalance > 0
     val isNegative = userBalance < 0
     val amountColor = when {
-        isPositive -> AccentGreen
+        isPositive -> ElectricEmerald
         isNegative -> ExpenseRed
-        else -> TextWhite
+        else -> OnSurface
     }
     val currencySymbol = formatCurrencySymbol(currency)
     val formattedAmount = when {
@@ -1567,7 +1567,7 @@ private fun OwnerParticipantRow(
         ) {
             Text(
                 text = userInitials,
-                color = AccentGreen,
+                color = ElectricEmerald,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -1580,7 +1580,7 @@ private fun OwnerParticipantRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Ty",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1593,7 +1593,7 @@ private fun OwnerParticipantRow(
                 ) {
                     Text(
                         text = "Administrator",
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1601,7 +1601,7 @@ private fun OwnerParticipantRow(
             }
             Text(
                 text = "Administrator",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 12.sp
             )
         }
@@ -1615,7 +1615,7 @@ private fun OwnerParticipantRow(
             )
             Text(
                 text = statusText,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp
             )
         }
@@ -1625,7 +1625,7 @@ private fun OwnerParticipantRow(
         Icon(
             imageVector = Icons.Default.Lock,
             contentDescription = "Właściciel",
-            tint = TextMuted,
+            tint = OnSurfaceMuted,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -1641,9 +1641,9 @@ private fun MemberBalanceRow(item: MemberBalanceItem) {
         else -> MemberAvatarNeutral
     }
     val avatarTextColor = when {
-        isPositive -> AccentGreen
+        isPositive -> ElectricEmerald
         isNegative -> ExpenseRed
-        else -> TextWhite
+        else -> OnSurface
     }
 
     Row(
@@ -1670,21 +1670,21 @@ private fun MemberBalanceRow(item: MemberBalanceItem) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.name,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = item.description.ifBlank { "Uczestnik" },
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 12.sp
             )
         }
 
         val amountColor = when {
-            isPositive -> AccentGreen
+            isPositive -> ElectricEmerald
             isNegative -> ExpenseRed
-            else -> TextWhite
+            else -> OnSurface
         }
 
         Column(horizontalAlignment = Alignment.End) {
@@ -1696,7 +1696,7 @@ private fun MemberBalanceRow(item: MemberBalanceItem) {
             )
             Text(
                 text = item.statusText,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp
             )
         }
@@ -1706,7 +1706,7 @@ private fun MemberBalanceRow(item: MemberBalanceItem) {
         Icon(
             imageVector = Icons.Default.MoreVert,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = OnSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -1720,9 +1720,9 @@ private fun ParticipantRow(participant: MockParticipant) {
         else -> MemberAvatarNeutral
     }
     val avatarTextColor = when {
-        participant.isYou -> AccentGreen
+        participant.isYou -> ElectricEmerald
         participant.isPositive == false -> ExpenseRed
-        else -> TextWhite
+        else -> OnSurface
     }
     val initials = participant.name
         .split(" ")
@@ -1757,7 +1757,7 @@ private fun ParticipantRow(participant: MockParticipant) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = participant.name,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1771,7 +1771,7 @@ private fun ParticipantRow(participant: MockParticipant) {
                     ) {
                         Text(
                             text = "Ty",
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1780,16 +1780,16 @@ private fun ParticipantRow(participant: MockParticipant) {
             }
             Text(
                 text = participant.role,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 12.sp
             )
         }
 
         // Amount & status
         val amountColor = when (participant.isPositive) {
-            true -> AccentGreen
+            true -> ElectricEmerald
             false -> ExpenseRed
-            null -> TextWhite
+            null -> OnSurface
         }
 
         Column(horizontalAlignment = Alignment.End) {
@@ -1801,7 +1801,7 @@ private fun ParticipantRow(participant: MockParticipant) {
             )
             Text(
                 text = participant.status,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp
             )
         }
@@ -1813,14 +1813,14 @@ private fun ParticipantRow(participant: MockParticipant) {
             Icon(
                 imageVector = Icons.Default.Lock,
                 contentDescription = null,
-                tint = TextMuted,
+                tint = OnSurfaceMuted,
                 modifier = Modifier.size(16.dp)
             )
         } else {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = OnSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }

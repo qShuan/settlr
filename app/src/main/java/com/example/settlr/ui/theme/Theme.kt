@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Mint,
+    primary = ElectricEmerald,
     onPrimary = DarkButtonText,
     primaryContainer = MintGlow,
     onPrimaryContainer = MintText,

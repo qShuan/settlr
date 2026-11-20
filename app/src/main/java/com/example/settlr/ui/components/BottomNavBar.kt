@@ -38,7 +38,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.asPaddingValues
 import com.example.settlr.R
 import com.example.settlr.ui.theme.AppTheme
-import com.example.settlr.ui.theme.Mint
+import com.example.settlr.ui.theme.ElectricEmerald
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -144,9 +144,9 @@ fun SettlrNavigationRail(
                     )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = Mint,
-                    selectedTextColor = Mint,
-                    indicatorColor = Mint.copy(alpha = 0.15f),
+                    selectedIconColor = ElectricEmerald,
+                    selectedTextColor = ElectricEmerald,
+                    indicatorColor = ElectricEmerald.copy(alpha = 0.15f),
                     unselectedIconColor = NavInactive,
                     unselectedTextColor = NavInactive
                 ),
@@ -164,7 +164,7 @@ private fun RowScope.NavItem(
     onSelected: (NavDestination) -> Unit
 ) {
     val isSelected = destination == selected
-    val color = if (isSelected) Mint else NavInactive
+    val color = if (isSelected) ElectricEmerald else NavInactive
 
     Column(
         modifier = Modifier
@@ -184,7 +184,7 @@ private fun RowScope.NavItem(
                 .width(48.dp)
                 .height(28.dp)
                 .background(
-                    color = if (isSelected) Mint.copy(alpha = 0.15f) else Color.Transparent,
+                    color = if (isSelected) ElectricEmerald.copy(alpha = 0.15f) else Color.Transparent,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -218,10 +218,10 @@ private fun AddExpenseButton(onClick: () -> Unit, modifier: Modifier = Modifier)
             .shadow(
                 elevation = 10.dp,
                 shape = CircleShape,
-                ambientColor = Mint.copy(alpha = 0.35f),
-                spotColor = Mint.copy(alpha = 0.35f)
+                ambientColor = ElectricEmerald.copy(alpha = 0.35f),
+                spotColor = ElectricEmerald.copy(alpha = 0.35f)
             )
-            .background(Mint, CircleShape)
+            .background(ElectricEmerald, CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

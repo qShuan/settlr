@@ -77,28 +77,27 @@ import com.example.settlr.data.model.isCurrentUserViewer
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
-import com.example.settlr.ui.theme.Background
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import com.example.settlr.ui.theme.SurfaceBase
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.example.settlr.ui.components.GlowCard
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.BadgeRedBg
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.MaxContentWidth
 import com.example.settlr.ui.theme.SettlrShapes
-import com.example.settlr.ui.theme.SurfaceContainerHighest
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.adaptiveContentWidth
 
 
@@ -119,7 +118,7 @@ fun GroupDashboardScreen(
     userInitials: String = "WZ",
     groups: List<GroupDashboardState> = defaultGroupsList(),
     isLoading: Boolean = false,
-    listState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    listState: LazyGridState = rememberLazyGridState(),
     expandedGroupIds: List<String>? = null,
     onToggleGroupExpand: ((String) -> Unit)? = null,
     onAddGroupClick: () -> Unit = {},
@@ -137,25 +136,26 @@ fun GroupDashboardScreen(
     }
     val currentExpandedIds = expandedGroupIds ?: internalExpandedGroupIds
 
-    // One column on phones; on tablets and in landscape the groups flow into two columns
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Adaptive(minSize = GroupColumnMinWidth),
+    // One column on phones, two on tablets and in landscape. A regular grid (not staggered)
+    // keeps every group in its column, so expanding one never moves the others across.
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = GroupColumnMinWidth),
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
             // A lone group would sit in the left column of an otherwise empty grid
             .adaptiveContentWidth(if (groups.size > 1) MaxGridWidth else MaxContentWidth),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalItemSpacing = 16.dp
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (isLoading && groups.isEmpty()) {
             items(2) {
                 com.example.settlr.ui.components.GroupCardSkeleton()
             }
         } else if (groups.isEmpty()) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyGroupsCard(
                     onAddGroupClick = onAddGroupClick,
                     onJoinQrClick = onJoinQrClick
@@ -197,7 +197,7 @@ fun GroupDashboardScreen(
     userInitials: String = "WZ",
     state: GroupDashboardState,
     isLoading: Boolean = false,
-    listState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    listState: LazyGridState = rememberLazyGridState(),
     onAddGroupClick: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
     onSettleUpClick: () -> Unit = {},
@@ -289,7 +289,7 @@ fun GroupSectionWidget(
                 } else if (state.isCurrentUserViewer) {
                     Text(
                         text = "Tryb obserwatora — tylko podgląd sald i wydatków",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -310,13 +310,13 @@ fun GroupSectionWidget(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(CardBg)
+                                .background(SurfaceContainer)
                                 .padding(20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "Wszystkie bilanse są uregulowane (brak zaległości)",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -337,13 +337,13 @@ fun GroupSectionWidget(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(CardBg)
+                                .background(SurfaceContainer)
                                 .padding(20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "Brak zarejestrowanych wydatków w tej grupie.",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -374,7 +374,7 @@ fun GroupDashboardTopBar(
         title = {
             Text(
                 text = "Grupy",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -386,7 +386,7 @@ fun GroupDashboardTopBar(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(BtnDark)
+                    .background(SurfaceContainerHighest)
                     .clickable(onClick = onJoinQrClick)
                     .padding(horizontal = 11.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
@@ -395,13 +395,13 @@ fun GroupDashboardTopBar(
                     Icon(
                         imageVector = Icons.Outlined.QrCodeScanner,
                         contentDescription = "Dołącz przez QR",
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Dołącz",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -423,13 +423,13 @@ fun GroupDashboardTopBar(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Dodaj grupę",
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Nowa",
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -458,7 +458,7 @@ fun GroupDashboardTopBar(
                 } else {
                     Text(
                         text = userInitials,
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -466,7 +466,7 @@ fun GroupDashboardTopBar(
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Background
+            containerColor = SurfaceBase
         )
     )
 }
@@ -488,7 +488,7 @@ private fun GroupHeaderBannerCard(
         onClick = onToggleExpand,
         modifier = Modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -505,7 +505,7 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(CardInnerBg),
+                        .background(SurfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text = emoji, fontSize = 22.sp)
@@ -519,7 +519,7 @@ private fun GroupHeaderBannerCard(
                     ) {
                         Text(
                             text = groupName,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -537,7 +537,7 @@ private fun GroupHeaderBannerCard(
                             Icon(
                                 imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                 contentDescription = if (isExpanded) "Zwiń grupę" else "Rozwiń grupę",
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -554,13 +554,13 @@ private fun GroupHeaderBannerCard(
                             Icon(
                                 imageVector = Icons.Outlined.Group,
                                 contentDescription = null,
-                                tint = TextSecondary,
+                                tint = OnSurfaceVariant,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = if (memberCount == 1) "1 uczestnik" else "$memberCount uczestników",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 11.sp,
                                 maxLines = 1
                             )
@@ -570,12 +570,12 @@ private fun GroupHeaderBannerCard(
                                 modifier = Modifier
                                     .size(5.dp)
                                     .clip(CircleShape)
-                                    .background(AccentGreen)
+                                    .background(ElectricEmerald)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isActive) "Aktywna" else "Zakończona",
-                                color = AccentGreen,
+                                color = ElectricEmerald,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1
@@ -595,14 +595,14 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BtnDark)
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onManageGroupClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = "Zarządzaj grupą",
-                        tint = TextWhite,
+                        tint = OnSurface,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -612,14 +612,14 @@ private fun GroupHeaderBannerCard(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(BtnDark)
+                            .background(SurfaceContainerHighest)
                             .clickable(onClick = onShareQrClick),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.QrCode,
                             contentDescription = "Kod QR",
-                            tint = TextWhite,
+                            tint = OnSurface,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -629,14 +629,14 @@ private fun GroupHeaderBannerCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BtnDark)
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onInviteClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.PersonAdd,
                         contentDescription = "Dodaj znajomego",
-                        tint = TextWhite,
+                        tint = OnSurface,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -659,16 +659,16 @@ private fun MainBalanceCard(
     val isSettled = state == BalanceState.SETTLED
     val isPositive = state == BalanceState.POSITIVE
     val balanceColor = when {
-        isSettled -> TextWhite
-        isPositive -> AccentGreen
+        isSettled -> OnSurface
+        isPositive -> ElectricEmerald
         else -> ExpenseRed
     }
     val badgeBg = when {
-        isSettled -> BtnDark
+        isSettled -> SurfaceContainerHighest
         isPositive -> AccentGreenContainer
         else -> BadgeRedBg
     }
-    val badgeDot = if (isSettled) TextSecondary else balanceColor
+    val badgeDot = if (isSettled) OnSurfaceVariant else balanceColor
     val badgeText = when {
         isSettled -> "Rozliczone"
         isPositive -> "Jesteś na plusie"
@@ -690,7 +690,7 @@ private fun MainBalanceCard(
         ) {
             Text(
                 text = "TWÓJ OGÓLNY BILANS",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.5.sp
@@ -751,7 +751,7 @@ private fun MainBalanceCard(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = statusText,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp
             )
         }
@@ -763,21 +763,21 @@ private fun MainBalanceCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(CardInnerBg)
+                .background(SurfaceContainerHigh)
                 .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
                 Text(
                     text = "Wydatki grupy",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "${formatAmount(groupExpenses)} $currencySymbol",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -786,14 +786,14 @@ private fun MainBalanceCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "Twoje wpłaty",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "${formatAmount(userContributions)} $currencySymbol",
-                    color = AccentGreen,
+                    color = ElectricEmerald,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -815,7 +815,7 @@ private fun QuickActionsBar(
         // + Expense (Primary Button Full Pill)
         Button(
             onClick = onAddExpenseClick,
-            colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+            colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
             shape = RoundedCornerShape(999.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
@@ -825,13 +825,13 @@ private fun QuickActionsBar(
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = null,
-                tint = DarkBtnText,
+                tint = DarkButtonText,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Wydatek",
-                color = DarkBtnText,
+                color = DarkButtonText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 maxLines = 1,
@@ -842,7 +842,7 @@ private fun QuickActionsBar(
         // Settle up (Secondary Button Full Pill)
         Button(
             onClick = onSettleUpClick,
-            colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+            colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
             shape = RoundedCornerShape(999.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
@@ -852,13 +852,13 @@ private fun QuickActionsBar(
             Icon(
                 imageVector = Icons.Default.CreditCard,
                 contentDescription = null,
-                tint = AccentGreen,
+                tint = ElectricEmerald,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Ureguluj",
-                color = TextWhite,
+                color = OnSurface,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -871,14 +871,14 @@ private fun QuickActionsBar(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(BtnDark)
+                .background(SurfaceContainerHighest)
                 .clickable(onClick = onScanOcrClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Outlined.QrCodeScanner,
                 contentDescription = "Skanuj paragon",
-                tint = TextWhite,
+                tint = OnSurface,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -895,7 +895,7 @@ private fun SegmentedTabsHeader(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(4.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -905,7 +905,7 @@ private fun SegmentedTabsHeader(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isBalanceSelected) BtnDark else Color.Transparent)
+                    .background(if (isBalanceSelected) SurfaceContainerHighest else Color.Transparent)
                     .clickable { onTabSelected(DashboardSubTab.BALANCES) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
@@ -914,13 +914,13 @@ private fun SegmentedTabsHeader(
                     Icon(
                         imageVector = Icons.Outlined.Group,
                         contentDescription = null,
-                        tint = if (isBalanceSelected) AccentGreen else TextMuted,
+                        tint = if (isBalanceSelected) ElectricEmerald else OnSurfaceMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Bilans ($balanceCount)",
-                        color = if (isBalanceSelected) TextWhite else TextMuted,
+                        color = if (isBalanceSelected) OnSurface else OnSurfaceMuted,
                         fontSize = 13.sp,
                         fontWeight = if (isBalanceSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -933,7 +933,7 @@ private fun SegmentedTabsHeader(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isExpensesSelected) BtnDark else Color.Transparent)
+                    .background(if (isExpensesSelected) SurfaceContainerHighest else Color.Transparent)
                     .clickable { onTabSelected(DashboardSubTab.EXPENSES) }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
@@ -942,13 +942,13 @@ private fun SegmentedTabsHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                         contentDescription = null,
-                        tint = if (isExpensesSelected) AccentGreen else TextMuted,
+                        tint = if (isExpensesSelected) ElectricEmerald else OnSurfaceMuted,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Wydatki",
-                        color = if (isExpensesSelected) TextWhite else TextMuted,
+                        color = if (isExpensesSelected) OnSurface else OnSurfaceMuted,
                         fontSize = 13.sp,
                         fontWeight = if (isExpensesSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -965,16 +965,16 @@ private fun MemberBalanceCard(
 ) {
     val isOwedByMe = item.amountText.startsWith("-") || item.statusText.contains("wisisz", ignoreCase = true)
     val statusColor = when {
-        item.isSettled -> TextMuted
+        item.isSettled -> OnSurfaceMuted
         isOwedByMe -> ExpenseRed
-        else -> AccentGreen
+        else -> ElectricEmerald
     }
-    val amountColor = if (isOwedByMe) ExpenseRed else AccentGreen
+    val amountColor = if (isOwedByMe) ExpenseRed else ElectricEmerald
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -997,7 +997,7 @@ private fun MemberBalanceCard(
                 ) {
                     Text(
                         text = item.initial,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1008,7 +1008,7 @@ private fun MemberBalanceCard(
                 Column {
                     Text(
                         text = item.name,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1030,20 +1030,20 @@ private fun MemberBalanceCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(BtnDark)
+                            .background(SurfaceContainerHighest)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Rozliczone",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -1062,7 +1062,7 @@ private fun MemberBalanceCard(
                         )
                         Text(
                             text = item.description,
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 11.sp
                         )
                     }
@@ -1079,7 +1079,7 @@ private fun MemberBalanceCard(
                             Icon(
                                 imageVector = Icons.Outlined.Notifications,
                                 contentDescription = "Przypomnij",
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1095,7 +1095,7 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -1109,13 +1109,13 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(CardInnerBg),
+                        .background(SurfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1125,14 +1125,14 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
                 Column {
                     Text(
                         text = expense.title,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Opłacił: ${expense.paidBy} • ${expense.date}",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
@@ -1140,7 +1140,7 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
 
             Text(
                 text = expense.amount,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -1157,7 +1157,7 @@ private fun EmptyGroupsCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Column(
             modifier = Modifier
@@ -1170,7 +1170,7 @@ private fun EmptyGroupsCard(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Text(text = "👥", fontSize = 32.sp)
@@ -1180,7 +1180,7 @@ private fun EmptyGroupsCard(
 
             Text(
                 text = "Brak grup rozliczeniowych",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -1190,7 +1190,7 @@ private fun EmptyGroupsCard(
 
             Text(
                 text = "Nie należysz jeszcze do żadnej grupy.\nUtwórz swoją pierwszą grupę, aby dzielić wydatki ze znajomymi!",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
@@ -1199,20 +1199,20 @@ private fun EmptyGroupsCard(
 
             Button(
                 onClick = onAddGroupClick,
-                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.height(46.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
-                    tint = DarkBtnText,
+                    tint = DarkButtonText,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Utwórz pierwszą grupę",
-                    color = DarkBtnText,
+                    color = DarkButtonText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1222,20 +1222,20 @@ private fun EmptyGroupsCard(
 
             Button(
                 onClick = onJoinQrClick,
-                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.height(44.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.QrCodeScanner,
                     contentDescription = null,
-                    tint = AccentGreen,
+                    tint = ElectricEmerald,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Dołącz kodem lub QR",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -1365,7 +1365,7 @@ fun defaultGroupsList() = listOf(
 @Composable
 fun GroupDashboardScreenPreview() {
     Scaffold(
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = { GroupDashboardTopBar() }
     ) { padding ->
         GroupDashboardScreen(modifier = Modifier.padding(padding))

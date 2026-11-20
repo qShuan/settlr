@@ -56,16 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.ui.theme.Border
 import com.example.settlr.ui.theme.BorderFocused
-import com.example.settlr.ui.theme.CardBackground
+import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.DarkButtonText
-import com.example.settlr.ui.theme.InputBackground
-import com.example.settlr.ui.theme.Mint
-import com.example.settlr.ui.theme.TabContainer
-import com.example.settlr.ui.theme.TabSelected
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
-import androidx.compose.ui.draw.drawBehind
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import com.example.settlr.ui.theme.AccentGreenContainer
@@ -81,15 +80,12 @@ fun LogoBadge(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind {
-                // Mint halo behind the logo, the same glow the app's hero cards use
+            .drawWithCache {
+                // ElectricEmerald halo behind the logo, the same glow the app's hero cards use
                 val radius = 140.dp.toPx()
                 val center = Offset(size.width / 2, 38.dp.toPx())
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(MintText.copy(alpha = 0.14f), Color.Transparent), center, radius),
-                    radius = radius,
-                    center = center
-                )
+                val brush = Brush.radialGradient(listOf(MintText.copy(alpha = 0.14f), Color.Transparent), center, radius)
+                onDrawBehind { drawCircle(brush = brush, radius = radius, center = center) }
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -102,13 +98,13 @@ fun LogoBadge(modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "Sett",
-                color = Mint,
+                color = ElectricEmerald,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = "lr",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -118,7 +114,7 @@ fun LogoBadge(modifier: Modifier = Modifier) {
 
         Text(
             text = "Dziel wydatki bez niezręczności",
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 14.sp,
             fontWeight = FontWeight.Normal
         )
@@ -138,18 +134,18 @@ fun SegmentedTab(
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(50))
-            .background(TabContainer)
+            .background(SurfaceContainerHigh)
             .border(1.dp, Border, RoundedCornerShape(50))
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val isLogin = selectedMode == AuthMode.LOGIN
         val loginBgColor by animateColorAsState(
-            targetValue = if (isLogin) TabSelected else Color.Transparent,
+            targetValue = if (isLogin) SurfaceContainerHighest else Color.Transparent,
             label = "loginBgColor"
         )
         val loginTextColor by animateColorAsState(
-            targetValue = if (isLogin) Mint else TextSecondary,
+            targetValue = if (isLogin) ElectricEmerald else OnSurfaceVariant,
             label = "loginTextColor"
         )
 
@@ -175,11 +171,11 @@ fun SegmentedTab(
 
         val isRegister = selectedMode == AuthMode.REGISTER
         val registerBgColor by animateColorAsState(
-            targetValue = if (isRegister) TabSelected else Color.Transparent,
+            targetValue = if (isRegister) SurfaceContainerHighest else Color.Transparent,
             label = "registerBgColor"
         )
         val registerTextColor by animateColorAsState(
-            targetValue = if (isRegister) Mint else TextSecondary,
+            targetValue = if (isRegister) ElectricEmerald else OnSurfaceVariant,
             label = "registerTextColor"
         )
 
@@ -232,7 +228,7 @@ fun InputField(
         ) {
             Text(
                 text = label.uppercase(),
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp
@@ -241,7 +237,7 @@ fun InputField(
             if (trailingLabel != null && onTrailingLabelClick != null) {
                 Text(
                     text = trailingLabel,
-                    color = Mint,
+                    color = ElectricEmerald,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onTrailingLabelClick() }
@@ -254,7 +250,7 @@ fun InputField(
                 .fillMaxWidth()
                 .height(52.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(InputBackground)
+                .background(SurfaceContainerHigh)
                 .border(
                     width = 1.dp,
                     color = if (isFocused) BorderFocused else Border,
@@ -271,14 +267,14 @@ fun InputField(
                     Icon(
                         imageVector = leadingIcon,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                 }
 
                 val textStyle = TextStyle(
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     lineHeight = 20.sp
@@ -292,7 +288,7 @@ fun InputField(
                         .onFocusChanged { isFocused = it.isFocused },
                     textStyle = textStyle,
                     singleLine = true,
-                    cursorBrush = SolidColor(Mint),
+                    cursorBrush = SolidColor(ElectricEmerald),
                     visualTransformation = visualTransformation,
                     keyboardOptions = keyboardOptions,
                     keyboardActions = keyboardActions,
@@ -304,7 +300,7 @@ fun InputField(
                             if (value.isEmpty() && placeholder.isNotEmpty()) {
                                 Text(
                                     text = placeholder,
-                                    style = textStyle.copy(color = TextMuted)
+                                    style = textStyle.copy(color = OnSurfaceMuted)
                                 )
                             }
                             innerTextField()
@@ -337,9 +333,9 @@ fun PrimaryButton(
             .height(54.dp),
         shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Mint,
+            containerColor = ElectricEmerald,
             contentColor = DarkButtonText,
-            disabledContainerColor = Mint.copy(alpha = 0.5f),
+            disabledContainerColor = ElectricEmerald.copy(alpha = 0.5f),
             disabledContentColor = DarkButtonText.copy(alpha = 0.5f)
         )
     ) {
@@ -387,7 +383,7 @@ fun DividerText(
         )
         Text(
             text = text,
-            color = TextMuted,
+            color = OnSurfaceMuted,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
@@ -413,7 +409,7 @@ fun SocialButton(
         modifier = modifier
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(InputBackground)
+            .background(SurfaceContainerHigh)
             .border(1.dp, Border, RoundedCornerShape(12.dp))
             .clickable { onClick() }
             .padding(horizontal = 14.dp),
@@ -427,7 +423,7 @@ fun SocialButton(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = title,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -450,7 +446,7 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(CardBackground)
+            .background(SurfaceContainer)
             .border(1.dp, Border, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -465,7 +461,7 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
             Icon(
                 imageVector = Icons.Outlined.Shield,
                 contentDescription = null,
-                tint = Mint,
+                tint = ElectricEmerald,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -475,14 +471,14 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Szyfrowanie 256-bit",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "Twoje rozliczenia są całkowicie prywatne",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal
             )
@@ -491,7 +487,7 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
         Icon(
             imageVector = Icons.Outlined.CheckCircle,
             contentDescription = null,
-            tint = TextSecondary,
+            tint = OnSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -508,7 +504,7 @@ fun TermsFooter(
         pushStringAnnotation(tag = "TERMS", annotation = "terms")
         withStyle(
             style = SpanStyle(
-                color = TextWhite,
+                color = OnSurface,
                 textDecoration = TextDecoration.Underline,
                 fontWeight = FontWeight.Medium
             )
@@ -520,7 +516,7 @@ fun TermsFooter(
         pushStringAnnotation(tag = "PRIVACY", annotation = "privacy")
         withStyle(
             style = SpanStyle(
-                color = TextWhite,
+                color = OnSurface,
                 textDecoration = TextDecoration.Underline,
                 fontWeight = FontWeight.Medium
             )
@@ -533,7 +529,7 @@ fun TermsFooter(
 
     Text(
         text = annotatedString,
-        color = TextSecondary,
+        color = OnSurfaceVariant,
         fontSize = 12.sp,
         lineHeight = 18.sp,
         textAlign = TextAlign.Center,

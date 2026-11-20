@@ -3,17 +3,14 @@ package com.example.settlr.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // The whole app follows the "Dodaj Wydatek" (Figma) palette: a near-black base, layered
-// containers that get lighter the deeper they nest, and mint accents. Older screens use the
-// legacy names further down, which are aliases of these tokens so every screen stays in sync.
+// containers that get lighter the deeper they nest, and mint accents.
 
 // Primary brand colors & positive balance (Electric Emerald)
 val ElectricEmerald = Color(0xFF00E599)
-val Mint = ElectricEmerald
 val MintPressed = Color(0xFF00C782)
 val MintGlow = Color(0x3300E599)
 val MintText = Color(0xFF6DFFBA)
 val MintGlowSecondary = Color(0xFF51E1A5)
-val AccentGreen = ElectricEmerald
 val AccentGreenContainer = Color(0xFF0F261E)
 
 // Statuses & Debts
@@ -47,29 +44,10 @@ val MemberAvatarNeutral = Color(0xFF232B38)
 val Border = Color(0xFF2B2F38)
 val BorderFocused = ElectricEmerald
 
-// ---- Legacy aliases (kept so older screens follow the shared palette) ----
-val SurfaceLowest = SurfaceBase
-val Background = SurfaceBase
-val CardSheet = SurfaceContainer
-val CardBackgroundElevated = SurfaceContainer
-val CardBackground = SurfaceContainer
-val CardBg = SurfaceContainer
-val CardSurface = SurfaceContainer
-val CardInnerBg = SurfaceContainerHigh
-val InputBackground = SurfaceContainerHigh
-val BtnDark = SurfaceContainerHighest
-val AvatarBgDark = SurfaceContainerHighest
-val PillBackground = SurfaceContainerHigh
+// Fixed lines and dividers
 val PillBorder = Color(0xFF2A2D33)
-val ChipUnselected = SurfaceContainerHigh
 val ChipBorder = Color(0xFF30333A)
 val DividerDark = Color(0xFF26292E)
-val TabContainer = SurfaceContainerHigh
-val TabSelected = SurfaceContainerHighest
-val TextWhite = OnSurface
-val TextSecondary = OnSurfaceVariant
-val TextMuted = OnSurfaceMuted
-val DarkBtnText = DarkButtonText
 
 // Settlements theme colors
 val BadgeGreenBg = Color(0xFF162520)

@@ -38,14 +38,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.settlr.ui.theme.AccentGreen
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.PillBorder
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +64,7 @@ fun EditAccountNameBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = CardBg
+        containerColor = SurfaceContainer
     ) {
         Column(
             modifier = Modifier
@@ -75,13 +75,13 @@ fun EditAccountNameBottomSheet(
         ) {
             Text(
                 text = "Zmień nazwę użytkownika",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Potwierdź zmianę obecnym hasłem. Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych.",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp
             )
 
@@ -91,8 +91,8 @@ fun EditAccountNameBottomSheet(
                     name = it
                     errorMessage = null
                 },
-                label = { Text("Nowa nazwa użytkownika", color = TextSecondary) },
-                placeholder = { Text("np. Jan Kowalski", color = TextMuted) },
+                label = { Text("Nowa nazwa użytkownika", color = OnSurfaceVariant) },
+                placeholder = { Text("np. Jan Kowalski", color = OnSurfaceMuted) },
                 singleLine = true,
                 enabled = !isSaving,
                 shape = RoundedCornerShape(14.dp),
@@ -160,7 +160,7 @@ private fun CurrentPasswordField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text("Obecne hasło", color = TextSecondary) },
+        label = { Text("Obecne hasło", color = OnSurfaceVariant) },
         singleLine = true,
         enabled = enabled,
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -170,7 +170,7 @@ private fun CurrentPasswordField(
                 Icon(
                     imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     contentDescription = if (passwordVisible) "Ukryj hasło" else "Pokaż hasło",
-                    tint = TextSecondary
+                    tint = OnSurfaceVariant
                 )
             }
         },
@@ -197,7 +197,7 @@ fun EditAccountEmailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = CardBg
+        containerColor = SurfaceContainer
     ) {
         Column(
             modifier = Modifier
@@ -208,13 +208,13 @@ fun EditAccountEmailBottomSheet(
         ) {
             Text(
                 text = "Zmień adres e-mail",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Potwierdź zmianę obecnym hasłem. Na nowy adres zostanie wysłany link weryfikacyjny.",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp
             )
 
@@ -224,8 +224,8 @@ fun EditAccountEmailBottomSheet(
                     email = it
                     errorMessage = null
                 },
-                label = { Text("Nowy adres e-mail", color = TextSecondary) },
-                placeholder = { Text("jan@domena.pl", color = TextMuted) },
+                label = { Text("Nowy adres e-mail", color = OnSurfaceVariant) },
+                placeholder = { Text("jan@domena.pl", color = OnSurfaceMuted) },
                 singleLine = true,
                 enabled = !isSaving,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -300,7 +300,7 @@ fun ChangePasswordBottomSheet(
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = CardBg
+        containerColor = SurfaceContainer
     ) {
         Column(
             modifier = Modifier
@@ -311,13 +311,13 @@ fun ChangePasswordBottomSheet(
         ) {
             Text(
                 text = "Zmień hasło",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Potwierdź zmianę obecnym hasłem. Nowe hasło musi mieć co najmniej 8 znaków.",
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 13.sp
             )
 
@@ -338,7 +338,7 @@ fun ChangePasswordBottomSheet(
                     newPassword = it
                     errorMessage = null
                 },
-                label = { Text("Nowe hasło", color = TextSecondary) },
+                label = { Text("Nowe hasło", color = OnSurfaceVariant) },
                 singleLine = true,
                 enabled = !isSaving,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -354,7 +354,7 @@ fun ChangePasswordBottomSheet(
                     confirmPassword = it
                     errorMessage = null
                 },
-                label = { Text("Powtórz nowe hasło", color = TextSecondary) },
+                label = { Text("Powtórz nowe hasło", color = OnSurfaceVariant) },
                 singleLine = true,
                 enabled = !isSaving,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -424,14 +424,14 @@ private fun SheetActionButtons(
             enabled = !isSaving,
             modifier = Modifier.weight(1f)
         ) {
-            Text(text = "Anuluj", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+            Text(text = "Anuluj", color = OnSurfaceVariant, fontWeight = FontWeight.SemiBold)
         }
         Button(
             onClick = onSave,
             enabled = !isSaving,
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = AccentGreen,
+                containerColor = ElectricEmerald,
                 contentColor = Color.Black
             ),
             modifier = Modifier.weight(1.4f)
@@ -451,12 +451,12 @@ private fun SheetActionButtons(
 
 @Composable
 private fun accountTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = TextWhite,
-    unfocusedTextColor = TextWhite,
-    focusedContainerColor = CardInnerBg,
-    unfocusedContainerColor = CardInnerBg,
-    focusedBorderColor = AccentGreen,
+    focusedTextColor = OnSurface,
+    unfocusedTextColor = OnSurface,
+    focusedContainerColor = SurfaceContainerHigh,
+    unfocusedContainerColor = SurfaceContainerHigh,
+    focusedBorderColor = ElectricEmerald,
     unfocusedBorderColor = PillBorder,
-    cursorColor = AccentGreen
+    cursorColor = ElectricEmerald
 )
 

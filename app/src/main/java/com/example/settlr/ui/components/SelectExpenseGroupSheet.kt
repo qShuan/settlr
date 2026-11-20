@@ -322,7 +322,7 @@ fun SelectExpenseGroupSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceContainer)
+                        .background(SurfaceContainerHigh)
                         .clickable { onGroupSelected(group) }
                         .padding(14.dp)
                 ) {
@@ -438,7 +438,7 @@ fun SelectExpenseGroupSheetContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(SurfaceContainer)
+                                .background(SurfaceContainerHigh)
                                 .clickable { onQuickPersonSelected(person) }
                                 .padding(vertical = 12.dp, horizontal = 6.dp),
                             contentAlignment = Alignment.Center

@@ -54,16 +54,16 @@ import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseAmountToCents
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.Border
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.CardSurface
-import com.example.settlr.ui.theme.DarkBtnText
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.DarkButtonText
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.viewmodels.GroupSettlementItem
 
 private enum class SettlePaymentMethod(val label: String) {
@@ -180,7 +180,7 @@ internal fun SettleUpBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = CardSurface,
+        containerColor = SurfaceContainer,
         dragHandle = null
     ) {
         Column(
@@ -198,13 +198,13 @@ internal fun SettleUpBottomSheet(
                 Column {
                     Text(
                         text = "Ureguluj rozliczenie",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Odbiorca: ${person.name}",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 13.sp
                     )
                 }
@@ -213,7 +213,7 @@ internal fun SettleUpBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Zamknij",
-                        tint = TextSecondary
+                        tint = OnSurfaceVariant
                     )
                 }
             }
@@ -223,7 +223,7 @@ internal fun SettleUpBottomSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Spłać w pierwszej kolejności (priorytet):",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -237,13 +237,13 @@ internal fun SettleUpBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(if (isSelected) AccentGreen else BtnDark)
+                                    .background(if (isSelected) ElectricEmerald else SurfaceContainerHighest)
                                     .clickable { selectedPrimaryGroupId = grp.groupId }
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = "${grp.emoji} ${grp.groupName} ($grpDebtStr)",
-                                    color = if (isSelected) DarkBtnText else TextWhite,
+                                    color = if (isSelected) DarkButtonText else OnSurface,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -257,7 +257,7 @@ internal fun SettleUpBottomSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Metoda płatności:",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -271,14 +271,14 @@ internal fun SettleUpBottomSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) AccentGreenContainer else BtnDark)
+                                .background(if (isSelected) AccentGreenContainer else SurfaceContainerHighest)
                                 .clickable { selectedMethod = method }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = method.label,
-                                color = if (isSelected) AccentGreen else TextWhite,
+                                color = if (isSelected) ElectricEmerald else OnSurface,
                                 fontSize = 13.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
@@ -294,12 +294,12 @@ internal fun SettleUpBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(14.dp)
                     ) {
                         Text(
                             text = "Numer telefonu do spłaty BLIK:",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -311,7 +311,7 @@ internal fun SettleUpBottomSheet(
                         ) {
                             Text(
                                 text = if (hasPhone) rawPhone else missingDetailsText,
-                                color = if (hasPhone) TextWhite else TextMuted,
+                                color = if (hasPhone) OnSurface else OnSurfaceMuted,
                                 fontSize = 15.sp,
                                 fontWeight = if (hasPhone) FontWeight.Bold else FontWeight.Normal
                             )
@@ -320,14 +320,14 @@ internal fun SettleUpBottomSheet(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(BtnDark)
+                                        .background(SurfaceContainerHighest)
                                         .clickable { copyToClipboard(rawPhone, "numer telefonu") },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
                                         contentDescription = "Kopiuj numer telefonu",
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -341,12 +341,12 @@ internal fun SettleUpBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(14.dp)
                     ) {
                         Text(
                             text = "Numer rachunku bankowego (IBAN):",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -358,7 +358,7 @@ internal fun SettleUpBottomSheet(
                         ) {
                             Text(
                                 text = if (hasIban) formattedIban else missingDetailsText,
-                                color = if (hasIban) TextWhite else TextMuted,
+                                color = if (hasIban) OnSurface else OnSurfaceMuted,
                                 fontSize = 14.sp,
                                 fontWeight = if (hasIban) FontWeight.Bold else FontWeight.Normal
                             )
@@ -367,14 +367,14 @@ internal fun SettleUpBottomSheet(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(BtnDark)
+                                        .background(SurfaceContainerHighest)
                                         .clickable { copyToClipboard(rawIban, "numer konta") },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
                                         contentDescription = "Kopiuj numer konta",
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -388,12 +388,12 @@ internal fun SettleUpBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(14.dp)
                     ) {
                         Text(
                             text = "Rozliczenie bezpośrednie w gotówce",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 13.sp
                         )
                     }
@@ -422,10 +422,10 @@ internal fun SettleUpBottomSheet(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentGreen,
+                        focusedBorderColor = ElectricEmerald,
                         unfocusedBorderColor = Border,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite
+                        focusedTextColor = OnSurface,
+                        unfocusedTextColor = OnSurface
                     )
                 )
 
@@ -437,20 +437,20 @@ internal fun SettleUpBottomSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Maks. do uregulowania: ${formatMoney(maxDebtCents, person.currency)}",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 11.sp
                         )
                         if (person.outgoingPendingCents > 0L) {
                             Text(
                                 text = "Bez spłat czekających na zatwierdzenie (${formatMoney(person.outgoingPendingCents, person.currency)})",
-                                color = TextMuted,
+                                color = OnSurfaceMuted,
                                 fontSize = 11.sp
                             )
                         }
                         if (owedToUserCents > 0L) {
                             Text(
                                 text = "W innych grupach ${person.name} jest Ci winien/winna ${formatMoney(owedToUserCents, person.currency)}, stąd niższe saldo łączne",
-                                color = TextMuted,
+                                color = OnSurfaceMuted,
                                 fontSize = 11.sp
                             )
                         }
@@ -459,7 +459,7 @@ internal fun SettleUpBottomSheet(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(BtnDark)
+                            .background(SurfaceContainerHighest)
                             .clickable {
                                 amountText = maxDebtText
                             }
@@ -467,7 +467,7 @@ internal fun SettleUpBottomSheet(
                     ) {
                         Text(
                             text = "Ustaw całość",
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -481,13 +481,13 @@ internal fun SettleUpBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CardInnerBg)
+                        .background(SurfaceContainerHigh)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Podział spłaty na grupy:",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -501,7 +501,7 @@ internal fun SettleUpBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${alloc.emoji} ${alloc.groupName}",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -512,14 +512,14 @@ internal fun SettleUpBottomSheet(
                                 }
                                 Text(
                                     text = statusText,
-                                    color = if (alloc.allocatedCents > 0L) AccentGreen else TextMuted,
+                                    color = if (alloc.allocatedCents > 0L) ElectricEmerald else OnSurfaceMuted,
                                     fontSize = 11.sp
                                 )
                             }
 
                             Text(
                                 text = formatMoney(alloc.allocatedCents, alloc.currency),
-                                color = if (alloc.allocatedCents > 0L) AccentGreen else TextMuted,
+                                color = if (alloc.allocatedCents > 0L) ElectricEmerald else OnSurfaceMuted,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -534,13 +534,13 @@ internal fun SettleUpBottomSheet(
                 onValueChange = { noteText = it },
                 label = { Text("Notatka (opcjonalnie)") },
                 singleLine = true,
-                placeholder = { Text("np. Spłata długu", color = TextMuted) },
+                placeholder = { Text("np. Spłata długu", color = OnSurfaceMuted) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AccentGreen,
+                    focusedBorderColor = ElectricEmerald,
                     unfocusedBorderColor = Border,
-                    focusedTextColor = TextWhite,
-                    unfocusedTextColor = TextWhite
+                    focusedTextColor = OnSurface,
+                    unfocusedTextColor = OnSurface
                 )
             )
 
@@ -567,7 +567,7 @@ internal fun SettleUpBottomSheet(
                     }
                 },
                 enabled = canSubmit,
-                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -575,14 +575,14 @@ internal fun SettleUpBottomSheet(
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(
-                        color = DarkBtnText,
+                        color = DarkButtonText,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(20.dp)
                     )
                 } else {
                     Text(
                         text = "Wyślij do zatwierdzenia",
-                        color = DarkBtnText,
+                        color = DarkButtonText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
