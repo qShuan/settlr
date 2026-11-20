@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -381,7 +383,7 @@ fun ActivityScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 4.dp, end = 4.dp)
+                                .padding(top = 3.dp, end = 3.dp)
                                 .size(16.dp)
                                 .clip(CircleShape)
                                 .background(AccentGreen),
@@ -391,7 +393,12 @@ fun ActivityScreen(
                                 text = "${criteria.activeExtraFilterCount}",
                                 color = DarkBtnText,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                style = TextStyle(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                )
                             )
                         }
                     }
@@ -986,15 +993,20 @@ private fun ActivityEventCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = event.title,
                         color = TextWhite,
                         fontSize = 14.sp,
+                        lineHeight = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (event.badge != null) {
@@ -1014,16 +1026,16 @@ private fun ActivityEventCard(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = event.subtitle,
                     color = TextSecondary,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                 )
                 if (event.displayDate.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Outlined.Schedule,
@@ -1036,8 +1048,10 @@ private fun ActivityEventCard(
                             text = event.displayDate,
                             color = TextMuted,
                             fontSize = 11.sp,
+                            lineHeight = 13.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                         )
                     }
                 }
