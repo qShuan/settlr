@@ -48,7 +48,11 @@ fun GroupDashboardState.withExpenses(
         val userShareCents = userSplits.sumOf { decimalToCents(it.shareAmount) }
 
         val hasUserInvolvement = currentUserId != null && (userPaidCents > 0L || hasUserSplit)
-        val userNet = if (hasUserInvolvement) userPaidCents - userShareCents else null
+        val userNet = when {
+            currentUserId == null -> null
+            hasUserInvolvement -> userPaidCents - userShareCents
+            else -> 0L
+        }
 
         val isPaidByUser = userPaidCents > 0L || (currentUserId != null && expense.paidBy == currentUserId)
         val expenseCurrency = expense.currency ?: currency
@@ -61,11 +65,11 @@ fun GroupDashboardState.withExpenses(
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,
             createdAt = expense.createdAt,
-            rawDate = expense.createdAt,
             isPaidByUser = isPaidByUser,
             userNetCents = userNet,
             userPaidCents = if (currentUserId != null) userPaidCents else null,
-            userShareCents = if (hasUserSplit) userShareCents else null,
+            userShareCents = if (currentUserId != null) userShareCents else null,
+            isUserInvolved = if (currentUserId != null) hasUserInvolvement else true,
             currency = expenseCurrency
         )
     }
