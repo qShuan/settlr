@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,17 +34,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContactPhone
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.QrCode
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,8 +50,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,8 +66,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,13 +97,16 @@ import com.example.settlr.ui.theme.BtnDark
 import com.example.settlr.ui.theme.CardBg
 import com.example.settlr.ui.theme.CardInnerBg
 import com.example.settlr.ui.theme.DarkBtnText
-import com.example.settlr.ui.theme.PillBackground
 import com.example.settlr.ui.theme.PillBorder
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -385,6 +378,7 @@ fun AddParticipantScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .adaptiveContentWidth(MaxFormWidth)
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -415,7 +409,7 @@ fun AddParticipantScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(SettlrShapes.Card)
                         .background(CardBg)
                         .padding(16.dp)
                 ) {
@@ -668,7 +662,7 @@ fun AddParticipantScreen(
                                                     searchResults.isNotEmpty() -> "Wszyscy pasujący użytkownicy należą już do tej grupy"
                                                     else -> "Brak pasujących użytkowników w bazie"
                                                 },
-                                                color = if (searchError != null) Color(0xFFFF5252) else TextMuted,
+                                                color = if (searchError != null) ExpenseRed else TextMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = TextAlign.Center
                                             )
@@ -915,7 +909,7 @@ fun AddParticipantScreen(
                     if (isLoadingRecentProfiles && recentProfilesByUserId.isEmpty()) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = SettlrShapes.Card,
                             colors = CardDefaults.cardColors(containerColor = CardBg)
                         ) {
                             Column(
@@ -932,7 +926,7 @@ fun AddParticipantScreen(
                     } else if (recentCandidates.isEmpty()) {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = SettlrShapes.Card,
                             colors = CardDefaults.cardColors(containerColor = CardBg)
                         ) {
                             Column(
@@ -965,7 +959,7 @@ fun AddParticipantScreen(
 
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = SettlrShapes.Card,
                                     colors = CardDefaults.cardColors(containerColor = CardBg)
                                 ) {
                                     Row(

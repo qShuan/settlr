@@ -2,7 +2,6 @@ package com.example.settlr.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -63,12 +61,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -81,7 +77,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.settlr.R
 import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.ExpenseShare
 import com.example.settlr.data.model.GroupDashboardState
@@ -97,14 +92,25 @@ import com.example.settlr.ui.theme.MintText
 import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.SurfaceBase
-import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.viewmodels.AddExpenseUiState
 import com.example.settlr.ui.viewmodels.AddExpenseViewModel
 import com.example.settlr.ui.viewmodels.ParticipantInput
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.example.settlr.ui.components.GlowCard
+import com.example.settlr.ui.components.SectionCard
+import com.example.settlr.ui.components.SectionHeader
+import com.example.settlr.ui.components.SectionLabel
+import com.example.settlr.ui.components.primaryButtonColor
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.MemberAvatarYou
+import com.example.settlr.ui.theme.WindowWidth
+import com.example.settlr.ui.theme.adaptiveContentWidth
+import com.example.settlr.ui.theme.currentWindowWidth
 
-private val SectionShape = RoundedCornerShape(32.dp)
 private val TileShape = RoundedCornerShape(16.dp)
 private val MintTint = MintText.copy(alpha = 0.10f)
 
@@ -146,11 +152,18 @@ fun AddExpenseRoute(
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
 
+    // Start a fresh form only when the screen opens, not when rotation or a window resize
+    // recreates it (the view model still holds what the user typed). After process death the
+    // flag is restored but the view model is new, hence the group check.
+    var started by rememberSaveable(group.id) { mutableStateOf(false) }
     LaunchedEffect(group.id) {
-        viewModel.start(
-            group = group,
-            excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
-        )
+        if (!started || viewModel.uiState.value.group?.id != group.id) {
+            viewModel.start(
+                group = group,
+                excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
+            )
+            started = true
+        }
     }
 
     LaunchedEffect(state.errorMessage) {
@@ -237,52 +250,76 @@ fun AddExpenseScreen(
                 onClick = actions.onSubmit,
                 modifier = Modifier
                     .navigationBarsPadding()
+                    .adaptiveContentWidth(MaxFormWidth)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            item {
-                ActionBar(
-                    groupName = state.group?.groupName.orEmpty(),
-                    isSaving = state.isSaving,
-                    isEnabled = state.canSubmit,
-                    onClose = actions.onClose,
-                    onSave = actions.onSubmit
-                )
-            }
-            item {
-                AmountCard(
-                    amountText = state.amountText,
-                    currency = currency,
-                    amountError = state.amountError,
-                    onAmountChange = actions.onAmountChange
-                )
-            }
-            item {
-                TitleAndCategoryCard(
-                    title = state.title,
-                    category = state.category,
-                    onTitleChange = actions.onTitleChange,
-                    onCategorySelected = actions.onCategorySelected
-                )
-            }
-            item {
-                PayerCard(state = state, currency = currency, actions = actions)
-            }
-            item {
-                SplitCard(state = state, currency = currency, amountCents = amountCents, actions = actions)
-            }
-            item {
-                NoteCard(description = state.description, onDescriptionChange = actions.onDescriptionChange)
-            }
+        val actionBar: @Composable () -> Unit = {
+            ActionBar(
+                groupName = state.group?.groupName.orEmpty(),
+                isSaving = state.isSaving,
+                isEnabled = state.canSubmit,
+                onClose = actions.onClose,
+                onSave = actions.onSubmit
+            )
         }
+        val amountCard: @Composable () -> Unit = {
+            AmountCard(
+                amountText = state.amountText,
+                currency = currency,
+                amountError = state.amountError,
+                onAmountChange = actions.onAmountChange
+            )
+        }
+        val titleCard: @Composable () -> Unit = {
+            TitleAndCategoryCard(
+                title = state.title,
+                category = state.category,
+                onTitleChange = actions.onTitleChange,
+                onCategorySelected = actions.onCategorySelected
+            )
+        }
+        val payerCard: @Composable () -> Unit = { PayerCard(state = state, currency = currency, actions = actions) }
+        val splitCard: @Composable () -> Unit = {
+            SplitCard(state = state, currency = currency, amountCents = amountCents, actions = actions)
+        }
+        val noteCard: @Composable () -> Unit = {
+            NoteCard(description = state.description, onDescriptionChange = actions.onDescriptionChange)
+        }
+
+        if (currentWindowWidth() == WindowWidth.Expanded) {
+            // Tablets and landscape phones: what the expense is on the left, how it is split on the right
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                FormPane(Modifier.weight(1f), listOf(actionBar, amountCard, titleCard, payerCard, noteCard))
+                FormPane(Modifier.weight(1f), listOf(splitCard))
+            }
+        } else {
+            FormPane(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .adaptiveContentWidth(MaxFormWidth),
+                sections = listOf(actionBar, amountCard, titleCard, payerCard, splitCard, noteCard)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FormPane(modifier: Modifier, sections: List<@Composable () -> Unit>) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        items(sections.size) { index -> sections[index]() }
     }
 }
 
@@ -343,103 +380,77 @@ private fun AmountCard(
     amountError: String?,
     onAmountChange: (String) -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SectionShape)
-            .background(SurfaceContainer)
-    ) {
-        // Soft glows from the design (radial gradients instead of blur, which needs API 31)
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 48.dp, y = (-48).dp)
-                .size(160.dp)
-                .background(Brush.radialGradient(listOf(MintText.copy(alpha = 0.12f), Color.Transparent)))
+    GlowCard(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "KWOTA TRANSAKCJI",
+            color = OnSurfaceVariant,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.6.sp
         )
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-40).dp, y = 40.dp)
-                .size(140.dp)
-                .background(Brush.radialGradient(listOf(Color(0xFF51E1A5).copy(alpha = 0.12f), Color.Transparent)))
-        )
-
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                "KWOTA TRANSAKCJI",
-                color = OnSurfaceVariant,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.6.sp
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                BasicTextField(
-                    value = amountText,
-                    onValueChange = onAmountChange,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = TextStyle(
-                        color = MintText,
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp,
-                        textAlign = TextAlign.Center
-                    ),
-                    cursorBrush = SolidColor(MintText),
-                    modifier = Modifier
-                        .width(IntrinsicSize.Min)
-                        .widthIn(min = 96.dp, max = 224.dp)
-                        .semantics { contentDescription = "Kwota transakcji" },
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.Center) {
-                            if (amountText.isEmpty()) {
-                                Text(
-                                    "0,00",
-                                    color = MintText.copy(alpha = 0.35f),
-                                    fontSize = 40.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-1).sp
-                                )
-                            }
-                            inner()
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                value = amountText,
+                onValueChange = onAmountChange,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                textStyle = TextStyle(
+                    color = MintText,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1).sp,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(MintText),
+                modifier = Modifier
+                    .width(IntrinsicSize.Min)
+                    .widthIn(min = 96.dp, max = 224.dp)
+                    .semantics { contentDescription = "Kwota transakcji" },
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.Center) {
+                        if (amountText.isEmpty()) {
+                            Text(
+                                "0,00",
+                                color = MintText.copy(alpha = 0.35f),
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-1).sp
+                            )
                         }
+                        inner()
                     }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    currency,
-                    color = MintText.copy(alpha = 0.7f),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            if (amountError != null) {
-                Text(amountError, color = ExpenseRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            } else {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(SurfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Auto-przeliczenie aktywne",
-                        color = OnSurfaceVariant,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.44.sp
-                    )
                 }
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                currency,
+                color = MintText.copy(alpha = 0.7f),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (amountError != null) {
+            Text(amountError, color = ExpenseRed, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        } else {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SurfaceContainerHigh)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Auto-przeliczenie aktywne",
+                    color = OnSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.44.sp
+                )
             }
         }
     }
@@ -452,7 +463,7 @@ private fun TitleAndCategoryCard(
     onTitleChange: (String) -> Unit,
     onCategorySelected: (String) -> Unit
 ) {
-    SectionCard(verticalSpacing = 12) {
+    SectionCard(verticalSpacing = 12.dp) {
         Column {
             SectionLabel("OPIS WYDATKU")
             Spacer(Modifier.height(8.dp))
@@ -503,7 +514,7 @@ private fun TitleAndCategoryCard(
 
 @Composable
 private fun PayerCard(state: AddExpenseUiState, currency: String, actions: AddExpenseActions) {
-    SectionCard(verticalSpacing = 12) {
+    SectionCard(verticalSpacing = 12.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -641,7 +652,7 @@ private fun SplitCard(
     val perPerson = state.preview.takeIf { state.splitMethod == SplitMethod.EQUAL && it.isNotEmpty() }
         ?.let { formatMoney(it.minOf { share -> share.amountCents }, currency) }
 
-    SectionCard(verticalSpacing = 16) {
+    SectionCard(verticalSpacing = 16.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1013,7 +1024,7 @@ private fun HintText(text: String) {
 
 @Composable
 private fun NoteCard(description: String, onDescriptionChange: (String) -> Unit) {
-    SectionCard(verticalSpacing = 8) {
+    SectionCard(verticalSpacing = 8.dp) {
         SectionLabel("NOTATKA")
         InputRow(
             icon = Icons.AutoMirrored.Outlined.Notes,
@@ -1061,45 +1072,6 @@ private fun SubmitButton(
 
 // ---------- small building blocks ----------
 
-/** Primary buttons stay tappable while the form is incomplete (tapping explains what is missing), just dimmed. */
-private fun primaryButtonColor(enabled: Boolean): Color =
-    if (enabled) ElectricEmerald else ElectricEmerald.copy(alpha = 0.55f)
-
-@Composable
-private fun SectionCard(verticalSpacing: Int, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SectionShape)
-            .background(SurfaceContainer)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(verticalSpacing.dp)
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun SectionHeader(icon: ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = MintText, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(title, color = OnSurface, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        color = OnSurfaceVariant,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.55.sp,
-        modifier = Modifier.padding(start = 4.dp)
-    )
-}
-
 @Composable
 private fun InputRow(
     icon: ImageVector,
@@ -1145,7 +1117,7 @@ private fun InitialsAvatar(initials: String, size: Int, modifier: Modifier = Mod
         modifier = modifier
             .size(size.dp)
             .clip(CircleShape)
-            .background(if (highlighted) Color(0xFF0F3B2E) else SurfaceContainerHighest),
+            .background(if (highlighted) MemberAvatarYou else SurfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         Text(

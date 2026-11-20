@@ -2,7 +2,6 @@ package com.example.settlr.ui.components
 
 import com.example.settlr.data.model.GROUP_EMOJI_OPTIONS
 import com.example.settlr.data.model.CURRENCY_CODES
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -50,17 +47,24 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.Border
+import com.example.settlr.ui.theme.CardBg
+import com.example.settlr.ui.theme.ChipBorder
+import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.TextMuted
+import com.example.settlr.ui.theme.TextSecondary
+import com.example.settlr.ui.theme.TextWhite
 
-private val SheetBackground = Color(0xFF16181D)
-private val CardBg = Color(0xFF1B1D22)
-private val InputBg = Color(0xFF111216)
-private val InputBorder = Color(0xFF242730)
-private val AccentGreen = Color(0xFF00E599)
-private val DarkBtnText = Color(0xFF003822)
-private val TextWhite = Color(0xFFFFFFFF)
-private val TextSecondary = Color(0xFF8F9CAE)
-private val TextMuted = Color(0xFF5D6978)
-private val ErrorRed = Color(0xFFFF5252)
+private val SheetBackground = SurfaceContainer
+private val InputBg = SurfaceContainerHigh
+private val InputBorder = Border
+private val ErrorRed = ExpenseRed
 
 private val EMOJI_OPTIONS = GROUP_EMOJI_OPTIONS
 private val CURRENCY_OPTIONS = CURRENCY_CODES
@@ -91,7 +95,7 @@ fun CreateGroupBottomSheet(
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF383C46))
+                        .background(ChipBorder)
                 )
             }
         },
@@ -186,7 +190,7 @@ private fun CreateGroupSheetContent(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22252C))
+                    .background(SurfaceContainerHighest)
                     .clickable(onClick = onCloseClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -231,7 +235,7 @@ private fun CreateGroupSheetContent(
                             modifier = Modifier
                                 .size(54.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) Color(0xFF0F261E) else CardBg)
+                                .background(if (isSelected) AccentGreenContainer else CardBg)
                                 .then(
                                     if (isSelected) Modifier.border(
                                         1.5.dp,
@@ -379,7 +383,7 @@ private fun CreateGroupSheetContent(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) Color(0xFF0F261E) else CardBg)
+                        .background(if (isSelected) AccentGreenContainer else CardBg)
                         .then(
                             if (isSelected) Modifier.border(
                                 1.5.dp,

@@ -49,6 +49,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
 import java.util.Locale
+import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.Border
+import com.example.settlr.ui.theme.ChipBorder
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
 
 data class QuickPersonItem(
     val userId: String,
@@ -72,7 +83,7 @@ fun SelectExpenseGroupBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = Color(0xFF16181D),
+        containerColor = SurfaceContainer,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -85,7 +96,7 @@ fun SelectExpenseGroupBottomSheet(
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF383C46))
+                        .background(ChipBorder)
                 )
             }
         },
@@ -187,7 +198,7 @@ fun SelectExpenseGroupSheetContent(
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "Wybierz grupę lub rozliczenie bezpośrednie",
-                    color = Color(0xFF8F9CAE),
+                    color = OnSurfaceVariant,
                     fontSize = 13.sp
                 )
             }
@@ -196,14 +207,14 @@ fun SelectExpenseGroupSheetContent(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22252C))
+                    .background(SurfaceContainerHighest)
                     .clickable(onClick = onCloseClick),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Zamknij",
-                    tint = Color(0xFF8F9CAE),
+                    tint = OnSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -217,15 +228,15 @@ fun SelectExpenseGroupSheetContent(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF111216))
-                .border(1.dp, Color(0xFF242730), RoundedCornerShape(14.dp))
+                .background(SurfaceContainerHigh)
+                .border(1.dp, Border, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = null,
-                    tint = Color(0xFF5D6978),
+                    tint = OnSurfaceMuted,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -233,14 +244,14 @@ fun SelectExpenseGroupSheetContent(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                    cursorBrush = SolidColor(Color(0xFF00E599)),
+                    cursorBrush = SolidColor(ElectricEmerald),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { innerTextField ->
                         if (searchQuery.isEmpty()) {
                             Text(
                                 text = "Szukaj grupy lub znajomego...",
-                                color = Color(0xFF5D6978),
+                                color = OnSurfaceMuted,
                                 fontSize = 14.sp
                             )
                         }
@@ -262,14 +273,14 @@ fun SelectExpenseGroupSheetContent(
         ) {
             Text(
                 text = "OSTATNIE GRUPY",
-                color = Color(0xFF5D6978),
+                color = OnSurfaceMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
             )
             Text(
                 text = "$totalActiveCount aktywne",
-                color = Color(0xFF00E599),
+                color = ElectricEmerald,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -288,9 +299,9 @@ fun SelectExpenseGroupSheetContent(
                 val isPositive = group.userBalance > 0
                 val isZero = group.userBalance == 0.0
                 val balanceColor = when {
-                    isZero -> Color(0xFF8F9CAE)
-                    isPositive -> Color(0xFF00E599)
-                    else -> Color(0xFFFF5252)
+                    isZero -> OnSurfaceVariant
+                    isPositive -> ElectricEmerald
+                    else -> ExpenseRed
                 }
                 val currCode = group.currency.ifBlank { "PLN" }
                 val balanceText = when {
@@ -311,7 +322,7 @@ fun SelectExpenseGroupSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1B1D22))
+                        .background(SurfaceContainer)
                         .clickable { onGroupSelected(group) }
                         .padding(14.dp)
                 ) {
@@ -324,7 +335,7 @@ fun SelectExpenseGroupSheetContent(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF121317)),
+                                .background(SurfaceBase),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(text = group.emoji, fontSize = 22.sp)
@@ -349,12 +360,12 @@ fun SelectExpenseGroupSheetContent(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(Color(0xFF0F261E))
+                                            .background(AccentGreenContainer)
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = "AKTYWNA",
-                                            color = Color(0xFF00E599),
+                                            color = ElectricEmerald,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -366,7 +377,7 @@ fun SelectExpenseGroupSheetContent(
 
                             Text(
                                 text = subText,
-                                color = Color(0xFF8F9CAE),
+                                color = OnSurfaceVariant,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -387,7 +398,7 @@ fun SelectExpenseGroupSheetContent(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = Color(0xFF5D6978),
+                                tint = OnSurfaceMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -402,7 +413,7 @@ fun SelectExpenseGroupSheetContent(
             // Section: 1-ON-1 QUICK EXPENSE
             Text(
                 text = "SZYBKI WYDATEK 1-NA-1",
-                color = Color(0xFF5D6978),
+                color = OnSurfaceMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
@@ -427,7 +438,7 @@ fun SelectExpenseGroupSheetContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1B1D22))
+                                .background(SurfaceContainer)
                                 .clickable { onQuickPersonSelected(person) }
                                 .padding(vertical = 12.dp, horizontal = 6.dp),
                             contentAlignment = Alignment.Center
@@ -440,7 +451,7 @@ fun SelectExpenseGroupSheetContent(
                                     modifier = Modifier
                                         .size(46.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF2C323B)),
+                                        .background(SurfaceContainerHighest),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(

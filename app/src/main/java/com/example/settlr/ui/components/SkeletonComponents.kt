@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.example.settlr.ui.theme.CardBg
 import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SettlrShapes
 
 @Composable
 fun rememberShimmerBrush(): Brush {
@@ -141,7 +142,7 @@ fun GroupCardSkeleton(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(SettlrShapes.Card)
             .background(CardBg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)

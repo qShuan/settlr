@@ -91,6 +91,9 @@ import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
 import java.util.Locale
+import com.example.settlr.ui.components.GlowCard
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 /**
  * Filter options for the activity timeline.
@@ -191,7 +194,8 @@ fun ActivityScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(Background),
+            .background(Background)
+            .adaptiveContentWidth(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         // Search bar
@@ -410,119 +414,113 @@ private fun MonthlySummaryCard(
     val changeColor = if (primary.isIncreased) ExpenseRed else AccentGreen
     val changeIcon = if (primary.isIncreased) Icons.Default.TrendingUp else Icons.Default.TrendingDown
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBg)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "📅", fontSize = 14.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = summary.monthLabel,
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+    GlowCard(modifier = modifier, contentPadding = PaddingValues(18.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "📅", fontSize = 14.sp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = summary.monthLabel,
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
-                if (!primary.percentChange.isNullOrBlank() && !primary.comparedTo.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(changeColor.copy(alpha = 0.12f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = changeIcon,
-                                contentDescription = null,
-                                tint = changeColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${primary.percentChange} vs ${primary.comparedTo}",
-                                color = changeColor,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+            if (!primary.percentChange.isNullOrBlank() && !primary.comparedTo.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(changeColor.copy(alpha = 0.12f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = changeIcon,
+                            contentDescription = null,
+                            tint = changeColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${primary.percentChange} vs ${primary.comparedTo}",
+                            color = changeColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = primary.totalAmount,
-                    color = TextWhite,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = currencySymbol,
-                    color = TextWhite,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 3.dp)
-                )
-            }
-
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = "Twoich łącznych wydatków w tym miesiącu",
-                color = TextSecondary,
-                fontSize = 12.sp
+                text = primary.totalAmount,
+                color = TextWhite,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold
             )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = currencySymbol,
+                color = TextWhite,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 3.dp)
+            )
+        }
 
-            if (summary.totals.size > 1) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Wydatki w innych walutach:",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    summary.totals.drop(1).forEach { other ->
-                        val otherSymbol = formatCurrencySymbol(other.currency)
-                        val otherChangeColor = if (other.isIncreased) ExpenseRed else AccentGreen
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(CardInnerBg)
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "Twoich łącznych wydatków w tym miesiącu",
+            color = TextSecondary,
+            fontSize = 12.sp
+        )
+
+        if (summary.totals.size > 1) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Wydatki w innych walutach:",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                summary.totals.drop(1).forEach { other ->
+                    val otherSymbol = formatCurrencySymbol(other.currency)
+                    val otherChangeColor = if (other.isIncreased) ExpenseRed else AccentGreen
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CardInnerBg)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${other.totalAmount} $otherSymbol",
+                                color = TextWhite,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (!other.percentChange.isNullOrBlank() && !other.comparedTo.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "${other.totalAmount} $otherSymbol",
-                                    color = TextWhite,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = "${other.percentChange} vs ${other.comparedTo}",
+                                    color = otherChangeColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                if (!other.percentChange.isNullOrBlank() && !other.comparedTo.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${other.percentChange} vs ${other.comparedTo}",
-                                        color = otherChangeColor,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                             }
                         }
                     }
@@ -581,7 +579,7 @@ private fun ActivityEventCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Row(
@@ -712,7 +710,7 @@ private fun ActivityEventSkeleton(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(SettlrShapes.Card)
             .background(CardBg)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -754,7 +752,7 @@ private fun ActivityEventSkeleton(modifier: Modifier = Modifier) {
 private fun EmptyActivityCard(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = CardBg)
     ) {
         Column(

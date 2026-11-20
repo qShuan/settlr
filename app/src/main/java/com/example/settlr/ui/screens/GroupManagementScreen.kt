@@ -80,7 +80,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.BalanceState
@@ -99,7 +98,6 @@ import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.AvatarBgDark
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.BtnDark
 import com.example.settlr.ui.theme.CardBg
@@ -117,6 +115,9 @@ import com.example.settlr.ui.theme.MemberAvatarYou
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 private data class MockParticipant(
     val name: String,
@@ -288,6 +289,7 @@ fun GroupManagementScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .adaptiveContentWidth(MaxFormWidth)
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -330,7 +332,7 @@ fun GroupManagementScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = SettlrShapes.Card,
                     colors = CardDefaults.cardColors(containerColor = CardBg)
                 ) {
                     Column(
@@ -473,7 +475,7 @@ fun GroupManagementScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = SettlrShapes.Card,
                     colors = CardDefaults.cardColors(containerColor = CardBg)
                 ) {
                     Column(
@@ -688,7 +690,7 @@ fun GroupManagementScreen(
                     // Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = SettlrShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = CardBg)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -879,7 +881,7 @@ fun GroupManagementScreen(
                     // Card with members list
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = SettlrShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = CardBg)
                     ) {
                         Column(
@@ -941,7 +943,7 @@ fun GroupManagementScreen(
                     // Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = SettlrShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = CardBg)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

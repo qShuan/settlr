@@ -43,6 +43,7 @@ import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.viewmodels.SettlementsViewModel
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @Composable
 fun SettlementsScreen(
@@ -101,6 +102,7 @@ fun SettlementsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Background)
+            .adaptiveContentWidth()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)

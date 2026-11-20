@@ -80,6 +80,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.example.settlr.ui.theme.SurfaceBase
 
 /**
  * Generates a real monochrome QR code Bitmap using ZXing.
@@ -508,7 +509,7 @@ fun JoinGroupQrDialog(
                     modifier = Modifier
                         .size(200.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF0F1115))
+                        .background(SurfaceBase)
                         .border(2.dp, AccentGreen, RoundedCornerShape(20.dp))
                         .clickable { launchCamera() },
                     contentAlignment = Alignment.Center

@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -56,10 +55,15 @@ import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.Border
+import com.example.settlr.ui.theme.ChipBorder
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
 
-private val SheetBg = Color(0xFF16181D)
-private val InputBg = Color(0xFF111216)
-private val InputBorder = Color(0xFF242730)
+private val SheetBg = SurfaceContainer
+private val InputBg = SurfaceContainerHigh
+private val InputBorder = Border
 
 /** Tells the user who can see their phone number / IBAN (shared with group members in Supabase). */
 @Composable
@@ -301,7 +305,7 @@ private fun ProfileModalBottomSheet(
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF383C46))
+                        .background(ChipBorder)
                 )
             }
         },
@@ -342,7 +346,7 @@ private fun ProfileModalBottomSheet(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF22252C))
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onDismissRequest),
                     contentAlignment = Alignment.Center
                 ) {

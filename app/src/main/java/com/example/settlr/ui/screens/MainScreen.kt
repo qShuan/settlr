@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +32,6 @@ import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.authenticateWithBiometrics
 import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.local.shouldLockOnForegroundResume
-import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
 import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.canAddParticipants
@@ -57,6 +55,18 @@ import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.Background
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.viewmodels.GroupViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.example.settlr.ui.components.SettlrNavigationRail
+import com.example.settlr.ui.theme.WindowWidth
+import com.example.settlr.ui.theme.currentWindowWidth
 
 @Composable
 fun MainScreen(
@@ -82,16 +92,18 @@ fun MainScreen(
         UserProfilePreferences.loadAvatarBitmap(profileSettings.avatarPath)
     }
     var selected by rememberSaveable { mutableStateOf(NavDestination.GROUPS) }
-    var showSelectGroupSheet by remember { mutableStateOf(false) }
-    var showCreateGroupSheet by remember { mutableStateOf(false) }
+    var showSelectGroupSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreateGroupSheet by rememberSaveable { mutableStateOf(false) }
     var showFriendsScreen by rememberSaveable { mutableStateOf(false) }
-    var managingGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
-    var editingParticipant by remember { mutableStateOf<Pair<GroupDashboardState, GroupMemberItem>?>(null) }
-    var addingParticipantGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
-    var showingQrGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
-    var showJoinQrDialog by remember { mutableStateOf(false) }
-    var addingExpenseGroup by remember { mutableStateOf<GroupDashboardState?>(null) }
-    var quickExpensePerson by remember { mutableStateOf<QuickPersonItem?>(null) }
+    // Open sub-screens are saved (groups by id) so they survive rotation, folding and window resizes
+    var managingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingParticipantGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingParticipantMember by rememberSaveable(stateSaver = GroupMemberItemSaver) { mutableStateOf<GroupMemberItem?>(null) }
+    var addingParticipantGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingQrGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showJoinQrDialog by rememberSaveable { mutableStateOf(false) }
+    var addingExpenseGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickExpensePerson by rememberSaveable(stateSaver = QuickPersonItemSaver) { mutableStateOf<QuickPersonItem?>(null) }
     val groupRepository = remember { GroupRepository() }
     var quickProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
     val initialLockNeeded = remember(currentUser?.id, requireInitialBiometricUnlock) {
@@ -131,7 +143,7 @@ fun MainScreen(
 
     // State preserved across bottom bar tab switches
     val saveableStateHolder = rememberSaveableStateHolder()
-    val groupsListState = rememberLazyListState()
+    val groupsListState = rememberLazyStaggeredGridState()
 
     // GroupViewModel, loads groups from Supabase
     val groupViewModel: GroupViewModel = viewModel()
@@ -207,8 +219,8 @@ fun MainScreen(
     }
 
     // Poll groups periodically while QR code dialog is visible so changes appear live
-    LaunchedEffect(showingQrGroup) {
-        if (showingQrGroup != null) {
+    LaunchedEffect(showingQrGroupId) {
+        if (showingQrGroupId != null) {
             while (true) {
                 delay(2000)
                 groupViewModel.loadGroups(silent = true)
@@ -218,6 +230,14 @@ fun MainScreen(
 
     // The live group list from the backend (replaces old mock defaultGroupsList())
     val groupsList = groupUiState.groups
+    // Sub-screens always show the latest version of their group
+    val managingGroup = managingGroupId?.let { id -> groupsList.find { it.id == id } }
+    val addingParticipantGroup = addingParticipantGroupId?.let { id -> groupsList.find { it.id == id } }
+    val addingExpenseGroup = addingExpenseGroupId?.let { id -> groupsList.find { it.id == id } }
+    val showingQrGroup = showingQrGroupId?.let { id -> groupsList.find { it.id == id } }
+    val editingParticipant = editingParticipantMember?.let { member ->
+        groupsList.find { it.id == editingParticipantGroupId }?.let { it to member }
+    }
     val friendUserIds = remember(groupsList, currentUser?.id) {
         collectFriendSharedGroups(groupsList, currentUser?.id).keys
     }
@@ -285,17 +305,17 @@ fun MainScreen(
             }
 
             addingExpenseGroup != null -> {
-                val targetGroup = groupsList.find { it.id == addingExpenseGroup?.id } ?: addingExpenseGroup!!
+                val targetGroup = addingExpenseGroup
                 BackHandler(enabled = !isAppLocked) {
-                    addingExpenseGroup = null
+                    addingExpenseGroupId = null
                 }
 
                 AddExpenseRoute(
                     group = targetGroup,
                     userInitials = userInitials,
-                    onClose = { addingExpenseGroup = null },
+                    onClose = { addingExpenseGroupId = null },
                     onSaved = {
-                        addingExpenseGroup = null
+                        addingExpenseGroupId = null
                         expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
                         groupViewModel.loadGroups(silent = true)
                         Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
@@ -304,33 +324,32 @@ fun MainScreen(
             }
 
             editingParticipant != null -> {
-                val (targetGroup, targetMember) = editingParticipant!!
-                val currentGroup = groupsList.find { it.id == targetGroup.id } ?: targetGroup
+                val (currentGroup, targetMember) = editingParticipant
                 BackHandler(enabled = !isAppLocked) {
-                    editingParticipant = null
+                    editingParticipantMember = null
                 }
 
                 EditParticipantScreen(
                     group = currentGroup,
                     member = targetMember,
                     onBackClick = {
-                        editingParticipant = null
+                        editingParticipantMember = null
                         groupViewModel.loadGroups(silent = true)
                     },
                     onMemberUpdated = {
                         groupViewModel.loadGroups(silent = true)
                     },
                     onMemberRemoved = {
-                        editingParticipant = null
+                        editingParticipantMember = null
                         groupViewModel.loadGroups(silent = true)
                     }
                 )
             }
 
             addingParticipantGroup != null -> {
-                val targetGroup = groupsList.find { it.id == addingParticipantGroup?.id } ?: addingParticipantGroup!!
+                val targetGroup = addingParticipantGroup
                 BackHandler(enabled = !isAppLocked) {
-                    addingParticipantGroup = null
+                    addingParticipantGroupId = null
                 }
 
                 AddParticipantScreen(
@@ -338,12 +357,12 @@ fun MainScreen(
                     allGroups = groupsList,
                     savedFriends = savedFriends,
                     onBackClick = {
-                        addingParticipantGroup = null
+                        addingParticipantGroupId = null
                         groupViewModel.loadGroups(silent = true)
                     },
                     onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
                     onAddParticipants = { count ->
-                        addingParticipantGroup = null
+                        addingParticipantGroupId = null
                         groupViewModel.loadGroups(silent = true)
                         Toast.makeText(context, "Dodano $count uczestników do grupy ${targetGroup.groupName}!", Toast.LENGTH_SHORT).show()
                     }
@@ -351,9 +370,9 @@ fun MainScreen(
             }
 
             managingGroup != null -> {
-                val currentGroup = groupsList.find { it.id == managingGroup?.id } ?: managingGroup!!
+                val currentGroup = managingGroup
                 BackHandler(enabled = !isAppLocked) {
-                    managingGroup = null
+                    managingGroupId = null
                 }
 
                 GroupManagementScreen(
@@ -363,15 +382,16 @@ fun MainScreen(
                     isDeleting = groupUiState.isDeletingGroup,
                     isLeaving = groupUiState.isLeavingGroup,
                     onBackClick = {
-                        managingGroup = null
+                        managingGroupId = null
                         groupViewModel.loadGroups(silent = true)
                     },
                     onRefreshGroup = { groupViewModel.loadGroups(silent = true) },
                     onAddParticipantClick = {
-                        addingParticipantGroup = currentGroup
+                        addingParticipantGroupId = currentGroup.id
                     },
                     onEditParticipantClick = { member ->
-                        editingParticipant = currentGroup to member
+                        editingParticipantGroupId = currentGroup.id
+                        editingParticipantMember = member
                     },
                     onSaveGroup = { name, description, emoji, currency ->
                         groupViewModel.updateGroup(
@@ -381,7 +401,7 @@ fun MainScreen(
                             emoji = emoji,
                             currency = currency,
                             onSuccess = {
-                                managingGroup = null
+                                managingGroupId = null
                                 Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
                             },
                             onError = { error ->
@@ -393,7 +413,7 @@ fun MainScreen(
                         groupViewModel.deleteGroup(
                             groupId = groupId,
                             onSuccess = {
-                                managingGroup = null
+                                managingGroupId = null
                                 Toast.makeText(context, "Grupa została usunięta", Toast.LENGTH_SHORT).show()
                             },
                             onError = { error ->
@@ -407,7 +427,7 @@ fun MainScreen(
                         groupViewModel.leaveGroup(
                             groupId = groupId,
                             onSuccess = {
-                                managingGroup = null
+                                managingGroupId = null
                                 val message = if (isSoleMember) {
                                     "Grupa została usunięta (byłeś jedynym członkiem)"
                                 } else {
@@ -447,9 +467,24 @@ fun MainScreen(
             }
 
             else -> {
+                // Tablets, foldables and landscape get a side rail instead of the bottom bar
+                val useNavigationRail = currentWindowWidth() != WindowWidth.Compact
+                Row(modifier = Modifier.fillMaxSize().background(Background)) {
+                if (useNavigationRail) {
+                    SettlrNavigationRail(
+                        selected = selected,
+                        onDestinationSelected = { selected = it },
+                        onAddExpenseClick = { showSelectGroupSheet = true }
+                    )
+                }
                 Scaffold(
-                    modifier = modifier,
+                    modifier = modifier.weight(1f),
                     containerColor = Background,
+                    contentWindowInsets = if (useNavigationRail) {
+                        ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+                    } else {
+                        ScaffoldDefaults.contentWindowInsets
+                    },
         topBar = {
             when (selected) {
                 NavDestination.GROUPS -> {
@@ -478,13 +513,15 @@ fun MainScreen(
             }
         },
         bottomBar = {
-            BottomNavBar(
-                selected = selected,
-                onDestinationSelected = { selected = it },
-                onAddExpenseClick = {
-                    showSelectGroupSheet = true
-                }
-            )
+            if (!useNavigationRail) {
+                BottomNavBar(
+                    selected = selected,
+                    onDestinationSelected = { selected = it },
+                    onAddExpenseClick = {
+                        showSelectGroupSheet = true
+                    }
+                )
+            }
         }
     ) { padding ->
         // SaveableStateProvider preserves state for each tab (scroll position, expansions, forms)
@@ -510,11 +547,11 @@ fun MainScreen(
                         },
                         onJoinQrClick = handleJoinQrClick,
                         onManageGroupClick = { group ->
-                            managingGroup = group
+                            managingGroupId = group.id
                         },
                         onAddExpenseClick = { group ->
                             if (group.canAddExpenses) {
-                                addingExpenseGroup = group
+                                addingExpenseGroupId = group.id
                             } else {
                                 Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
                             }
@@ -535,14 +572,14 @@ fun MainScreen(
                         },
                         onShareQrClick = { group ->
                             if (group.inviteCode.isNotBlank()) {
-                                showingQrGroup = group
+                                showingQrGroupId = group.id
                             } else {
                                 Toast.makeText(context, "Kod zaproszenia został unieważniony", Toast.LENGTH_SHORT).show()
                             }
                         },
                         onInviteFriendsClick = { group ->
                             if (group.canAddParticipants) {
-                                addingParticipantGroup = group
+                                addingParticipantGroupId = group.id
                             } else {
                                 Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie uczestników", Toast.LENGTH_SHORT).show()
                             }
@@ -598,6 +635,7 @@ fun MainScreen(
             }
         }
     }
+                }
 
     // Select group for a new expense
     if (!isAppLocked && showSelectGroupSheet) {
@@ -608,7 +646,7 @@ fun MainScreen(
             onGroupSelected = { chosenGroup ->
                 showSelectGroupSheet = false
                 if (chosenGroup.canAddExpenses) {
-                    addingExpenseGroup = chosenGroup
+                    addingExpenseGroupId = chosenGroup.id
                 } else {
                     Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
                 }
@@ -639,17 +677,17 @@ fun MainScreen(
 
     // Group QR code presentation dialog
     if (!isAppLocked && showingQrGroup != null) {
-        val currentGroup = groupsList.find { it.id == showingQrGroup?.id } ?: showingQrGroup!!
+        val currentGroup = showingQrGroup
         if (currentGroup.inviteCode.isNotBlank()) {
             GroupQrCodeDialog(
                 group = currentGroup,
                 onDismissRequest = {
-                    showingQrGroup = null
+                    showingQrGroupId = null
                     groupViewModel.loadGroups(silent = true)
                 }
             )
         } else {
-            showingQrGroup = null
+            showingQrGroupId = null
         }
     }
 
@@ -690,3 +728,37 @@ fun MainScreen(
         }
     }
 }
+
+private val GroupMemberItemSaver = Saver<GroupMemberItem?, List<Any?>>(
+    save = { member ->
+        member?.let {
+            listOf(it.userId, it.name, it.detail, it.initials, it.role, it.isCurrentUser, it.canRemove, it.canEditRole, it.joinedAt)
+        }
+    },
+    restore = { values ->
+        GroupMemberItem(
+            userId = values[0] as String,
+            name = values[1] as String,
+            detail = values[2] as String,
+            initials = values[3] as String,
+            role = values[4] as String,
+            isCurrentUser = values[5] as Boolean,
+            canRemove = values[6] as Boolean,
+            canEditRole = values[7] as Boolean,
+            joinedAt = values[8] as String?
+        )
+    }
+)
+
+private val QuickPersonItemSaver = Saver<QuickPersonItem?, List<Any>>(
+    save = { person -> person?.let { listOf(it.userId, it.name, it.initial, it.balanceText, it.balanceColor.toArgb()) } },
+    restore = { values ->
+        QuickPersonItem(
+            userId = values[0] as String,
+            name = values[1] as String,
+            initial = values[2] as String,
+            balanceText = values[3] as String,
+            balanceColor = Color(values[4] as Int)
+        )
+    }
+)

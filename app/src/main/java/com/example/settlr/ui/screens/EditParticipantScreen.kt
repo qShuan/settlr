@@ -70,16 +70,27 @@ import com.example.settlr.data.repository.calculateParticipantGroupStats
 import com.example.settlr.ui.theme.Background
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.DarkButtonText
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
-private val EditParticipantCardBg = Color(0xFF1B1D22)
-private val EditParticipantCardInner = Color(0xFF131418)
-private val EditParticipantAccent = Color(0xFF00E599)
-private val EditParticipantAccentContainer = Color(0xFF0D2E22)
-private val EditParticipantRed = Color(0xFFFF5252)
+private val EditParticipantCardBg = SurfaceContainer
+private val EditParticipantCardInner = SurfaceContainerHigh
+private val EditParticipantAccent = ElectricEmerald
+private val EditParticipantAccentContainer = AccentGreenContainer
+private val EditParticipantRed = ExpenseRed
 private val EditParticipantTextWhite = Color(0xFFFFFFFF)
-private val EditParticipantTextSecondary = Color(0xFF8F9CAE)
-private val EditParticipantTextMuted = Color(0xFF5D6978)
-private val EditParticipantSelectedBg = Color(0xFF20232A)
+private val EditParticipantTextSecondary = OnSurfaceVariant
+private val EditParticipantTextMuted = OnSurfaceMuted
+private val EditParticipantSelectedBg = SurfaceContainerHigh
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,6 +193,7 @@ fun EditParticipantScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .adaptiveContentWidth(MaxFormWidth)
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -232,7 +244,7 @@ fun EditParticipantScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     val (roleBadgeText, roleBadgeBg, roleBadgeFg) = when (currentRole) {
                                         "owner" -> Triple("Administrator", EditParticipantAccentContainer, EditParticipantAccent)
-                                        "viewer" -> Triple("Obserwator", Color(0xFF262930), EditParticipantTextSecondary)
+                                        "viewer" -> Triple("Obserwator", SurfaceContainerHighest, EditParticipantTextSecondary)
                                         else -> Triple("Uczestnik", Color(0xFF202632), Color(0xFF7DD3FC))
                                     }
                                     Box(
@@ -564,10 +576,10 @@ fun EditParticipantScreen(
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF003822),
+                                checkedThumbColor = DarkButtonText,
                                 checkedTrackColor = EditParticipantAccent,
                                 uncheckedThumbColor = EditParticipantTextSecondary,
-                                uncheckedTrackColor = Color(0xFF262930)
+                                uncheckedTrackColor = SurfaceContainerHighest
                             )
                         )
                     }

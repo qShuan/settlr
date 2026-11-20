@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +97,10 @@ import com.example.settlr.ui.theme.PillBorder
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.components.mintGlow
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @Composable
 fun ProfileScreen(
@@ -228,6 +231,7 @@ fun ProfileScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Background)
+            .adaptiveContentWidth(MaxFormWidth)
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -237,8 +241,9 @@ fun ProfileScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(SettlrShapes.Card)
                     .background(CardBg)
+                    .mintGlow()
                     .padding(horizontal = 18.dp, vertical = 20.dp)
             ) {
                 // Quick "Edytuj" pill in top-right corner
@@ -460,7 +465,7 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(SettlrShapes.Card)
                         .background(CardBg)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -685,7 +690,7 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(SettlrShapes.Card)
                         .background(CardBg)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -790,7 +795,7 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(SettlrShapes.Card)
                         .background(CardBg)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -1075,7 +1080,7 @@ private fun ProfileDirectoryCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(SettlrShapes.Card)
             .background(CardBg)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),

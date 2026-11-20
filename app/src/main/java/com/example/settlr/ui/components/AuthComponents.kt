@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,6 +65,11 @@ import com.example.settlr.ui.theme.TabSelected
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.MintText
 
 enum class AuthMode {
     LOGIN,
@@ -75,7 +79,18 @@ enum class AuthMode {
 @Composable
 fun LogoBadge(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // Mint halo behind the logo, the same glow the app's hero cards use
+                val radius = 140.dp.toPx()
+                val center = Offset(size.width / 2, 38.dp.toPx())
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(MintText.copy(alpha = 0.14f), Color.Transparent), center, radius),
+                    radius = radius,
+                    center = center
+                )
+            },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
@@ -444,7 +459,7 @@ fun SecurityBanner(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF0F261E)),
+                .background(AccentGreenContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
