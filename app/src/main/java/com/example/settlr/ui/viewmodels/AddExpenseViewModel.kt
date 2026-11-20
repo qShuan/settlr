@@ -75,8 +75,8 @@ data class AddExpenseUiState(
     val amountError: String? = null,
     val payerError: String? = null,
     val splitError: String? = null,
-    /** The group's stored default split was used to pre-fill this form. */
-    val groupDefaultApplied: Boolean = false,
+    /** The group's stored default split, kept when it pre-filled this form. */
+    val groupRule: GroupSplitRule? = null,
     val saveAsGroupDefault: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
@@ -85,6 +85,21 @@ data class AddExpenseUiState(
 ) {
     val canSaveAsGroupDefault: Boolean
         get() = splitMethod.canBeGroupDefault
+
+    /** The split still matches the group's default: same method, members and per-person values. */
+    val groupDefaultApplied: Boolean
+        get() {
+            val rule = groupRule ?: return false
+            if (splitMethod != rule.method) return false
+            val selected = participants.filter { it.isSelected }
+            if (selected.map { it.userId }.toSet() != rule.values.keys.intersect(participants.map { it.userId }.toSet())) return false
+            val input: (ParticipantInput) -> String = when (rule.method) {
+                SplitMethod.PERCENT -> { p -> p.percent }
+                SplitMethod.SHARES -> { p -> p.weight }
+                else -> return true
+            }
+            return selected.all { parseDecimalInput(input(it), 2)?.compareTo(rule.values.getValue(it.userId)) == 0 }
+        }
 
     val canSubmit: Boolean
         get() = !isSaving && group != null && payerId != null && title.isNotBlank() &&
@@ -304,7 +319,7 @@ class AddExpenseViewModel(
         if (rule == null || participants.none { it.userId in rule.values }) return this
         return copy(
             splitMethod = rule.method,
-            groupDefaultApplied = true,
+            groupRule = rule,
             participants = participants.map { person ->
                 val value = rule.values[person.userId]
                 when (rule.method) {

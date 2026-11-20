@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,20 +83,23 @@ import com.example.settlr.ui.components.EditAccountEmailBottomSheet
 import com.example.settlr.ui.components.EditAccountNameBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.DangerBorder
 import com.example.settlr.ui.theme.DangerCardBg
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.PillBorder
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
+import com.example.settlr.ui.components.mintGlow
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @Composable
 fun ProfileScreen(
@@ -227,7 +229,8 @@ fun ProfileScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
+            .adaptiveContentWidth(MaxFormWidth)
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -237,8 +240,9 @@ fun ProfileScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(CardBg)
+                    .clip(SettlrShapes.Card)
+                    .background(SurfaceContainer)
+                    .mintGlow()
                     .padding(horizontal = 18.dp, vertical = 20.dp)
             ) {
                 // Quick "Edytuj" pill in top-right corner
@@ -246,7 +250,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(CardInnerBg)
+                        .background(SurfaceContainerHigh)
                         .clickable { showEditNameSheet = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -255,12 +259,12 @@ fun ProfileScreen(
                     Icon(
                         imageVector = Icons.Outlined.Edit,
                         contentDescription = "Edytuj nazwę",
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = "Edytuj",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -281,7 +285,7 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .size(86.dp)
                                 .clip(CircleShape)
-                                .background(AvatarBgDark),
+                                .background(SurfaceContainerHighest),
                             contentAlignment = Alignment.Center
                         ) {
                             if (avatarBitmap != null) {
@@ -294,7 +298,7 @@ fun ProfileScreen(
                             } else {
                                 Text(
                                     text = initials,
-                                    color = AccentGreen,
+                                    color = ElectricEmerald,
                                     fontSize = 30.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -307,7 +311,7 @@ fun ProfileScreen(
                                 .size(28.dp)
                                 .align(Alignment.BottomEnd)
                                 .clip(CircleShape)
-                                .background(AccentGreen),
+                                .background(ElectricEmerald),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isUploadingAvatar) {
@@ -336,7 +340,7 @@ fun ProfileScreen(
                     ) {
                         Text(
                             text = displayName,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -346,7 +350,7 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = "Zweryfikowany",
-                            tint = AccentGreen,
+                            tint = ElectricEmerald,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -365,12 +369,12 @@ fun ProfileScreen(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(AccentGreen)
+                                    .background(ElectricEmerald)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "KONTO ZWERYFIKOWANE",
-                                color = AccentGreen,
+                                color = ElectricEmerald,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp
@@ -385,7 +389,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -399,13 +403,13 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Email,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = emailText,
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -430,13 +434,13 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Phone,
                                 contentDescription = null,
-                                tint = if (effectiveSettings.phoneNumber.isBlank()) TextMuted else AccentGreen,
+                                tint = if (effectiveSettings.phoneNumber.isBlank()) OnSurfaceMuted else ElectricEmerald,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = phoneDisplay,
-                                color = if (effectiveSettings.phoneNumber.isBlank()) TextMuted else TextSecondary,
+                                color = if (effectiveSettings.phoneNumber.isBlank()) OnSurfaceMuted else OnSurfaceVariant,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -452,7 +456,7 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Płatności i Rozliczenia",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -460,8 +464,8 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -483,13 +487,13 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.AccountBalance,
                                         contentDescription = null,
-                                        tint = TextWhite,
+                                        tint = OnSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -497,13 +501,13 @@ fun ProfileScreen(
                                 Column {
                                     Text(
                                         text = "Numer konta do zwrotów (IBAN)",
-                                        color = TextMuted,
+                                        color = OnSurfaceMuted,
                                         fontSize = 11.sp
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
                                         text = ibanDisplay,
-                                        color = if (effectiveSettings.iban.isBlank()) TextSecondary else TextWhite,
+                                        color = if (effectiveSettings.iban.isBlank()) OnSurfaceVariant else OnSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -513,7 +517,7 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Zmień numer konta",
-                                tint = TextSecondary,
+                                tint = OnSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -544,13 +548,13 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Smartphone,
                                         contentDescription = null,
-                                        tint = TextWhite,
+                                        tint = OnSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -558,13 +562,13 @@ fun ProfileScreen(
                                 Column {
                                     Text(
                                         text = "Przelewy na telefon BLIK",
-                                        color = TextMuted,
+                                        color = OnSurfaceMuted,
                                         fontSize = 11.sp
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
                                         text = blikPhoneDisplay,
-                                        color = if (effectiveSettings.phoneNumber.isBlank()) TextSecondary else TextWhite,
+                                        color = if (effectiveSettings.phoneNumber.isBlank()) OnSurfaceVariant else OnSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -574,7 +578,7 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Zmień numer telefonu BLIK",
-                                tint = TextSecondary,
+                                tint = OnSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -605,13 +609,13 @@ fun ProfileScreen(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg),
+                                        .background(SurfaceContainerHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Paid,
                                         contentDescription = null,
-                                        tint = TextWhite,
+                                        tint = OnSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -619,13 +623,13 @@ fun ProfileScreen(
                                 Column {
                                     Text(
                                         text = "Domyślna waluta aplikacji",
-                                        color = TextMuted,
+                                        color = OnSurfaceMuted,
                                         fontSize = 11.sp
                                     )
                                     Spacer(modifier = Modifier.height(1.5.dp))
                                     Text(
                                         text = currencyDisplay,
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -635,7 +639,7 @@ fun ProfileScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = "Zmień domyślną walutę",
-                                tint = TextSecondary,
+                                tint = OnSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -649,7 +653,7 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Grupy i Znajomi",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -677,7 +681,7 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Preferencje Aplikacji",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -685,8 +689,8 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -782,7 +786,7 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Konto i bezpieczeństwo",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -790,8 +794,8 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -875,14 +879,14 @@ fun ProfileScreen(
             title = {
                 Text(
                     text = "Wylogowanie",
-                    color = TextWhite,
+                    color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
                     text = "Czy na pewno chcesz wylogować się z aplikacji Settlr?",
-                    color = TextSecondary
+                    color = OnSurfaceVariant
                 )
             },
             confirmButton = {
@@ -893,15 +897,15 @@ fun ProfileScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
                 ) {
-                    Text(text = "Wyloguj", color = TextWhite, fontWeight = FontWeight.Bold)
+                    Text(text = "Wyloguj", color = OnSurface, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) {
-                    Text(text = "Anuluj", color = TextSecondary)
+                    Text(text = "Anuluj", color = OnSurfaceVariant)
                 }
             },
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         )
     }
 
@@ -1027,13 +1031,13 @@ private fun AccountActionRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = TextWhite,
+                    tint = OnSurface,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1041,14 +1045,14 @@ private fun AccountActionRow(
             Column {
                 Text(
                     text = title,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(1.5.dp))
                 Text(
                     text = subtitle,
-                    color = TextMuted,
+                    color = OnSurfaceMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1058,7 +1062,7 @@ private fun AccountActionRow(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = title,
-            tint = TextSecondary,
+            tint = OnSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -1075,8 +1079,8 @@ private fun ProfileDirectoryCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardBg)
+            .clip(SettlrShapes.Card)
+            .background(SurfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1090,13 +1094,13 @@ private fun ProfileDirectoryCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = TextWhite,
+                    tint = OnSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1104,14 +1108,14 @@ private fun ProfileDirectoryCard(
             Column {
                 Text(
                     text = title,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(1.5.dp))
                 Text(
                     text = subtitle,
-                    color = TextMuted,
+                    color = OnSurfaceMuted,
                     fontSize = 11.sp
                 )
             }
@@ -1123,7 +1127,7 @@ private fun ProfileDirectoryCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = title,
-                tint = TextSecondary,
+                tint = OnSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1153,13 +1157,13 @@ private fun PreferenceSwitchRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = TextWhite,
+                    tint = OnSurface,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -1167,14 +1171,14 @@ private fun PreferenceSwitchRow(
             Column {
                 Text(
                     text = title,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(1.5.dp))
                 Text(
                     text = subtitle,
-                    color = TextMuted,
+                    color = OnSurfaceMuted,
                     fontSize = 11.sp
                 )
             }
@@ -1184,10 +1188,10 @@ private fun PreferenceSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = TextWhite,
-                checkedTrackColor = AccentGreen,
-                uncheckedThumbColor = TextSecondary,
-                uncheckedTrackColor = BtnDark,
+                checkedThumbColor = OnSurface,
+                checkedTrackColor = ElectricEmerald,
+                uncheckedThumbColor = OnSurfaceVariant,
+                uncheckedTrackColor = SurfaceContainerHighest,
                 uncheckedBorderColor = Color.Transparent
             )
         )

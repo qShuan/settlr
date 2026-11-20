@@ -30,7 +30,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,19 +66,20 @@ import com.example.settlr.ui.components.CountBadge
 import com.example.settlr.ui.components.PersonRowSkeleton
 import com.example.settlr.ui.components.SearchInputField
 import com.example.settlr.ui.components.SkeletonBox
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import kotlinx.coroutines.delay
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 /**
  * Friends directory combining shared-group contacts, manually added friends,
@@ -167,13 +167,13 @@ fun FriendsScreen(
 
     Scaffold(
         modifier = modifier,
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Znajomi",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -185,7 +185,7 @@ fun FriendsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Wróć",
-                            tint = TextWhite
+                            tint = OnSurface
                         )
                     }
                 },
@@ -196,7 +196,7 @@ fun FriendsScreen(
                         fontSize = 13.sp
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceBase)
             )
         }
     ) { innerPadding ->
@@ -204,6 +204,7 @@ fun FriendsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .adaptiveContentWidth()
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -212,7 +213,7 @@ fun FriendsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Znajdź lub wpisz dane kontaktu",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -240,7 +241,7 @@ fun FriendsScreen(
                             ) {
                                 Text(
                                     text = "Wyniki wyszukiwania",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -254,7 +255,7 @@ fun FriendsScreen(
                                 } else {
                                     Text(
                                         text = countLabel,
-                                        color = AccentGreen,
+                                        color = ElectricEmerald,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.5.sp
@@ -274,7 +275,7 @@ fun FriendsScreen(
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -284,7 +285,7 @@ fun FriendsScreen(
                                         ) {
                                             Text(
                                                 text = remoteSearchError!!,
-                                                color = TextMuted,
+                                                color = OnSurfaceMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = TextAlign.Center
                                             )
@@ -295,7 +296,7 @@ fun FriendsScreen(
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(16.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardBg)
+                                        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -305,7 +306,7 @@ fun FriendsScreen(
                                         ) {
                                             Text(
                                                 text = "Brak pasujących użytkowników w bazie",
-                                                color = TextMuted,
+                                                color = OnSurfaceMuted,
                                                 fontSize = 12.sp,
                                                 textAlign = TextAlign.Center
                                             )
@@ -318,7 +319,7 @@ fun FriendsScreen(
                                             Card(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(16.dp),
-                                                colors = CardDefaults.cardColors(containerColor = CardBg)
+                                                colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
                                             ) {
                                                 SearchUserResultRow(
                                                     user = user,
@@ -346,7 +347,7 @@ fun FriendsScreen(
                 item {
                     Text(
                         text = if (showRemoteSearch) "Twoi znajomi (${filteredFriends.size})" else "Twoi znajomi",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp)
@@ -370,14 +371,14 @@ fun FriendsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(CardBg)
+                                .clip(SettlrShapes.Card)
+                                .background(SurfaceContainer)
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "Brak znajomych pasujących do „$searchQuery”",
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )
@@ -399,11 +400,11 @@ fun FriendsScreen(
     selectedFriend?.let { friend ->
         AlertDialog(
             onDismissRequest = { selectedFriend = null },
-            containerColor = CardBg,
+            containerColor = SurfaceContainer,
             title = {
                 Text(
                     text = friend.name,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -412,20 +413,20 @@ fun FriendsScreen(
                     if (friend.detail.isNotBlank()) {
                         Text(
                             text = friend.detail,
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 13.sp
                         )
                     }
                     if (friend.sharedGroups.isEmpty()) {
                         Text(
                             text = "Brak wspólnych grup — dodano do listy znajomych.",
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 13.sp
                         )
                     } else {
                         Text(
                             text = "Wspólne grupy (${friend.sharedGroups.size}):",
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -435,7 +436,7 @@ fun FriendsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(CardInnerBg)
+                                        .background(SurfaceContainerHigh)
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -451,7 +452,7 @@ fun FriendsScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = group.groupName,
-                                            color = TextWhite,
+                                            color = OnSurface,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -460,7 +461,7 @@ fun FriendsScreen(
                                     }
                                     Text(
                                         text = group.currency,
-                                        color = AccentGreen,
+                                        color = ElectricEmerald,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -472,7 +473,7 @@ fun FriendsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { selectedFriend = null }) {
-                    Text(text = "Zamknij", color = AccentGreen, fontWeight = FontWeight.Bold)
+                    Text(text = "Zamknij", color = ElectricEmerald, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = if (friend.isManuallyAdded) {
@@ -523,12 +524,12 @@ private fun SearchUserResultRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(AvatarBgDark),
+                        .background(SurfaceContainerHighest),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = user.initials,
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -539,7 +540,7 @@ private fun SearchUserResultRow(
                 Column {
                     Text(
                         text = user.bestName,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -549,7 +550,7 @@ private fun SearchUserResultRow(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = user.detail,
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -563,7 +564,7 @@ private fun SearchUserResultRow(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isAlreadyFriend) AccentGreenContainer else BtnDark)
+                    .background(if (isAlreadyFriend) AccentGreenContainer else SurfaceContainerHighest)
                     .clickable(enabled = !isAlreadyFriend, onClick = onAddClick)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
@@ -571,13 +572,13 @@ private fun SearchUserResultRow(
                     Icon(
                         imageVector = if (isAlreadyFriend) Icons.Default.Check else Icons.Outlined.PersonAdd,
                         contentDescription = null,
-                        tint = if (isAlreadyFriend) AccentGreen else TextWhite,
+                        tint = if (isAlreadyFriend) ElectricEmerald else OnSurface,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (isAlreadyFriend) "Dodano" else "Dodaj",
-                        color = if (isAlreadyFriend) AccentGreen else TextWhite,
+                        color = if (isAlreadyFriend) ElectricEmerald else OnSurface,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -603,8 +604,8 @@ private fun FriendRowCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(CardBg)
+            .clip(SettlrShapes.Card)
+            .background(SurfaceContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -613,12 +614,12 @@ private fun FriendRowCard(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(AvatarBgDark),
+                .background(SurfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = friend.initials,
-                color = AccentGreen,
+                color = ElectricEmerald,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -632,7 +633,7 @@ private fun FriendRowCard(
         ) {
             Text(
                 text = friend.name,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -641,7 +642,7 @@ private fun FriendRowCard(
             if (friend.detail.isNotBlank()) {
                 Text(
                     text = friend.detail,
-                    color = TextMuted,
+                    color = OnSurfaceMuted,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -649,7 +650,7 @@ private fun FriendRowCard(
             }
             Text(
                 text = subtitle,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -661,7 +662,7 @@ private fun FriendRowCard(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "Szczegóły znajomego",
-            tint = TextSecondary,
+            tint = OnSurfaceVariant,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -674,8 +675,8 @@ private fun EmptyFriendsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardBg)
+            .clip(SettlrShapes.Card)
+            .background(SurfaceContainer)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -690,20 +691,20 @@ private fun EmptyFriendsCard(
             Icon(
                 imageVector = Icons.Outlined.Group,
                 contentDescription = null,
-                tint = AccentGreen,
+                tint = ElectricEmerald,
                 modifier = Modifier.size(26.dp)
             )
         }
         Text(
             text = "Brak znajomych",
-            color = TextWhite,
+            color = OnSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Text(
             text = "Wpisz imię, nick lub e-mail powyżej, aby dodać znajomych, albo dołącz do wspólnej grupy.",
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 13.sp,
             textAlign = TextAlign.Center
         )
@@ -711,8 +712,8 @@ private fun EmptyFriendsCard(
         Button(
             onClick = onBrowseGroupsClick,
             colors = ButtonDefaults.buttonColors(
-                containerColor = AccentGreen,
-                contentColor = DarkBtnText
+                containerColor = ElectricEmerald,
+                contentColor = DarkButtonText
             ),
             shape = RoundedCornerShape(999.dp)
         ) {

@@ -45,17 +45,16 @@ import com.example.settlr.data.model.outgoingPendingCents
 import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatMoney
-import com.example.settlr.ui.theme.AccentGreen
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.DividerDark
 import com.example.settlr.ui.theme.ExpenseRed
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 
 /**
  * Person card when user is in debt.
@@ -78,7 +77,7 @@ internal fun CreditorPersonCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onToggleExpand),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             // Header Row: Avatar, Name, Total debt amount
@@ -95,12 +94,12 @@ internal fun CreditorPersonCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(AvatarBgDark),
+                            .background(SurfaceContainerHighest),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = person.initials,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -111,7 +110,7 @@ internal fun CreditorPersonCard(
                     Column {
                         Text(
                             text = person.name,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -123,7 +122,7 @@ internal fun CreditorPersonCard(
                         }
                         Text(
                             text = subtitle,
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 12.sp
                         )
                     }
@@ -139,7 +138,7 @@ internal fun CreditorPersonCard(
                         )
                         Text(
                             text = "grupowe",
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 11.sp
                         )
                     }
@@ -149,7 +148,7 @@ internal fun CreditorPersonCard(
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (isExpanded) "Zwiń" else "Rozwiń grupy",
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -169,7 +168,7 @@ internal fun CreditorPersonCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp
                 )
             }
@@ -190,7 +189,7 @@ internal fun CreditorPersonCard(
 
                     Text(
                         text = "Z jakich grup masz dług:",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(vertical = 2.dp)
@@ -200,9 +199,9 @@ internal fun CreditorPersonCard(
                         val isPositive = breakdown.amountCents > 0L
                         val isNegative = breakdown.amountCents < 0L
                         val amountColor = when {
-                            isPositive -> AccentGreen
+                            isPositive -> ElectricEmerald
                             isNegative -> ExpenseRed
-                            else -> TextWhite
+                            else -> OnSurface
                         }
                         val amountText = when {
                             isPositive -> "+${formatMoney(breakdown.amountCents, breakdown.currency)}"
@@ -213,7 +212,7 @@ internal fun CreditorPersonCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(CardInnerBg)
+                                .background(SurfaceContainerHigh)
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -226,7 +225,7 @@ internal fun CreditorPersonCard(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = breakdown.groupName,
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -247,7 +246,7 @@ internal fun CreditorPersonCard(
                     Button(
                         onClick = onSettleClick,
                         enabled = canSettle,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -255,7 +254,7 @@ internal fun CreditorPersonCard(
                     ) {
                         Text(
                             text = if (canSettle) "Ureguluj" else "Spłata czeka na zatwierdzenie",
-                            color = DarkBtnText,
+                            color = DarkButtonText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -286,7 +285,7 @@ internal fun DebtorPersonCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onToggleExpand),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             // Header Row: Avatar, Name, Amount
@@ -303,12 +302,12 @@ internal fun DebtorPersonCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(AvatarBgDark),
+                            .background(SurfaceContainerHighest),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = person.initials,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -319,7 +318,7 @@ internal fun DebtorPersonCard(
                     Column {
                         Text(
                             text = person.name,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -334,7 +333,7 @@ internal fun DebtorPersonCard(
                         }
                         Text(
                             text = subtitle,
-                            color = if (hasPending) AccentGreen else TextSecondary,
+                            color = if (hasPending) ElectricEmerald else OnSurfaceVariant,
                             fontSize = 12.sp,
                             fontWeight = if (hasPending) FontWeight.Medium else FontWeight.Normal
                         )
@@ -356,7 +355,7 @@ internal fun DebtorPersonCard(
                         } else {
                             formatMoney(displayCents, person.currency)
                         }
-                        val totalColor = if (displayCents >= 0L) AccentGreen else ExpenseRed
+                        val totalColor = if (displayCents >= 0L) ElectricEmerald else ExpenseRed
 
                         Text(
                             text = formattedTotal,
@@ -366,7 +365,7 @@ internal fun DebtorPersonCard(
                         )
                         Text(
                             text = if (pendingList.isNotEmpty()) "Do zatwierdzenia" else "Oczekuje",
-                            color = TextMuted,
+                            color = OnSurfaceMuted,
                             fontSize = 11.sp
                         )
                     }
@@ -376,7 +375,7 @@ internal fun DebtorPersonCard(
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = if (isExpanded) "Zwiń" else "Rozwiń grupy",
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -406,7 +405,7 @@ internal fun DebtorPersonCard(
 
                     Text(
                         text = "Z jakich grup należności:",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(vertical = 2.dp)
@@ -416,9 +415,9 @@ internal fun DebtorPersonCard(
                         val isPositive = breakdown.amountCents > 0L
                         val isNegative = breakdown.amountCents < 0L
                         val amountColor = when {
-                            isPositive -> AccentGreen
+                            isPositive -> ElectricEmerald
                             isNegative -> ExpenseRed
-                            else -> TextWhite
+                            else -> OnSurface
                         }
                         val amountText = when {
                             isPositive -> "+${formatMoney(breakdown.amountCents, breakdown.currency)}"
@@ -429,7 +428,7 @@ internal fun DebtorPersonCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(CardInnerBg)
+                                .background(SurfaceContainerHigh)
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -442,7 +441,7 @@ internal fun DebtorPersonCard(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = breakdown.groupName,
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -463,7 +462,7 @@ internal fun DebtorPersonCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(BtnDark.copy(alpha = 0.6f))
+                                    .background(SurfaceContainerHighest.copy(alpha = 0.6f))
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -471,13 +470,13 @@ internal fun DebtorPersonCard(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Wysłano przypomnienie",
-                                        color = TextSecondary,
+                                        color = OnSurfaceVariant,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -486,7 +485,7 @@ internal fun DebtorPersonCard(
                         } else {
                             Button(
                                 onClick = onRemindClick,
-                                colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                                colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
                                 shape = RoundedCornerShape(999.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -495,13 +494,13 @@ internal fun DebtorPersonCard(
                                 Icon(
                                     imageVector = Icons.Outlined.Notifications,
                                     contentDescription = null,
-                                    tint = AccentGreen,
+                                    tint = ElectricEmerald,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "Przypomnij (W przygotowaniu)",
-                                    color = TextWhite,
+                                    color = OnSurface,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
                                 )
@@ -535,14 +534,14 @@ private fun PendingApprovalBanners(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CardInnerBg)
+                    .background(SurfaceContainerHigh)
                     .padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Outlined.Payments,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -551,7 +550,7 @@ private fun PendingApprovalBanners(
                     val formattedPendingAmount = formatMoney(decimalToCents(pending.amount), pendingCurrency)
                     Text(
                         text = "${person.name} oznaczył(a) oddanie $formattedPendingAmount ($methodNote)",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 12.sp
                     )
                 }
@@ -565,7 +564,7 @@ private fun PendingApprovalBanners(
                     Button(
                         onClick = { onApproveSettlement(pending.id) },
                         enabled = !isProcessing,
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .weight(1.3f)
@@ -574,13 +573,13 @@ private fun PendingApprovalBanners(
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = DarkBtnText,
+                            tint = DarkButtonText,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Zatwierdź odbiór",
-                            color = DarkBtnText,
+                            color = DarkButtonText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
@@ -589,7 +588,7 @@ private fun PendingApprovalBanners(
                     Button(
                         onClick = { onRejectSettlement(pending.id) },
                         enabled = !isProcessing,
-                        colors = ButtonDefaults.buttonColors(containerColor = BtnDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -597,7 +596,7 @@ private fun PendingApprovalBanners(
                     ) {
                         Text(
                             text = "Odrzuć",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontWeight = FontWeight.Medium,
                             fontSize = 12.sp
                         )

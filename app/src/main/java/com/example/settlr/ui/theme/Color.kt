@@ -2,13 +2,15 @@ package com.example.settlr.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+// The whole app follows the "Dodaj Wydatek" (Figma) palette: a near-black base, layered
+// containers that get lighter the deeper they nest, and mint accents.
+
 // Primary brand colors & positive balance (Electric Emerald)
 val ElectricEmerald = Color(0xFF00E599)
-val EmeraldDark = Color(0xFF008C784)
-val Mint = ElectricEmerald
 val MintPressed = Color(0xFF00C782)
 val MintGlow = Color(0x3300E599)
-val AccentGreen = ElectricEmerald
+val MintText = Color(0xFF6DFFBA)
+val MintGlowSecondary = Color(0xFF51E1A5)
 val AccentGreenContainer = Color(0xFF0F261E)
 
 // Statuses & Debts
@@ -22,63 +24,31 @@ val DangerRedBtn = Color(0xFFA6131F)
 val DangerCardBg = Color(0xFF201014)
 val DangerBorder = Color(0xFF4A1E24)
 
-// Surface Layers (Surfaces Dark Mode)
-val SurfaceLowest = Color(0xFF0C0E12)
+// Surface layers, from the screen background up to inputs nested inside cards
 val SurfaceBase = Color(0xFF111317)
-val CardSheet = Color(0xFF22252C)
-val CardBackgroundElevated = Color(0xFF1A1C22)
-val CardInnerBg = Color(0xFF131418)
-val CardBg = CardBackgroundElevated
+val SurfaceContainer = Color(0xFF1A1C20)
+val SurfaceContainerHigh = Color(0xFF1E2024)
+val SurfaceContainerHighest = Color(0xFF282A2E)
 
-// Buttons, Badges & Containers
-val BtnDark = Color(0xFF262930)
-val AvatarBgDark = Color(0xFF2C323B)
-val PillBackground = Color(0xFF181B21)
-val PillBorder = Color(0xFF252A34)
-val ChipUnselected = Color(0xFF22262E)
-val ChipBorder = Color(0xFF2F3540)
+// Text
+val OnSurface = Color(0xFFE2E2E8)
+val OnSurfaceVariant = Color(0xFFBACBBE)
+val OnSurfaceMuted = Color(0xFF849588)
+val DarkButtonText = Color(0xFF003822)
 
 // Member Avatar Backgrounds
 val MemberAvatarYou = Color(0xFF0F3B2E)
 val MemberAvatarNegative = Color(0xFF3E1B24)
 val MemberAvatarNeutral = Color(0xFF232B38)
 
-// Legacy alias mapping for theme consistency
-val Background = SurfaceLowest
-val CardBackground = CardSheet
-val InputBackground = SurfaceBase
 val Border = Color(0xFF2B2F38)
 val BorderFocused = ElectricEmerald
 
-// Segmented pill colors
-val TabContainer = SurfaceBase
-val TabSelected = CardSheet
-
-// Add expense screen (Figma "Dodaj Wydatek")
-val SurfaceContainer = Color(0xFF1A1C20)
-val SurfaceContainerHigh = Color(0xFF1E2024)
-val SurfaceContainerHighest = Color(0xFF282A2E)
-val OnSurface = Color(0xFFE2E2E8)
-val OnSurfaceVariant = Color(0xFFBACBBE)
-val MintText = Color(0xFF6DFFBA)
-
-// Text colors
-val TextWhite = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
-val DarkButtonText = Color(0xFF003822)
-val DarkBtnText = DarkButtonText
-
-// Backward compatibility
-val Purple80 = Mint
-val PurpleGrey80 = TextSecondary
-val Pink80 = CardBackground
-val Purple40 = Mint
-val PurpleGrey40 = TextSecondary
-val Pink40 = CardBackground
+// Fixed lines and dividers
+val PillBorder = Color(0xFF2A2D33)
+val ChipBorder = Color(0xFF30333A)
+val DividerDark = Color(0xFF26292E)
 
 // Settlements theme colors
 val BadgeGreenBg = Color(0xFF162520)
 val BadgeRedBg = Color(0xFF2D1619)
-val DividerDark = Color(0xFF252932)
-val CardSurface = Color(0xFF1B1D22)

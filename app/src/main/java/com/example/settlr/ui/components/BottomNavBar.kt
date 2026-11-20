@@ -38,7 +38,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.asPaddingValues
 import com.example.settlr.R
 import com.example.settlr.ui.theme.AppTheme
-import com.example.settlr.ui.theme.Mint
+import com.example.settlr.ui.theme.ElectricEmerald
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.SurfaceContainer
 
 enum class NavDestination(val label: String, @DrawableRes val icon: Int) {
     GROUPS("Grupy", R.drawable.ic_nav_groups),
@@ -48,7 +55,7 @@ enum class NavDestination(val label: String, @DrawableRes val icon: Int) {
 }
 
 private val NavBackground = Color(0xE61A1C20)
-private val NavInactive = Color(0xFFBACBBE)
+private val NavInactive = OnSurfaceVariant
 private val AddIconColor = Color(0xFF00613E)
 private val BarHeight = 64.dp
 private val FabSize = 56.dp
@@ -103,6 +110,53 @@ fun BottomNavBar(
     }
 }
 
+/**
+ * Side navigation for tablets and landscape: the same destinations as [BottomNavBar],
+ * with the add-expense button on top where the thumb and eye land first.
+ */
+@Composable
+fun SettlrNavigationRail(
+    selected: NavDestination,
+    onDestinationSelected: (NavDestination) -> Unit,
+    onAddExpenseClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    NavigationRail(
+        modifier = modifier,
+        containerColor = SurfaceContainer,
+        header = {
+            AddExpenseButton(onClick = onAddExpenseClick, modifier = Modifier.padding(vertical = 12.dp))
+        }
+    ) {
+        Spacer(Modifier.weight(1f))
+        NavDestination.entries.forEach { destination ->
+            NavigationRailItem(
+                selected = destination == selected,
+                onClick = { onDestinationSelected(destination) },
+                icon = { Icon(painter = painterResource(destination.icon), contentDescription = null) },
+                label = {
+                    Text(
+                        destination.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.44.sp,
+                        maxLines = 1
+                    )
+                },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = ElectricEmerald,
+                    selectedTextColor = ElectricEmerald,
+                    indicatorColor = ElectricEmerald.copy(alpha = 0.15f),
+                    unselectedIconColor = NavInactive,
+                    unselectedTextColor = NavInactive
+                ),
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
 @Composable
 private fun RowScope.NavItem(
     destination: NavDestination,
@@ -110,7 +164,7 @@ private fun RowScope.NavItem(
     onSelected: (NavDestination) -> Unit
 ) {
     val isSelected = destination == selected
-    val color = if (isSelected) Mint else NavInactive
+    val color = if (isSelected) ElectricEmerald else NavInactive
 
     Column(
         modifier = Modifier
@@ -130,7 +184,7 @@ private fun RowScope.NavItem(
                 .width(48.dp)
                 .height(28.dp)
                 .background(
-                    color = if (isSelected) Mint.copy(alpha = 0.15f) else Color.Transparent,
+                    color = if (isSelected) ElectricEmerald.copy(alpha = 0.15f) else Color.Transparent,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -149,7 +203,9 @@ private fun RowScope.NavItem(
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.44.sp,
             maxLines = 1,
-            modifier = Modifier.padding(top = 2.dp)
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp)
         )
     }
 }
@@ -162,10 +218,10 @@ private fun AddExpenseButton(onClick: () -> Unit, modifier: Modifier = Modifier)
             .shadow(
                 elevation = 10.dp,
                 shape = CircleShape,
-                ambientColor = Mint.copy(alpha = 0.35f),
-                spotColor = Mint.copy(alpha = 0.35f)
+                ambientColor = ElectricEmerald.copy(alpha = 0.35f),
+                spotColor = ElectricEmerald.copy(alpha = 0.35f)
             )
-            .background(Mint, CircleShape)
+            .background(ElectricEmerald, CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

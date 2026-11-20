@@ -24,8 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,12 +36,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -56,17 +54,21 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.ui.components.QuickPersonItem
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.AvatarBgDark
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.PillBorder
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import java.util.Locale
+import com.example.settlr.ui.components.mintGlow
+import com.example.settlr.ui.theme.MaxFormWidth
+import com.example.settlr.ui.theme.SettlrShapes
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,10 +81,10 @@ fun QuickExpenseScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
 
-    var amountInput by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var paidByMe by remember { mutableStateOf(true) }
-    var splitHalf by remember { mutableStateOf(true) }
+    var amountInput by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var paidByMe by rememberSaveable { mutableStateOf(true) }
+    var splitHalf by rememberSaveable { mutableStateOf(true) }
 
     val currency = profileSettings.defaultCurrency.ifBlank { "PLN" }
     val parsedAmount = amountInput.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -105,13 +107,13 @@ fun QuickExpenseScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Background,
+        containerColor = SurfaceBase,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Szybki wydatek 1-na-1",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -121,11 +123,11 @@ fun QuickExpenseScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Wróć",
-                            tint = TextWhite
+                            tint = OnSurface
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceBase)
             )
         }
     ) { padding ->
@@ -133,6 +135,7 @@ fun QuickExpenseScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .adaptiveContentWidth(MaxFormWidth)
                 .padding(horizontal = 16.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -142,8 +145,9 @@ fun QuickExpenseScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
+                        .mintGlow()
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -151,12 +155,12 @@ fun QuickExpenseScreen(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(AvatarBgDark),
+                            .background(SurfaceContainerHighest),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = person.initial,
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -167,7 +171,7 @@ fun QuickExpenseScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = person.name,
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -182,7 +186,7 @@ fun QuickExpenseScreen(
                         ) {
                             Text(
                                 text = person.balanceText,
-                                color = AccentGreen,
+                                color = ElectricEmerald,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -196,14 +200,14 @@ fun QuickExpenseScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "Szczegóły wydatku",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -215,8 +219,8 @@ fun QuickExpenseScreen(
                                 amountInput = raw
                             }
                         },
-                        label = { Text("Kwota ($currency)", color = TextSecondary) },
-                        placeholder = { Text("0.00", color = TextMuted) },
+                        label = { Text("Kwota ($currency)", color = OnSurfaceVariant) },
+                        placeholder = { Text("0.00", color = OnSurfaceMuted) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
@@ -227,8 +231,8 @@ fun QuickExpenseScreen(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("Za co?", color = TextSecondary) },
-                        placeholder = { Text("np. Kawa, obiad, przejazd", color = TextMuted) },
+                        label = { Text("Za co?", color = OnSurfaceVariant) },
+                        placeholder = { Text("np. Kawa, obiad, przejazd", color = OnSurfaceMuted) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         colors = quickExpenseFieldColors(),
@@ -237,7 +241,7 @@ fun QuickExpenseScreen(
 
                     Text(
                         text = "Kto płacił?",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -261,7 +265,7 @@ fun QuickExpenseScreen(
 
                     Text(
                         text = "Podział kwoty",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -287,7 +291,7 @@ fun QuickExpenseScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .padding(14.dp)
                     ) {
                         val summaryText = when {
@@ -297,7 +301,7 @@ fun QuickExpenseScreen(
                         }
                         Text(
                             text = summaryText,
-                            color = if (parsedAmount > 0.0) AccentGreen else TextMuted,
+                            color = if (parsedAmount > 0.0) ElectricEmerald else OnSurfaceMuted,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -310,20 +314,20 @@ fun QuickExpenseScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardBg)
+                        .clip(SettlrShapes.Card)
+                        .background(SurfaceContainer)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "Dane do przelewu i BLIK",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Skopiuj numer konta lub numer telefonu do przelewu BLIK.",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 12.sp
                     )
 
@@ -365,14 +369,14 @@ private fun QuickOptionChip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) AccentGreenContainer else CardInnerBg)
+            .background(if (selected) AccentGreenContainer else SurfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (selected) AccentGreen else TextSecondary,
+            color = if (selected) ElectricEmerald else OnSurfaceVariant,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -402,13 +406,13 @@ private fun CopyablePaymentRow(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CardInnerBg),
+                    .background(SurfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (canCopy) AccentGreen else TextMuted,
+                    tint = if (canCopy) ElectricEmerald else OnSurfaceMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -416,13 +420,13 @@ private fun CopyablePaymentRow(
             Column {
                 Text(
                     text = label,
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 11.sp
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = valueText,
-                    color = if (canCopy) TextWhite else TextMuted,
+                    color = if (canCopy) OnSurface else OnSurfaceMuted,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -445,12 +449,12 @@ private fun CopyablePaymentRow(
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = "Kopiuj",
-                    tint = AccentGreen,
+                    tint = ElectricEmerald,
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = "Kopiuj",
-                    color = AccentGreen,
+                    color = ElectricEmerald,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -461,12 +465,12 @@ private fun CopyablePaymentRow(
 
 @Composable
 private fun quickExpenseFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = TextWhite,
-    unfocusedTextColor = TextWhite,
-    focusedContainerColor = CardInnerBg,
-    unfocusedContainerColor = CardInnerBg,
-    focusedBorderColor = AccentGreen,
+    focusedTextColor = OnSurface,
+    unfocusedTextColor = OnSurface,
+    focusedContainerColor = SurfaceContainerHigh,
+    unfocusedContainerColor = SurfaceContainerHigh,
+    focusedBorderColor = ElectricEmerald,
     unfocusedBorderColor = PillBorder,
-    cursorColor = AccentGreen
+    cursorColor = ElectricEmerald
 )
 

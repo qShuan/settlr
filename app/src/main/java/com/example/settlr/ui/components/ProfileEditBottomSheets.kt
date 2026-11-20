@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -48,18 +47,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.model.SUPPORTED_CURRENCIES
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
+import com.example.settlr.ui.theme.Border
+import com.example.settlr.ui.theme.ChipBorder
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.SurfaceContainerHighest
 
-private val SheetBg = Color(0xFF16181D)
-private val InputBg = Color(0xFF111216)
-private val InputBorder = Color(0xFF242730)
+private val SheetBg = SurfaceContainer
+private val InputBg = SurfaceContainerHigh
+private val InputBorder = Border
 
 /** Tells the user who can see their phone number / IBAN (shared with group members in Supabase). */
 @Composable
@@ -67,7 +70,7 @@ private fun PaymentDetailsVisibilityNote() {
     Spacer(modifier = Modifier.height(10.dp))
     Text(
         text = "Numer będzie widoczny dla członków Twoich grup, żeby mogli oddać Ci pieniądze. Możesz go usunąć w każdej chwili.",
-        color = TextSecondary,
+        color = OnSurfaceVariant,
         fontSize = 12.sp
     )
 }
@@ -211,10 +214,10 @@ fun DefaultCurrencyBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) AccentGreenContainer else CardBg)
+                        .background(if (isSelected) AccentGreenContainer else SurfaceContainer)
                         .border(
                             width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) AccentGreen else InputBorder,
+                            color = if (isSelected) ElectricEmerald else InputBorder,
                             shape = RoundedCornerShape(16.dp)
                         )
                         .clickable { onSelectCurrency(option.code) }
@@ -227,12 +230,12 @@ fun DefaultCurrencyBottomSheet(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) AccentGreen.copy(alpha = 0.2f) else InputBg),
+                                .background(if (isSelected) ElectricEmerald.copy(alpha = 0.2f) else InputBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = option.symbol,
-                                color = if (isSelected) AccentGreen else TextWhite,
+                                color = if (isSelected) ElectricEmerald else OnSurface,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -241,13 +244,13 @@ fun DefaultCurrencyBottomSheet(
                         Column {
                             Text(
                                 text = option.code,
-                                color = TextWhite,
+                                color = OnSurface,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = UserProfilePreferences.currencyFullLabel(option.code),
-                                color = TextSecondary,
+                                color = OnSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
@@ -258,13 +261,13 @@ fun DefaultCurrencyBottomSheet(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(AccentGreen),
+                                .background(ElectricEmerald),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Wybrana waluta",
-                                tint = DarkBtnText,
+                                tint = DarkButtonText,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -301,7 +304,7 @@ private fun ProfileModalBottomSheet(
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF383C46))
+                        .background(ChipBorder)
                 )
             }
         },
@@ -324,14 +327,14 @@ private fun ProfileModalBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = subtitle,
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 13.sp
                     )
                 }
@@ -342,14 +345,14 @@ private fun ProfileModalBottomSheet(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF22252C))
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onDismissRequest),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Zamknij",
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -373,7 +376,7 @@ private fun ProfileSheetInput(
 ) {
     Text(
         text = label,
-        color = TextMuted,
+        color = OnSurfaceMuted,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.5.sp
@@ -396,8 +399,8 @@ private fun ProfileSheetInput(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            textStyle = TextStyle(color = TextWhite, fontSize = 15.sp),
-            cursorBrush = SolidColor(AccentGreen),
+            textStyle = TextStyle(color = OnSurface, fontSize = 15.sp),
+            cursorBrush = SolidColor(ElectricEmerald),
             singleLine = true,
             keyboardOptions = keyboardOptions,
             modifier = Modifier.fillMaxWidth(),
@@ -405,7 +408,7 @@ private fun ProfileSheetInput(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        color = TextMuted,
+                        color = OnSurfaceMuted,
                         fontSize = 15.sp
                     )
                 }
@@ -433,14 +436,14 @@ private fun ProfileSheetPrimaryButton(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            .background(AccentGreen)
+            .background(ElectricEmerald)
             .clickable(onClick = onClick)
             .padding(vertical = 15.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = DarkBtnText,
+            color = DarkButtonText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold
         )

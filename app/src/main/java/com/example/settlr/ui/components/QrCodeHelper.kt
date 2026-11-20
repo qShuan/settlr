@@ -64,22 +64,23 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.buildGroupInviteMessage
 import com.example.settlr.data.model.inviteCode
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.PillBorder
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.example.settlr.ui.theme.SurfaceBase
 
 /**
  * Generates a real monochrome QR code Bitmap using ZXing.
@@ -165,7 +166,7 @@ fun GroupQrCodeDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Kod QR grupy",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -174,14 +175,14 @@ fun GroupQrCodeDialog(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(BtnDark)
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onDismissRequest),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Zamknij",
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -194,7 +195,7 @@ fun GroupQrCodeDialog(
             ) {
                 Text(
                     text = group.groupName,
-                    color = TextWhite,
+                    color = OnSurface,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
@@ -206,7 +207,7 @@ fun GroupQrCodeDialog(
                     } else {
                         "Kod zaproszenia jest nieaktywny"
                     },
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 )
@@ -218,7 +219,7 @@ fun GroupQrCodeDialog(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(AccentGreenContainer)
-                        .border(1.dp, AccentGreen.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                        .border(1.dp, ElectricEmerald.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Row(
@@ -229,13 +230,13 @@ fun GroupQrCodeDialog(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(AccentGreen)
+                                .background(ElectricEmerald)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         val countLabel = if (group.memberCount == 1) "1 uczestnik w grupie" else "${group.memberCount} uczestników w grupie"
                         Text(
                             text = countLabel,
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -267,7 +268,7 @@ fun GroupQrCodeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
@@ -278,7 +279,7 @@ fun GroupQrCodeDialog(
                         ) {
                             Text(
                                 text = inviteCode,
-                                color = AccentGreen,
+                                color = ElectricEmerald,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -289,7 +290,7 @@ fun GroupQrCodeDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(BtnDark)
+                                    .background(SurfaceContainerHighest)
                                     .clickable {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("Kod zaproszenia Settlr", inviteCode))
@@ -301,13 +302,13 @@ fun GroupQrCodeDialog(
                                     Icon(
                                         imageVector = Icons.Outlined.ContentCopy,
                                         contentDescription = null,
-                                        tint = AccentGreen,
+                                        tint = ElectricEmerald,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "Kopiuj",
-                                        color = TextWhite,
+                                        color = OnSurface,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -332,8 +333,8 @@ fun GroupQrCodeDialog(
                             context.startActivity(Intent.createChooser(sendIntent, "Zaproś do grupy"))
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BtnDark,
-                            contentColor = TextWhite
+                            containerColor = SurfaceContainerHighest,
+                            contentColor = OnSurface
                         ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -341,7 +342,7 @@ fun GroupQrCodeDialog(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = null,
-                            tint = AccentGreen,
+                            tint = ElectricEmerald,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -356,14 +357,14 @@ fun GroupQrCodeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(CardInnerBg)
+                            .background(SurfaceContainerHigh)
                             .border(1.dp, PillBorder, RoundedCornerShape(14.dp))
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Kod zaproszenia został unieważniony. Wygeneruj nowy kod w ustawieniach grupy.",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center
                         )
@@ -373,10 +374,10 @@ fun GroupQrCodeDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismissRequest) {
-                Text(text = "Zamknij", color = AccentGreen, fontWeight = FontWeight.Bold)
+                Text(text = "Zamknij", color = ElectricEmerald, fontWeight = FontWeight.Bold)
             }
         },
-        containerColor = CardBg
+        containerColor = SurfaceContainer
     )
 }
 
@@ -470,13 +471,13 @@ fun JoinGroupQrDialog(
                     Icon(
                         imageVector = Icons.Outlined.QrCodeScanner,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Dołącz przez kod QR",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -485,14 +486,14 @@ fun JoinGroupQrDialog(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(BtnDark)
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onDismissRequest),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Zamknij",
-                        tint = TextSecondary,
+                        tint = OnSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -508,8 +509,8 @@ fun JoinGroupQrDialog(
                     modifier = Modifier
                         .size(200.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF0F1115))
-                        .border(2.dp, AccentGreen, RoundedCornerShape(20.dp))
+                        .background(SurfaceBase)
+                        .border(2.dp, ElectricEmerald, RoundedCornerShape(20.dp))
                         .clickable { launchCamera() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -520,7 +521,7 @@ fun JoinGroupQrDialog(
                             .height(2.dp)
                             .align(Alignment.TopCenter)
                             .padding(top = (scanLineOffset * 180).dp)
-                            .background(AccentGreen)
+                            .background(ElectricEmerald)
                     )
 
                     Column(
@@ -530,13 +531,13 @@ fun JoinGroupQrDialog(
                         Icon(
                             imageVector = Icons.Outlined.PhotoCamera,
                             contentDescription = "Uruchom aparat",
-                            tint = AccentGreen,
+                            tint = ElectricEmerald,
                             modifier = Modifier.size(52.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Dotknij, aby włączyć aparat",
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -544,7 +545,7 @@ fun JoinGroupQrDialog(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Google Code Scanner",
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -557,8 +558,8 @@ fun JoinGroupQrDialog(
                 Button(
                     onClick = { launchCamera() },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = BtnDark,
-                        contentColor = TextWhite
+                        containerColor = SurfaceContainerHighest,
+                        contentColor = OnSurface
                     ),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -566,7 +567,7 @@ fun JoinGroupQrDialog(
                     Icon(
                         imageVector = Icons.Outlined.PhotoCamera,
                         contentDescription = null,
-                        tint = AccentGreen,
+                        tint = ElectricEmerald,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -582,7 +583,7 @@ fun JoinGroupQrDialog(
                 // Manual input or paste
                 Text(
                     text = "Wpisz lub wklej kod zaproszenia grupy:",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.Start)
                 )
@@ -594,7 +595,7 @@ fun JoinGroupQrDialog(
                         .fillMaxWidth()
                         .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CardInnerBg)
+                        .background(SurfaceContainerHigh)
                         .border(1.dp, PillBorder, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart
@@ -605,11 +606,11 @@ fun JoinGroupQrDialog(
                             inputCode = it
                         },
                         textStyle = TextStyle(
-                            color = TextWhite,
+                            color = OnSurface,
                             fontSize = 13.sp,
                             lineHeight = 18.sp
                         ),
-                        cursorBrush = SolidColor(AccentGreen),
+                        cursorBrush = SolidColor(ElectricEmerald),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         decorationBox = { innerTextField ->
@@ -620,7 +621,7 @@ fun JoinGroupQrDialog(
                                 if (inputCode.isEmpty()) {
                                     Text(
                                         text = "np. K9M2P4Q7X8Z3",
-                                        color = TextMuted,
+                                        color = OnSurfaceMuted,
                                         fontSize = 13.sp,
                                         lineHeight = 18.sp
                                     )
@@ -643,8 +644,8 @@ fun JoinGroupQrDialog(
                     },
                     enabled = inputCode.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = DarkBtnText
+                        containerColor = ElectricEmerald,
+                        contentColor = DarkButtonText
                     ),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
@@ -654,7 +655,7 @@ fun JoinGroupQrDialog(
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = null,
-                        tint = DarkBtnText,
+                        tint = DarkButtonText,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -662,13 +663,13 @@ fun JoinGroupQrDialog(
                         text = "Dołącz do grupy",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DarkBtnText
+                        color = DarkButtonText
                     )
                 }
             }
         },
         confirmButton = {},
-        containerColor = CardBg
+        containerColor = SurfaceContainer
     )
 }
 
