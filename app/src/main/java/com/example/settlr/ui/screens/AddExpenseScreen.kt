@@ -861,7 +861,8 @@ private fun SplitMemberRow(
                 },
                 color = OnSurfaceVariant,
                 fontSize = 12.sp,
-                maxLines = 1,
+                // Next to an input and a checkbox a 360dp phone leaves too little width for one line
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
