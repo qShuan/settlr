@@ -468,7 +468,11 @@ internal fun SectionTitle(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // The title takes the remaining width (wrapping on narrow phones); the count never shrinks
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(7.dp)
@@ -488,7 +492,8 @@ internal fun SectionTitle(
             text = badgeText,
             color = badgeColor,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            softWrap = false
         )
     }
 }
@@ -535,7 +540,8 @@ internal fun DebtOptimizationWipCard() {
                         text = "Optymalizacja długów",
                         color = OnSurface,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
 
                     Box(
@@ -548,7 +554,8 @@ internal fun DebtOptimizationWipCard() {
                             text = "W przygotowaniu",
                             color = ElectricEmerald,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false
                         )
                     }
                 }
