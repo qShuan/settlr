@@ -41,17 +41,19 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.formatSignedCents
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.BadgeGreenBg
 import com.example.settlr.ui.theme.BadgeRedBg
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
-import com.example.settlr.ui.theme.DarkBtnText
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ExpenseRed
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
+import androidx.compose.foundation.layout.PaddingValues
+import com.example.settlr.ui.theme.SettlrShapes
 
 /**
  * Top header containing title, matters badge and refresh button.
@@ -68,15 +70,16 @@ internal fun SettlementsHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Same title style as the other tabs' top bars
             Text(
                 text = "Centrum Rozliczeń",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 24.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -97,7 +100,7 @@ internal fun SettlementsHeader(
                     }
                     Text(
                         text = label,
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -110,13 +113,13 @@ internal fun SettlementsHeader(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(BtnDark)
+                        .background(SurfaceContainerHighest)
                         .clickable(onClick = onRefreshClick),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isRefreshing) {
                         CircularProgressIndicator(
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -124,7 +127,7 @@ internal fun SettlementsHeader(
                         Icon(
                             imageVector = Icons.Outlined.History,
                             contentDescription = "Odśwież rozliczenia",
-                            tint = TextSecondary,
+                            tint = OnSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -155,14 +158,14 @@ internal fun CurrencySelectorChips(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSelected) AccentGreen else BtnDark)
+                    .background(if (isSelected) ElectricEmerald else SurfaceContainerHighest)
                     .clickable { onSelect(currency) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = displayText,
-                    color = if (isSelected) DarkBtnText else TextWhite,
+                    color = if (isSelected) DarkButtonText else OnSurface,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -185,149 +188,143 @@ internal fun TotalBalanceHeroCard(
     val isPositive = totalBalanceCents > 0
     val isNegative = totalBalanceCents < 0
     val balanceColor = when {
-        isPositive -> AccentGreen
+        isPositive -> ElectricEmerald
         isNegative -> ExpenseRed
-        else -> TextWhite
+        else -> OnSurface
     }
     val iconBg = when {
         isPositive -> AccentGreenContainer
         isNegative -> BadgeRedBg
-        else -> BtnDark
+        else -> SurfaceContainerHighest
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBg)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            // Header Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Twój całkowity bilans",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+    GlowCard(contentPadding = PaddingValues(18.dp)) {
+        // Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Twój całkowity bilans",
+                color = OnSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
-                ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isNegative) Icons.AutoMirrored.Outlined.TrendingDown else Icons.AutoMirrored.Outlined.TrendingUp,
+                    contentDescription = null,
+                    tint = balanceColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Main ammount
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = formatSignedCents(totalBalanceCents),
+                color = balanceColor,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = " ${formatCurrencySymbol(currency)}",
+                color = balanceColor,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 3.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Details for sub-box banner
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceContainerHigh)
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // To receive detail
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (isNegative) Icons.AutoMirrored.Outlined.TrendingDown else Icons.AutoMirrored.Outlined.TrendingUp,
+                        imageVector = Icons.Default.CallReceived,
                         contentDescription = null,
-                        tint = balanceColor,
-                        modifier = Modifier.size(20.dp)
+                        tint = ElectricEmerald,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Do odebrania",
+                        color = ElectricEmerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Main ammount
-            Row(verticalAlignment = Alignment.Bottom) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = formatSignedCents(totalBalanceCents),
-                    color = balanceColor,
-                    fontSize = 36.sp,
+                    text = formatMoney(totalToReceiveCents, currency),
+                    color = OnSurface,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = " ${formatCurrencySymbol(currency)}",
-                    color = balanceColor,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 3.dp)
+                    text = if (debtorsCount == 1) "od 1 znajomego" else "od $debtorsCount znajomych",
+                    color = OnSurfaceVariant,
+                    fontSize = 11.sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
-            // Details for sub-box banner
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardInnerBg)
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+            // To settle detail
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End
             ) {
-                // To receive detail
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CallReceived,
-                            contentDescription = null,
-                            tint = AccentGreen,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Do odebrania",
-                            color = AccentGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = formatMoney(totalToReceiveCents, currency),
-                        color = TextWhite,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CallMade,
+                        contentDescription = null,
+                        tint = ExpenseRed,
+                        modifier = Modifier.size(14.dp)
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (debtorsCount == 1) "od 1 znajomego" else "od $debtorsCount znajomych",
-                        color = TextSecondary,
-                        fontSize = 11.sp
+                        text = "Do oddania",
+                        color = ExpenseRed,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // To settle detail
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CallMade,
-                            contentDescription = null,
-                            tint = ExpenseRed,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Do oddania",
-                            color = ExpenseRed,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = formatMoney(totalToPayCents, currency),
-                        color = TextWhite,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (creditorsCount == 1) "dla 1 osoby" else "dla $creditorsCount osób",
-                        color = TextSecondary,
-                        fontSize = 11.sp
-                    )
-                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = formatMoney(totalToPayCents, currency),
+                    color = OnSurface,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (creditorsCount == 1) "dla 1 osoby" else "dla $creditorsCount osób",
+                    color = OnSurfaceVariant,
+                    fontSize = 11.sp
+                )
             }
         }
     }
@@ -347,7 +344,7 @@ internal fun QuickActionsSection(
         // Section header
         Text(
             text = "SZYBKIE AKCJE",
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp
@@ -358,7 +355,7 @@ internal fun QuickActionsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(AccentGreen.copy(alpha = 0.35f))
+                .background(ElectricEmerald.copy(alpha = 0.35f))
                 .clickable(onClick = onOptimalSettleClick)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
         ) {
@@ -367,33 +364,39 @@ internal fun QuickActionsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = null,
-                        tint = DarkBtnText,
+                        tint = DarkButtonText,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Ureguluj wszystko optymalnie",
-                        color = DarkBtnText,
+                        color = DarkButtonText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(CardInnerBg)
+                        .background(SurfaceContainerHigh)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "In progress",
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false
                     )
                 }
             }
@@ -404,7 +407,7 @@ internal fun QuickActionsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(BtnDark)
+                .background(SurfaceContainerHighest)
                 .clickable(onClick = onRemindAllClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
@@ -413,33 +416,39 @@ internal fun QuickActionsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Outlined.Notifications,
                         contentDescription = null,
-                        tint = TextWhite,
+                        tint = OnSurface,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Przypomnij wszystkim",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(CardInnerBg)
+                        .background(SurfaceContainerHigh)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "In progress",
-                        color = AccentGreen,
+                        color = ElectricEmerald,
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false
                     )
                 }
             }
@@ -462,7 +471,11 @@ internal fun SectionTitle(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // The title takes the remaining width (wrapping on narrow phones); the count never shrinks
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .size(7.dp)
@@ -472,7 +485,7 @@ internal fun SectionTitle(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = title,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -482,7 +495,8 @@ internal fun SectionTitle(
             text = badgeText,
             color = badgeColor,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            softWrap = false
         )
     }
 }
@@ -493,8 +507,8 @@ internal fun SectionTitle(
 internal fun DebtOptimizationWipCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardBg)
+        shape = SettlrShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -512,7 +526,7 @@ internal fun DebtOptimizationWipCard() {
                 Icon(
                     imageVector = Icons.Outlined.Hub,
                     contentDescription = null,
-                    tint = AccentGreen,
+                    tint = ElectricEmerald,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -527,9 +541,10 @@ internal fun DebtOptimizationWipCard() {
                 ) {
                     Text(
                         text = "Optymalizacja długów",
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
 
                     Box(
@@ -540,9 +555,10 @@ internal fun DebtOptimizationWipCard() {
                     ) {
                         Text(
                             text = "W przygotowaniu",
-                            color = AccentGreen,
+                            color = ElectricEmerald,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false
                         )
                     }
                 }
@@ -551,7 +567,7 @@ internal fun DebtOptimizationWipCard() {
 
                 Text(
                     text = "Inteligentny algorytm Settlr redukujący wieloosobowe pętle zadłużeń jest obecnie wdrażany. Pozwoli zastąpić pośrednie przelewy minimalną liczbą bezpośrednich spłat.",
-                    color = TextSecondary,
+                    color = OnSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
@@ -568,14 +584,14 @@ internal fun EmptyStateCard(message: String, subtitle: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(20.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = message,
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
@@ -583,7 +599,7 @@ internal fun EmptyStateCard(message: String, subtitle: String) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = subtitle,
-                color = TextSecondary,
+                color = OnSurfaceVariant,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )

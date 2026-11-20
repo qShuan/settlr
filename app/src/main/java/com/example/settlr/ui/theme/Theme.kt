@@ -2,7 +2,6 @@ package com.example.settlr.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -14,17 +13,28 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Mint,
+    primary = ElectricEmerald,
     onPrimary = DarkButtonText,
     primaryContainer = MintGlow,
-    onPrimaryContainer = Mint,
-    background = Background,
-    onBackground = TextWhite,
-    surface = CardBackground,
-    onSurface = TextWhite,
-    surfaceVariant = InputBackground,
-    onSurfaceVariant = TextSecondary,
-    outline = Border
+    onPrimaryContainer = MintText,
+    secondary = MintText,
+    onSecondary = DarkButtonText,
+    background = SurfaceBase,
+    onBackground = OnSurface,
+    surface = SurfaceBase,
+    onSurface = OnSurface,
+    surfaceVariant = SurfaceContainerHigh,
+    onSurfaceVariant = OnSurfaceVariant,
+    surfaceDim = SurfaceBase,
+    surfaceBright = SurfaceContainerHighest,
+    surfaceContainerLowest = SurfaceBase,
+    surfaceContainerLow = SurfaceContainer,
+    surfaceContainer = SurfaceContainer,
+    surfaceContainerHigh = SurfaceContainerHigh,
+    surfaceContainerHighest = SurfaceContainerHighest,
+    error = ExpenseRed,
+    outline = Border,
+    outlineVariant = DividerDark
 )
 
 @Composable

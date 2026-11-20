@@ -52,17 +52,17 @@ import com.example.settlr.ui.screens.ActivityFilter
 import com.example.settlr.ui.screens.ActivityFilterCriteria
 import com.example.settlr.ui.screens.civilDateFromEpochDay
 import com.example.settlr.ui.screens.formatDateRangeLabel
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
-import com.example.settlr.ui.theme.BtnDark
-import com.example.settlr.ui.theme.CardBg
-import com.example.settlr.ui.theme.CardInnerBg
+import com.example.settlr.ui.theme.SurfaceContainerHighest
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.ChipBorder
-import com.example.settlr.ui.theme.ChipUnselected
-import com.example.settlr.ui.theme.DarkBtnText
-import com.example.settlr.ui.theme.TextMuted
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.SurfaceContainerHigh
+import com.example.settlr.ui.theme.DarkButtonText
+import com.example.settlr.ui.theme.OnSurfaceMuted
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 
 private const val MILLIS_PER_DAY = 86_400_000L
 
@@ -91,7 +91,7 @@ internal fun ActivityDateRangePickerDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         colors = DatePickerDefaults.colors(
-            containerColor = CardBg
+            containerColor = SurfaceContainer
         ),
         confirmButton = {
             TextButton(
@@ -103,7 +103,7 @@ internal fun ActivityDateRangePickerDialog(
             ) {
                 Text(
                     text = "Zastosuj",
-                    color = AccentGreen,
+                    color = ElectricEmerald,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -116,7 +116,7 @@ internal fun ActivityDateRangePickerDialog(
                     ) {
                         Text(
                             text = "Wyczyść",
-                            color = TextSecondary,
+                            color = OnSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -124,7 +124,7 @@ internal fun ActivityDateRangePickerDialog(
                 TextButton(onClick = onDismiss) {
                     Text(
                         text = "Anuluj",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -177,7 +177,7 @@ internal fun ActivityDateRangePickerDialog(
                 title = {
                     Text(
                         text = "Wybierz zakres dat",
-                        color = TextSecondary,
+                        color = OnSurfaceVariant,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp)
@@ -188,7 +188,7 @@ internal fun ActivityDateRangePickerDialog(
                     val endDay = pickerState.selectedEndDateMillis?.let { Math.floorDiv(it, MILLIS_PER_DAY) }
                     Text(
                         text = formatDateRangeLabel(startDay, endDay).ifBlank { "Data początkowa – końcowa" },
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -197,24 +197,24 @@ internal fun ActivityDateRangePickerDialog(
                     )
                 },
                 colors = DatePickerDefaults.colors(
-                    containerColor = CardBg,
-                    titleContentColor = TextSecondary,
-                    headlineContentColor = TextWhite,
-                    weekdayContentColor = TextSecondary,
-                    subheadContentColor = TextSecondary,
-                    navigationContentColor = TextWhite,
-                    yearContentColor = TextWhite,
-                    currentYearContentColor = AccentGreen,
-                    selectedYearContentColor = DarkBtnText,
-                    selectedYearContainerColor = AccentGreen,
-                    dayContentColor = TextWhite,
-                    disabledDayContentColor = TextMuted,
-                    selectedDayContentColor = DarkBtnText,
-                    selectedDayContainerColor = AccentGreen,
-                    dayInSelectionRangeContentColor = TextWhite,
+                    containerColor = SurfaceContainer,
+                    titleContentColor = OnSurfaceVariant,
+                    headlineContentColor = OnSurface,
+                    weekdayContentColor = OnSurfaceVariant,
+                    subheadContentColor = OnSurfaceVariant,
+                    navigationContentColor = OnSurface,
+                    yearContentColor = OnSurface,
+                    currentYearContentColor = ElectricEmerald,
+                    selectedYearContentColor = DarkButtonText,
+                    selectedYearContainerColor = ElectricEmerald,
+                    dayContentColor = OnSurface,
+                    disabledDayContentColor = OnSurfaceMuted,
+                    selectedDayContentColor = DarkButtonText,
+                    selectedDayContainerColor = ElectricEmerald,
+                    dayInSelectionRangeContentColor = OnSurface,
                     dayInSelectionRangeContainerColor = AccentGreenContainer,
-                    todayContentColor = AccentGreen,
-                    todayDateBorderColor = AccentGreen
+                    todayContentColor = ElectricEmerald,
+                    todayDateBorderColor = ElectricEmerald
                 )
             )
         }
@@ -229,14 +229,14 @@ private fun DatePresetChip(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(CardInnerBg)
+            .background(SurfaceContainerHigh)
             .border(1.dp, ChipBorder, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,
-            color = TextWhite,
+            color = OnSurface,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
@@ -268,8 +268,8 @@ internal fun ActivityFiltersBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CardBg,
-        contentColor = TextWhite,
+        containerColor = SurfaceContainer,
+        contentColor = OnSurface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -282,7 +282,7 @@ internal fun ActivityFiltersBottomSheet(
             // Header
             Text(
                 text = "Filtruj aktywność",
-                color = TextWhite,
+                color = OnSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -338,10 +338,10 @@ internal fun ActivityFiltersBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (activeRangeLabel.isNotBlank()) AccentGreenContainer else CardInnerBg)
+                            .background(if (activeRangeLabel.isNotBlank()) AccentGreenContainer else SurfaceContainerHigh)
                             .border(
                                 1.dp,
-                                if (activeRangeLabel.isNotBlank()) AccentGreen else ChipBorder,
+                                if (activeRangeLabel.isNotBlank()) ElectricEmerald else ChipBorder,
                                 RoundedCornerShape(14.dp)
                             )
                             .clickable(onClick = onOpenCalendarClick)
@@ -356,13 +356,13 @@ internal fun ActivityFiltersBottomSheet(
                             Icon(
                                 imageVector = Icons.Outlined.DateRange,
                                 contentDescription = null,
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = activeRangeLabel.ifBlank { "Otwórz kalendarz i wybierz zakres dni" },
-                                color = if (activeRangeLabel.isNotBlank()) AccentGreen else TextWhite,
+                                color = if (activeRangeLabel.isNotBlank()) ElectricEmerald else OnSurface,
                                 fontSize = 13.sp,
                                 fontWeight = if (activeRangeLabel.isNotBlank()) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
@@ -373,7 +373,7 @@ internal fun ActivityFiltersBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Wyczyść zakres dat",
-                                tint = AccentGreen,
+                                tint = ElectricEmerald,
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clickable {
@@ -508,8 +508,8 @@ internal fun ActivityFiltersBottomSheet(
                 Button(
                     onClick = onResetAll,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = BtnDark,
-                        contentColor = TextWhite
+                        containerColor = SurfaceContainerHighest,
+                        contentColor = OnSurface
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -526,8 +526,8 @@ internal fun ActivityFiltersBottomSheet(
                 Button(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentGreen,
-                        contentColor = DarkBtnText
+                        containerColor = ElectricEmerald,
+                        contentColor = DarkButtonText
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -553,7 +553,7 @@ private fun FilterSectionBlock(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
-            color = TextSecondary,
+            color = OnSurfaceVariant,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -571,7 +571,7 @@ private fun SheetFilterPill(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (isSelected) AccentGreen else ChipUnselected)
+            .background(if (isSelected) ElectricEmerald else SurfaceContainerHigh)
             .then(
                 if (!isSelected) Modifier.border(1.dp, ChipBorder, RoundedCornerShape(999.dp))
                 else Modifier
@@ -581,7 +581,7 @@ private fun SheetFilterPill(
     ) {
         Text(
             text = label,
-            color = if (isSelected) DarkBtnText else TextWhite,
+            color = if (isSelected) DarkButtonText else OnSurface,
             fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,

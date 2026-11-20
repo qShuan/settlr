@@ -47,11 +47,12 @@ import com.example.settlr.ui.components.SettlementsHeader
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.TotalBalanceHeroCard
 import com.example.settlr.ui.components.rememberShimmerBrush
-import com.example.settlr.ui.theme.AccentGreen
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.CardBg
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.viewmodels.SettlementsViewModel
+import com.example.settlr.ui.theme.adaptiveContentWidth
 
 @Composable
 fun SettlementsScreen(
@@ -109,7 +110,8 @@ fun SettlementsScreen(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
+            .adaptiveContentWidth()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -238,14 +240,14 @@ fun SettlementsScreen(
             Spacer(modifier = Modifier.height(4.dp))
             SectionTitle(
                 title = "Czekasz na zwrot (Do odebrania)",
-                dotColor = AccentGreen,
+                dotColor = ElectricEmerald,
                 badgeText = when (uiState.debtorsCount) {
                     0 -> "0 oczekujących"
                     1 -> "1 oczekująca"
                     in 2..4 -> "${uiState.debtorsCount} oczekujące"
                     else -> "${uiState.debtorsCount} oczekujących"
                 },
-                badgeColor = AccentGreen
+                badgeColor = ElectricEmerald
             )
         }
 
@@ -328,7 +330,7 @@ private fun SettlementsBalanceHeroSkeleton() {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -387,7 +389,7 @@ private fun SettlementsPersonCardSkeleton() {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(CardBg)
+            .background(SurfaceContainer)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
 
 /**
@@ -39,7 +39,7 @@ fun CountBadge(
     ) {
         Text(
             text = "$count",
-            color = AccentGreen,
+            color = ElectricEmerald,
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1

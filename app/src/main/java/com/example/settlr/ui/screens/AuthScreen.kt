@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -69,11 +68,18 @@ import com.example.settlr.ui.components.SegmentedTab
 import com.example.settlr.ui.components.SocialButton
 import com.example.settlr.ui.components.TermsFooter
 import com.example.settlr.ui.theme.AppTheme
-import com.example.settlr.ui.theme.Background
-import com.example.settlr.ui.theme.Mint
-import com.example.settlr.ui.theme.TextSecondary
-import com.example.settlr.ui.theme.TextWhite
+import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.ElectricEmerald
+import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.viewmodels.AuthViewModel
+import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.BadgeRedBg
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.theme.adaptiveContentWidth
+
+/** Sign-in is a short, single-purpose form, so it stays phone-sized on tablets. */
+private val AuthFormWidth = 480.dp
 
 @Composable
 fun AuthScreen(
@@ -105,13 +111,14 @@ fun AuthScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Background)
+            .background(SurfaceBase)
             .systemBarsPadding()
             .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .adaptiveContentWidth(AuthFormWidth)
                 .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -125,8 +132,8 @@ fun AuthScreen(
             if (uiState.isServerConnected != null) {
                 val isConnected = uiState.isServerConnected == true
                 val statusText = if (isConnected) "Supabase REST API: Połączono" else "Supabase: Brak połączenia"
-                val pillBg = if (isConnected) Color(0xFF0F261E) else Color(0xFF2D1619)
-                val pillBorder = if (isConnected) Mint else Color(0xFFFF5252)
+                val pillBg = if (isConnected) AccentGreenContainer else BadgeRedBg
+                val pillBorder = if (isConnected) ElectricEmerald else ExpenseRed
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -173,9 +180,9 @@ fun AuthScreen(
             ) {
                 val isSuccess = uiState.successMessage != null
                 val messageText = uiState.successMessage ?: uiState.errorMessage ?: ""
-                val bannerBg = if (isSuccess) Color(0xFF0F261E) else Color(0xFF2D1619)
-                val bannerBorder = if (isSuccess) Mint else Color(0xFFFF5252)
-                val iconColor = if (isSuccess) Mint else Color(0xFFFF5252)
+                val bannerBg = if (isSuccess) AccentGreenContainer else BadgeRedBg
+                val bannerBorder = if (isSuccess) ElectricEmerald else ExpenseRed
+                val iconColor = if (isSuccess) ElectricEmerald else ExpenseRed
 
                 Row(
                     modifier = Modifier
@@ -195,7 +202,7 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = messageText,
-                        color = TextWhite,
+                        color = OnSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Normal
                     )
@@ -253,7 +260,7 @@ fun AuthScreen(
                         Icon(
                             imageVector = if (isPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = if (isPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
-                            tint = TextSecondary,
+                            tint = OnSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -317,7 +324,7 @@ fun AuthScreen(
                         Icon(
                             imageVector = Icons.Outlined.Fingerprint,
                             contentDescription = null,
-                            tint = Mint,
+                            tint = ElectricEmerald,
                             modifier = Modifier.size(20.dp)
                         )
                     },

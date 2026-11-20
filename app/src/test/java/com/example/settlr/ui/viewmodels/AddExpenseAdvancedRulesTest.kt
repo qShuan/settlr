@@ -335,6 +335,28 @@ class AddExpenseAdvancedRulesTest {
     }
 
     @Test
+    fun groupDefault_flagFollowsTheCurrentSplit() = runTest(dispatcher) {
+        expenseApi.splitRuleResult = {
+            Response.success(listOf(GroupSplitRuleDto("g1", "percent", mapOf("me" to BigDecimal("50"), "a" to BigDecimal("50")))))
+        }
+        startAndLoad()
+        fillBasics("100")
+
+        viewModel.onSplitMethodSelected(SplitMethod.SHARES)
+        assertFalse(state.groupDefaultApplied)
+        viewModel.onSplitMethodSelected(SplitMethod.PERCENT)
+        assertTrue(state.groupDefaultApplied)
+
+        viewModel.onPercentChange("me", "60")
+        assertFalse(state.groupDefaultApplied)
+        viewModel.onPercentChange("me", "50,0")
+        assertTrue(state.groupDefaultApplied)
+
+        viewModel.onParticipantToggled("b")
+        assertFalse(state.groupDefaultApplied)
+    }
+
+    @Test
     fun groupDefault_sharesWithDecimals_areFormattedWithComma() = runTest(dispatcher) {
         expenseApi.splitRuleResult = {
             Response.success(listOf(GroupSplitRuleDto("g1", "shares", mapOf("me" to BigDecimal("1.50"), "a" to BigDecimal("1"), "b" to BigDecimal("2")))))
