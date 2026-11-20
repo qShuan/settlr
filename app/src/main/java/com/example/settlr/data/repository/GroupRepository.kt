@@ -554,8 +554,7 @@ class GroupRepository(
                             isCurrentUser = isYou,
                             canRemove = canRemove,
                             canEditRole = canEditRole,
-                            joinedAt = member.joinedAt,
-                            rawJoinedAt = member.joinedAt
+                            joinedAt = member.joinedAt
                         )
                     )
                 }
@@ -572,8 +571,7 @@ class GroupRepository(
                         isCurrentUser = isYou,
                         canRemove = false,
                         canEditRole = false,
-                        joinedAt = groupDto.createdAt,
-                        rawJoinedAt = groupDto.createdAt
+                        joinedAt = groupDto.createdAt
                     )
                 )
             }
@@ -721,8 +719,7 @@ fun GroupDto.toGroupDashboardState(): GroupDashboardState {
             initials = extractInitials(memberName),
             role = m.role ?: "member",
             isCurrentUser = m.userId == currentUserId,
-            joinedAt = m.joinedAt,
-            rawJoinedAt = m.joinedAt
+            joinedAt = m.joinedAt
         )
     }.orEmpty()
 

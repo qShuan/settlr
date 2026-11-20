@@ -51,8 +51,7 @@ data class GroupMemberItem(
     val isCurrentUser: Boolean = false,
     val canRemove: Boolean = false,
     val canEditRole: Boolean = false,
-    val joinedAt: String? = null,
-    val rawJoinedAt: String? = null
+    val joinedAt: String? = null
 )
 
 /**
@@ -99,11 +98,11 @@ data class GroupExpenseItem(
     val date: String,
     val category: String = "Inne",
     val createdAt: String? = null,
-    val rawDate: String? = null,
     val isPaidByUser: Boolean = false,
     val userNetCents: Long? = null,
     val userPaidCents: Long? = null,
     val userShareCents: Long? = null,
+    val isUserInvolved: Boolean = true,
     val currency: String? = null
 )
 
