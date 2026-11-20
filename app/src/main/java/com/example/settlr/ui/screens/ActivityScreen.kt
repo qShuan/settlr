@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,6 +72,8 @@ import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseSignedAmountToCents
 import com.example.settlr.ui.components.SearchInputField
+import com.example.settlr.ui.components.SkeletonBox
+import com.example.settlr.ui.components.rememberShimmerBrush
 import com.example.settlr.ui.theme.AccentGreen
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.AppTheme
@@ -89,6 +90,7 @@ import com.example.settlr.ui.theme.SkyAccent
 import com.example.settlr.ui.theme.TextMuted
 import com.example.settlr.ui.theme.TextSecondary
 import com.example.settlr.ui.theme.TextWhite
+import java.util.Locale
 
 /**
  * Filter options for the activity timeline.
@@ -242,19 +244,10 @@ fun ActivityScreen(
 
         // Loading state
         if (isLoading) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = AccentGreen,
-                        modifier = Modifier.size(36.dp),
-                        strokeWidth = 3.dp
-                    )
-                }
+            items(ACTIVITY_SKELETON_COUNT) {
+                ActivityEventSkeleton(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
             }
         } else if (filteredSections.isEmpty()) {
             item {
@@ -705,6 +698,52 @@ private fun ActivityEventCard(
                 }
             }
         }
+    }
+}
+
+private const val ACTIVITY_SKELETON_COUNT = 5
+
+/**
+ * Shimmer placeholder matching [ActivityEventCard] while the feed is loading.
+ */
+@Composable
+private fun ActivityEventSkeleton(modifier: Modifier = Modifier) {
+    val brush = rememberShimmerBrush()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(CardBg)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeletonBox(
+            modifier = Modifier.size(44.dp),
+            shape = RoundedCornerShape(12.dp),
+            brush = brush
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SkeletonBox(
+                modifier = Modifier.width(130.dp).height(14.dp),
+                shape = RoundedCornerShape(6.dp),
+                brush = brush
+            )
+            SkeletonBox(
+                modifier = Modifier.width(90.dp).height(11.dp),
+                shape = RoundedCornerShape(5.dp),
+                brush = brush
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        SkeletonBox(
+            modifier = Modifier.width(60.dp).height(16.dp),
+            shape = RoundedCornerShape(6.dp),
+            brush = brush
+        )
     }
 }
 
@@ -1238,11 +1277,11 @@ internal fun buildActivitySections(
 internal fun computeMonthSummary(
     profileSettings: UserProfileSettings? = null,
     groups: List<GroupDashboardState>,
-    calendar: java.util.Calendar = java.util.Calendar.getInstance(),
+    calendar: Calendar = Calendar.getInstance(),
     todayEpochDay: Long = currentEpochDay()
 ): MonthSummary {
-    val year = calendar.get(java.util.Calendar.YEAR)
-    val monthIndex = calendar.get(java.util.Calendar.MONTH) // 0..11
+    val year = calendar.get(Calendar.YEAR)
+    val monthIndex = calendar.get(Calendar.MONTH) // 0..11
     val currentMonthLabel = "${POLISH_MONTH_NAMES_CAPITALIZED[monthIndex]} $year"
     val preferredCurrency = profileSettings?.defaultCurrency?.takeIf { it.isNotBlank() }
         ?: groups.firstOrNull { it.currency.isNotBlank() }?.currency
@@ -1260,10 +1299,10 @@ internal fun computeMonthSummary(
         )
     }
 
-    val currentMonthPrefix = String.format(java.util.Locale.US, "%04d-%02d", year, monthIndex + 1)
+    val currentMonthPrefix = String.format(Locale.US, "%04d-%02d", year, monthIndex + 1)
     val prevMonthIndex = if (monthIndex == 0) 11 else monthIndex - 1
     val prevMonthYear = if (monthIndex == 0) year - 1 else year
-    val prevMonthPrefix = String.format(java.util.Locale.US, "%04d-%02d", prevMonthYear, prevMonthIndex + 1)
+    val prevMonthPrefix = String.format(Locale.US, "%04d-%02d", prevMonthYear, prevMonthIndex + 1)
     val prevMonthShort = POLISH_MONTH_SHORT[prevMonthIndex]
 
     val currentMonthByCurrency = mutableMapOf<String, Long>()
