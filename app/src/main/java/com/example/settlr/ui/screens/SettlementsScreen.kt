@@ -1,0 +1,312 @@
+package com.example.settlr.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.ui.components.CreditorPersonCard
+import com.example.settlr.ui.components.CurrencySelectorChips
+import com.example.settlr.ui.components.DebtOptimizationWipCard
+import com.example.settlr.ui.components.DebtorPersonCard
+import com.example.settlr.ui.components.EmptyStateCard
+import com.example.settlr.ui.components.QuickActionsSection
+import com.example.settlr.ui.components.SectionTitle
+import com.example.settlr.ui.components.SettleUpBottomSheet
+import com.example.settlr.ui.components.SettlementsHeader
+import com.example.settlr.ui.components.TotalBalanceHeroCard
+import com.example.settlr.ui.theme.AccentGreen
+import com.example.settlr.ui.theme.Background
+import com.example.settlr.ui.theme.ExpenseRed
+import com.example.settlr.ui.viewmodels.SettlementsViewModel
+
+@Composable
+fun SettlementsScreen(
+    modifier: Modifier = Modifier,
+    viewModel: SettlementsViewModel = viewModel(),
+    listState: LazyListState = rememberLazyListState(),
+    onGroupsRefreshed: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+
+    var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
+    var expandedPersonIds by rememberSaveable { mutableStateOf(setOf<String>()) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadSettlements(silent = false)
+    }
+
+    // Recipient's BLIK phone / IBAN come from Supabase whenever the settle-up sheet opens
+    LaunchedEffect(settlingPerson?.userId) {
+        val recipientId = settlingPerson?.userId
+        if (recipientId == null) {
+            viewModel.clearRecipientPaymentDetails()
+        } else {
+            viewModel.loadRecipientPaymentDetails(recipientId)
+        }
+    }
+
+    val approveSettlement: (String) -> Unit = { settlementId ->
+        viewModel.approveSettlement(
+            settlementId = settlementId,
+            onSuccess = {
+                onGroupsRefreshed()
+                Toast.makeText(context, "Zatwierdzono odbiór spłaty!", Toast.LENGTH_SHORT).show()
+            },
+            onError = { error ->
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    val rejectSettlement: (String) -> Unit = { settlementId ->
+        viewModel.rejectSettlement(
+            settlementId = settlementId,
+            onSuccess = {
+                onGroupsRefreshed()
+                Toast.makeText(context, "Odrzucono rozliczenie", Toast.LENGTH_SHORT).show()
+            },
+            onError = { error ->
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier
+            .fillMaxSize()
+            .background(Background)
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Header
+        item {
+            SettlementsHeader(
+                mattersCount = uiState.totalMattersCount,
+                isRefreshing = uiState.isRefreshing,
+                onRefreshClick = {
+                    // Confirm only once fresh data is shown; a failure shows the error card instead
+                    viewModel.loadSettlements(silent = true) { loaded ->
+                        if (loaded) {
+                            Toast.makeText(context, "Odświeżono rozliczenia", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    onGroupsRefreshed()
+                }
+            )
+        }
+
+        // Without data an empty list would read as "everyone is settled": show loading or the error instead
+        uiState.errorMessage?.let { error ->
+            item {
+                EmptyStateCard(
+                    message = "Nie udało się pobrać rozliczeń",
+                    subtitle = "$error. Odśwież, aby spróbować ponownie."
+                )
+            }
+            return@LazyColumn
+        }
+        if (uiState.isLoading) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = AccentGreen)
+                }
+            }
+            return@LazyColumn
+        }
+
+        // Currency selector if multiple currencies exist
+        if (uiState.availableCurrencies.size > 1) {
+            item {
+                CurrencySelectorChips(
+                    currencies = uiState.availableCurrencies,
+                    selectedCurrency = uiState.selectedCurrency,
+                    onSelect = { viewModel.selectCurrency(it) }
+                )
+            }
+        }
+
+        // Balance hero card
+        item {
+            TotalBalanceHeroCard(
+                totalBalanceCents = uiState.totalBalanceCents,
+                totalToReceiveCents = uiState.totalToReceiveCents,
+                totalToPayCents = uiState.totalToPayCents,
+                debtorsCount = uiState.debtorsCount,
+                creditorsCount = uiState.creditorsCount,
+                currency = uiState.selectedCurrency
+            )
+        }
+
+        // Quick actions
+        item {
+            QuickActionsSection(
+                onOptimalSettleClick = {
+                    Toast.makeText(context, "Optymalne rozliczenie jest w przygotowaniu", Toast.LENGTH_SHORT).show()
+                },
+                onRemindAllClick = {
+                    Toast.makeText(context, "Przypomnienia: funkcja w przygotowaniu", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        // expandable per-group debts, colors sign and sign per group
+        item {
+            SectionTitle(
+                title = "Musisz oddać (Do spłaty)",
+                dotColor = ExpenseRed,
+                badgeText = when (uiState.creditorsCount) {
+                    0 -> "0 zaległości"
+                    1 -> "1 zaległość"
+                    else -> "${uiState.creditorsCount} zaległości"
+                },
+                badgeColor = ExpenseRed
+            )
+        }
+
+        if (uiState.mustPayList.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    message = "Brak zaległości do spłaty",
+                    subtitle = "Wszystkie Twoje zobowiązania są uregulowane."
+                )
+            }
+        } else {
+            items(uiState.mustPayList, key = { "must_pay_${it.userId}" }) { person ->
+                val isExpanded = expandedPersonIds.contains(person.userId)
+                CreditorPersonCard(
+                    person = person,
+                    isExpanded = isExpanded,
+                    processingSettlementIds = uiState.processingSettlementIds,
+                    onToggleExpand = {
+                        expandedPersonIds = if (isExpanded) {
+                            expandedPersonIds - person.userId
+                        } else {
+                            expandedPersonIds + person.userId
+                        }
+                    },
+                    onSettleClick = {
+                        settlingPerson = person
+                    },
+                    onApproveSettlement = approveSettlement,
+                    onRejectSettlement = rejectSettlement
+                )
+            }
+        }
+
+        // expandable per-group amounts
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            SectionTitle(
+                title = "Czekasz na zwrot (Do odebrania)",
+                dotColor = AccentGreen,
+                badgeText = when (uiState.debtorsCount) {
+                    0 -> "0 oczekujących"
+                    1 -> "1 oczekująca"
+                    in 2..4 -> "${uiState.debtorsCount} oczekujące"
+                    else -> "${uiState.debtorsCount} oczekujących"
+                },
+                badgeColor = AccentGreen
+            )
+        }
+
+        if (uiState.waitingForReturnList.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    message = "Wszyscy są z Tobą rozliczeni",
+                    subtitle = "Brak oczekujących zwrotów od znajomych."
+                )
+            }
+        } else {
+            items(uiState.waitingForReturnList, key = { "waiting_${it.userId}" }) { person ->
+                val isExpanded = expandedPersonIds.contains(person.userId)
+                DebtorPersonCard(
+                    person = person,
+                    isExpanded = isExpanded,
+                    processingSettlementIds = uiState.processingSettlementIds,
+                    onToggleExpand = {
+                        expandedPersonIds = if (isExpanded) {
+                            expandedPersonIds - person.userId
+                        } else {
+                            expandedPersonIds + person.userId
+                        }
+                    },
+                    onRemindClick = {
+                        Toast.makeText(
+                            context,
+                            "Powiadomienia: funkcja w przygotowaniu",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onApproveSettlement = approveSettlement,
+                    onRejectSettlement = rejectSettlement
+                )
+            }
+        }
+        // Debt optimization section
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            DebtOptimizationWipCard()
+        }
+    }
+
+    // Modal sheet to settle debts: splits across groups, clamps max amount
+    settlingPerson?.let { targetPerson ->
+        SettleUpBottomSheet(
+            person = targetPerson,
+            paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
+            isSubmitting = uiState.isSubmittingSettlement,
+            onDismissRequest = { settlingPerson = null },
+            onSubmitSettlements = { settlementItems, note ->
+                viewModel.recordSettlements(
+                    items = settlementItems,
+                    toUserId = targetPerson.userId,
+                    note = note,
+                    onSuccess = {
+                        settlingPerson = null
+                        onGroupsRefreshed()
+                        Toast.makeText(
+                            context,
+                            "Wysłano rozliczenie do zatwierdzenia dla ${targetPerson.name}!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        )
+    }
+}

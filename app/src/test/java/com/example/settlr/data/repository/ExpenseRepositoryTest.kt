@@ -98,17 +98,14 @@ class ExpenseRepositoryTest {
     }
 
     @Test
-    fun createExpense_missingRpcFunction_explainsWhichScriptToRun() = runTest {
+    fun createExpense_missingRpcFunction_showsGenericMessageWithoutDeveloperHints() = runTest {
         api.createResult = {
             jsonError(404, """{"code":"PGRST202","details":"Searched for the function public.create_expense","hint":null,"message":"Could not find the function public.create_expense"}""")
         }
 
         val message = repository.createExpense(newExpense()).exceptionOrNull()?.message
 
-        assertEquals(
-            "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase.",
-            message
-        )
+        assertEquals("Błąd zapisu wydatku. Spróbuj ponownie później.", message)
     }
 
     @Test

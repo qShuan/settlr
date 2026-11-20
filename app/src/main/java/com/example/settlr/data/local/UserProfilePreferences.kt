@@ -40,6 +40,7 @@ object UserProfilePreferences {
     private const val KEY_AVATAR_URL = "avatar_url"
     private const val KEY_PHONE = "phone_number"
     private const val KEY_IBAN = "iban"
+    private const val KEY_PAYMENT_DETAILS_UNSYNCED = "payment_details_unsynced"
     private const val KEY_DEFAULT_CURRENCY = "default_currency"
     private const val KEY_PUSH_NOTIFICATIONS = "push_notifications"
     private const val KEY_BIOMETRICS = "biometrics"
@@ -72,6 +73,18 @@ object UserProfilePreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(userKey(KEY_PHONE, userId), phoneNumber)
+            .apply()
+    }
+
+    /** True when the phone number / IBAN were changed on this device but not saved in Supabase yet. */
+    fun isPaymentDetailsSyncPending(context: Context, userId: String?): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(userKey(KEY_PAYMENT_DETAILS_UNSYNCED, userId), false)
+
+    fun setPaymentDetailsSyncPending(context: Context, userId: String?, pending: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(userKey(KEY_PAYMENT_DETAILS_UNSYNCED, userId), pending)
             .apply()
     }
 

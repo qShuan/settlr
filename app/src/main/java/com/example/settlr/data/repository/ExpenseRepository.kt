@@ -1,5 +1,6 @@
 package com.example.settlr.data.repository
 
+import android.util.Log
 import com.example.settlr.data.model.GroupSplitRule
 import com.example.settlr.data.model.NewExpense
 import com.example.settlr.data.model.SplitMethod
@@ -12,9 +13,14 @@ import com.example.settlr.data.remote.CreateExpenseSplitParam
 import com.example.settlr.data.remote.ExpenseApiService
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
+import com.example.settlr.data.remote.RecordSettlementItemParam
+import com.example.settlr.data.remote.RecordSettlementsRpcRequest
+import com.example.settlr.data.remote.SettlementActionRpcRequest
 import com.example.settlr.data.remote.SettlementDto
 import com.google.gson.JsonParser
 import retrofit2.Response
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * Saves and reads group expenses in Supabase.
@@ -86,6 +92,81 @@ class ExpenseRepository(
         }
     }
 
+    /** Fetches all settlements (both pending and completed) for the given groups. */
+    suspend fun getAllSettlements(groupIds: List<String>): Result<List<SettlementDto>> {
+        if (groupIds.isEmpty()) return Result.success(emptyList())
+        return try {
+            val response = apiService.getAllSettlements("in.(${groupIds.joinToString(",")})")
+            if (response.isSuccessful) {
+                Result.success(response.body() ?: emptyList())
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd pobierania rozliczeń")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Records payments from the current user to [toUserId] (amount per group id) via the
+     * record_settlements RPC in a single transaction: either every settlement is saved or none.
+     * The server always stores them as pending; only [toUserId] can approve or reject them.
+     */
+    suspend fun recordSettlements(
+        toUserId: String,
+        amountsByGroupId: Map<String, BigDecimal>,
+        note: String? = null
+    ): Result<List<SettlementDto>> {
+        return try {
+            val request = RecordSettlementsRpcRequest(
+                toUserId = toUserId,
+                items = amountsByGroupId.map { (groupId, amount) ->
+                    RecordSettlementItemParam(groupId, amount.setScale(2, RoundingMode.HALF_UP))
+                },
+                note = note
+            )
+            val response = apiService.recordSettlementsRpc(request)
+            val created = response.body()
+            if (response.isSuccessful && !created.isNullOrEmpty()) {
+                Result.success(created)
+            } else if (response.isSuccessful) {
+                Result.failure(Exception("Brak danych rozliczenia w odpowiedzi serwera"))
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd rejestracji rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Approves a pending settlement addressed to the current user. */
+    suspend fun approveSettlement(settlementId: String): Result<Unit> {
+        return try {
+            val response = apiService.approveSettlementRpc(SettlementActionRpcRequest(settlementId))
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd zatwierdzania rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Rejects (deletes) a pending settlement addressed to the current user. */
+    suspend fun rejectSettlement(settlementId: String): Result<Unit> {
+        return try {
+            val response = apiService.rejectSettlementRpc(SettlementActionRpcRequest(settlementId))
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd odrzucania rozliczenia")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     /** The group's default split, or null when none is stored (or it uses a method that cannot be a default). */
     suspend fun getGroupSplitRule(groupId: String): Result<GroupSplitRule?> {
         return try {
@@ -127,11 +208,29 @@ class ExpenseRepository(
             null
         }
         val code = json?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
-        if (code == "PGRST202" || (response.code() == 404 && raw.contains("create_expense"))) {
-            return "Brak funkcji create_expense w Supabase. Uruchom skrypt 'supabase/expenses.sql' w panelu Supabase."
+        // Backend setup problems: the fix is for the developer (log), the user only sees a generic message
+        val developerHint = when {
+            code == "PGRST202" ->
+                "Missing RPC function in Supabase, run the matching script from supabase/: $raw"
+            raw.contains("Could not choose the best candidate function") || code == "PGRST203" || raw.contains("42725") ->
+                "Ambiguous RPC overloads in Supabase, run supabase/fix_create_expense_overloads.sql: $raw"
+            else -> null
+        }
+        if (developerHint != null) {
+            logDeveloperHint(developerHint)
+            return "$fallback. Spróbuj ponownie później."
         }
         return json?.get("message")?.takeIf { it.isJsonPrimitive }?.asString
             ?: "$fallback (kod ${response.code()})"
+    }
+
+    private fun logDeveloperHint(message: String) {
+        // android.util.Log is not available in plain JVM unit tests
+        runCatching { Log.w(TAG, message) }
+    }
+
+    private companion object {
+        const val TAG = "ExpenseRepository"
     }
 }
 

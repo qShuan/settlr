@@ -101,7 +101,40 @@ data class SettlementDto(
     @SerializedName("to_user_id") val toUserId: String,
     val amount: BigDecimal,
     val currency: String? = null,
+    val status: String? = null,
     val note: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("settled_at") val settledAt: String? = null
+)
+
+/** Value of settlements.status while the recipient has not approved the payment yet. */
+const val SETTLEMENT_STATUS_PENDING = "pending"
+
+/** Waiting for the recipient's approval; does not change balances yet. */
+val SettlementDto.isPending: Boolean
+    get() = status == SETTLEMENT_STATUS_PENDING
+
+/** Approved settlement that counts towards balances (every status other than pending). */
+val SettlementDto.isCompleted: Boolean
+    get() = !isPending
+
+/**
+ * Request body for RPC POST /rest/v1/rpc/record_settlements.
+ * The payer is always the authenticated user, every row is created as pending in its group's
+ * currency, and either all [items] are saved or none.
+ */
+data class RecordSettlementsRpcRequest(
+    @SerializedName("p_to_user_id") val toUserId: String,
+    @SerializedName("p_items") val items: List<RecordSettlementItemParam>,
+    @SerializedName("p_note") val note: String? = null
+)
+
+data class RecordSettlementItemParam(
+    @SerializedName("group_id") val groupId: String,
+    val amount: BigDecimal
+)
+
+/** Request body for settlement action RPCs (/rest/v1/rpc/approve_settlement, /rest/v1/rpc/reject_settlement). */
+data class SettlementActionRpcRequest(
+    @SerializedName("p_settlement_id") val settlementId: String
 )
