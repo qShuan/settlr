@@ -275,14 +275,15 @@ class ActivityScreenLogicTest {
         val baseState = GroupDashboardState(id = "g1", groupName = "Test", currency = "PLN")
         val expenseDto = com.example.settlr.data.remote.ExpenseDto(
             id = "e1",
+            groupId = "g1",
             title = "Kino bez Ciebie",
             amount = java.math.BigDecimal("60.00"),
             currency = "PLN",
             paidBy = "u2",
             createdAt = "2026-12-15T10:00:00Z",
             splits = listOf(
-                com.example.settlr.data.remote.ExpenseSplitDto(userId = "u2", shareAmount = java.math.BigDecimal("30.00")),
-                com.example.settlr.data.remote.ExpenseSplitDto(userId = "u3", shareAmount = java.math.BigDecimal("30.00"))
+                com.example.settlr.data.remote.ExpenseSplitDto(expenseId = "e1", userId = "u2", shareAmount = java.math.BigDecimal("30.00")),
+                com.example.settlr.data.remote.ExpenseSplitDto(expenseId = "e1", userId = "u3", shareAmount = java.math.BigDecimal("30.00"))
             )
         )
 
