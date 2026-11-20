@@ -211,9 +211,12 @@ fun balanceState(balance: Double): BalanceState {
 }
 
 /** "+20,00", "-5,00" or "0,00" (never "+0,00" or "-0,00"). */
-fun formatSignedBalance(balance: Double): String {
-    val cents = Math.round(balance * 100)
-    val text = String.format(java.util.Locale.GERMANY, "%.2f", Math.abs(cents) / 100.0)
+fun formatSignedBalance(balance: Double): String = formatSignedCents(Math.round(balance * 100))
+
+/** Like [formatSignedBalance] but exact: takes the amount in cents, e.g. -500 -> "-5,00". */
+fun formatSignedCents(cents: Long): String {
+    val abs = Math.abs(cents)
+    val text = "${abs / 100},${(abs % 100).toString().padStart(2, '0')}"
     return when {
         cents > 0 -> "+$text"
         cents < 0 -> "-$text"

@@ -61,6 +61,17 @@ private val SheetBg = Color(0xFF16181D)
 private val InputBg = Color(0xFF111216)
 private val InputBorder = Color(0xFF242730)
 
+/** Tells the user who can see their phone number / IBAN (shared with group members in Supabase). */
+@Composable
+private fun PaymentDetailsVisibilityNote() {
+    Spacer(modifier = Modifier.height(10.dp))
+    Text(
+        text = "Numer będzie widoczny dla członków Twoich grup, żeby mogli oddać Ci pieniądze. Możesz go usunąć w każdej chwili.",
+        color = TextSecondary,
+        fontSize = 12.sp
+    )
+}
+
 @Composable
 fun EditIbanBottomSheet(
     currentIban: String,
@@ -92,6 +103,8 @@ fun EditIbanBottomSheet(
                 keyboardType = KeyboardType.Ascii
             )
         )
+
+        PaymentDetailsVisibilityNote()
 
         Spacer(modifier = Modifier.height(22.dp))
 
@@ -148,6 +161,8 @@ fun EditPhoneBottomSheet(
             errorMessage = errorMessage,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
         )
+
+        PaymentDetailsVisibilityNote()
 
         Spacer(modifier = Modifier.height(22.dp))
 

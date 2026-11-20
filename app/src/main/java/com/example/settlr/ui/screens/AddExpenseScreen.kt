@@ -518,7 +518,7 @@ private fun PayerCard(state: AddExpenseUiState, currency: String, actions: AddEx
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (state.isMultiPayer) "Jedna osoba" else "Kilka osób",
+                    if (state.isMultiPayer) "Zmień na: Jedna osoba" else "Zmień na: Kilka osób",
                     color = MintText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,

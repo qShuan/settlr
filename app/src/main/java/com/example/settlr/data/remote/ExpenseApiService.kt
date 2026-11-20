@@ -19,11 +19,35 @@ interface ExpenseApiService {
         @Query(value = "group_id", encoded = true) groupIdFilter: String
     ): Response<List<ExpenseDto>>
 
-    /** Completed settlements (settled_at set) for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
-    @GET("rest/v1/settlements?select=*&settled_at=not.is.null")
+    /** Completed settlements (see [isCompleted]: status other than pending) for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
+    @GET("rest/v1/settlements?select=*&status=neq.pending")
     suspend fun getSettledSettlements(
         @Query(value = "group_id", encoded = true) groupIdFilter: String
     ): Response<List<SettlementDto>>
+
+    /** All settlements (settled and pending) for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
+    @GET("rest/v1/settlements?select=*&order=created_at.desc")
+    suspend fun getAllSettlements(
+        @Query(value = "group_id", encoded = true) groupIdFilter: String
+    ): Response<List<SettlementDto>>
+
+    /** Records pending settlements from the current user in several groups atomically (see supabase/settlements.sql). */
+    @POST("rest/v1/rpc/record_settlements")
+    suspend fun recordSettlementsRpc(
+        @Body request: RecordSettlementsRpcRequest
+    ): Response<List<SettlementDto>>
+
+    /** Approves a pending settlement via RPC. */
+    @POST("rest/v1/rpc/approve_settlement")
+    suspend fun approveSettlementRpc(
+        @Body request: SettlementActionRpcRequest
+    ): Response<SettlementDto>
+
+    /** Rejects a pending settlement via RPC. */
+    @POST("rest/v1/rpc/reject_settlement")
+    suspend fun rejectSettlementRpc(
+        @Body request: SettlementActionRpcRequest
+    ): Response<Boolean>
 
     /** The default split rule of the group matched by [groupIdFilter] (eq.id); empty when none is set. */
     @GET("rest/v1/group_split_rules?select=*")
