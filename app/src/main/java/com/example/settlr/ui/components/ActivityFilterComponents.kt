@@ -58,7 +58,6 @@ import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.ChipBorder
-import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.OnSurfaceMuted
 import com.example.settlr.ui.theme.OnSurfaceVariant

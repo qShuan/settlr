@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.ui.screens.AuthScreen
 import com.example.settlr.ui.screens.MainScreen
 import com.example.settlr.ui.theme.AppTheme
@@ -98,7 +99,10 @@ fun SettlrApp() {
                     onUpdatePassword = { currentPassword, newPassword, confirmPassword, onResult ->
                         viewModel.updatePassword(currentPassword, newPassword, confirmPassword, onResult)
                     },
-                    onLogout = { viewModel.logout() }
+                    onLogout = {
+                        NotificationSyncScheduler.cancel(context)
+                        viewModel.logout()
+                    }
                 )
             } else {
                 AuthScreen(

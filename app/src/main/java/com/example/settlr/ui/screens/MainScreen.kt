@@ -22,9 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import com.example.settlr.data.local.BiometricAvailability
 import com.example.settlr.data.local.BiometricLockController
 import com.example.settlr.data.local.NotificationHelper
+import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.data.local.UserFriendsPreferences
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.authenticateWithBiometrics
@@ -121,7 +122,8 @@ fun MainScreen(
     val groupRepository = remember { GroupRepository() }
     val notificationRepository = remember { NotificationRepository() }
     val coroutineScope = rememberCoroutineScope()
-    var notificationsList by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
+    var notificationsList by remember(currentUser?.id) { mutableStateOf<List<NotificationDto>>(emptyList()) }
+    var hasLoadedNotifications by remember(currentUser?.id) { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
     var settleGroupCreditors by remember { mutableStateOf<Pair<GroupDashboardState, List<SettlementPersonItem>>?>(null) }
     var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
@@ -209,6 +211,16 @@ fun MainScreen(
         }
     }
 
+    // Keep background WorkManager notification polling aligned with user preference
+    LaunchedEffect(currentUser?.id, profileSettings.pushNotificationsEnabled) {
+        val uid = currentUser?.id
+        if (!uid.isNullOrBlank() && profileSettings.pushNotificationsEnabled) {
+            NotificationSyncScheduler.schedule(context)
+        } else {
+            NotificationSyncScheduler.cancel(context)
+        }
+    }
+
     // Fetch & poll notifications while unlocked; respect user's pushNotificationsEnabled setting
     LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, profileSettings.pushNotificationsEnabled, lifecycleOwner) {
         if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
@@ -216,8 +228,9 @@ fun MainScreen(
             while (true) {
                 notificationRepository.getNotifications().onSuccess { fetched ->
                     val previousIds = notificationsList.mapTo(HashSet()) { it.id }
-                    val hasNewNotifications = fetched.any { it.id !in previousIds }
+                    val hasNewNotifications = hasLoadedNotifications && fetched.any { it.id !in previousIds }
                     notificationsList = fetched
+                    hasLoadedNotifications = true
                     NotificationHelper.notifyNewUnread(
                         context = context,
                         userId = currentUser?.id,
@@ -762,16 +775,6 @@ fun MainScreen(
                                             groupViewModel.loadGroups(silent = true)
                                         }
                                     )
-                                }
-                                else -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(padding),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = selected.label, color = OnSurfaceVariant)
-                                    }
                                 }
                             }
                         }

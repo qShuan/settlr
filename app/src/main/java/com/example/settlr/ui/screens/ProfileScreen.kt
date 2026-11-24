@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.BiometricAvailability
 import com.example.settlr.data.local.BiometricLockController
 import com.example.settlr.data.local.NotificationHelper
+import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.local.authenticateWithBiometrics
@@ -183,7 +184,17 @@ fun ProfileScreen(
     }
     val notificationsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        UserProfilePreferences.savePushNotifications(context, userId, granted)
+        updateSettings(effectiveSettings.copy(pushNotificationsEnabled = granted))
+        if (granted) {
+            NotificationSyncScheduler.schedule(context)
+            Toast.makeText(context, "Włączono powiadomienia", Toast.LENGTH_SHORT).show()
+        } else {
+            NotificationSyncScheduler.cancel(context)
+            Toast.makeText(context, "Brak zgody na powiadomienia systemowe", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val launchAvatarPicker = {
         if (!isUploadingAvatar) {
@@ -707,21 +718,30 @@ fun ProfileScreen(
                             subtitle = "Nowe wydatki i przypomnienia",
                             checked = effectiveSettings.pushNotificationsEnabled,
                             onCheckedChange = { enabled ->
-                                UserProfilePreferences.savePushNotifications(context, userId, enabled)
-                                updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
                                 if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasSystemPermission(context)) {
                                     try {
                                         BiometricLockController.suppressNextBackgroundLock()
                                         notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } catch (_: Exception) {
                                         BiometricLockController.consumeBackgroundLockSuppression()
+                                        UserProfilePreferences.savePushNotifications(context, userId, false)
+                                        updateSettings(effectiveSettings.copy(pushNotificationsEnabled = false))
+                                        Toast.makeText(context, "Brak zgody na powiadomienia systemowe", Toast.LENGTH_SHORT).show()
                                     }
+                                } else {
+                                    UserProfilePreferences.savePushNotifications(context, userId, enabled)
+                                    updateSettings(effectiveSettings.copy(pushNotificationsEnabled = enabled))
+                                    if (enabled) {
+                                        NotificationSyncScheduler.schedule(context)
+                                    } else {
+                                        NotificationSyncScheduler.cancel(context)
+                                    }
+                                    Toast.makeText(
+                                        context,
+                                        if (enabled) "Włączono powiadomienia" else "Wyłączono powiadomienia",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
-                                Toast.makeText(
-                                    context,
-                                    if (enabled) "Włączono powiadomienia" else "Wyłączono powiadomienia",
-                                    Toast.LENGTH_SHORT
-                                ).show()
                             }
                         )
 

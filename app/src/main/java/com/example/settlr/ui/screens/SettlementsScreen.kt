@@ -196,7 +196,7 @@ fun SettlementsScreen(
                     Toast.makeText(context, "Optymalne rozliczenie jest w przygotowaniu", Toast.LENGTH_SHORT).show()
                 },
                 onRemindAllClick = {
-                    val debtors = uiState.waitingForReturnList
+                    val debtors = uiState.waitingForReturnList.filter { it.totalBalanceCents > 0L }
                     if (debtors.isEmpty()) {
                         Toast.makeText(context, "Brak osób do przypomnienia", Toast.LENGTH_SHORT).show()
                     } else {
@@ -209,8 +209,11 @@ fun SettlementsScreen(
                         coroutineScope.launch {
                             notificationRepository.sendBulkReminders(items).fold(
                                 onSuccess = { sentCount ->
+                                    if (sentCount > 0) {
+                                        debtors.forEach { person -> viewModel.remindPerson(person.userId) }
+                                    }
                                     val msg = when (sentCount) {
-                                        0 -> "Nie udało się wysłać przypomnień"
+                                        0 -> "Przypomnienia zostały już niedawno wysłane"
                                         1 -> "Wysłano przypomnienie do 1 osoby"
                                         else -> "Wysłano przypomnienia do $sentCount osób"
                                     }
@@ -314,6 +317,7 @@ fun SettlementsScreen(
                                 amountText = formatMoney(person.totalBalanceCents, person.currency)
                             ).fold(
                                 onSuccess = {
+                                    viewModel.remindPerson(person.userId)
                                     Toast.makeText(
                                         context,
                                         "Wysłano przypomnienie do ${person.name}",

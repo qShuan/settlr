@@ -58,8 +58,11 @@ as $$
 declare
     v_sender_id uuid := auth.uid();
     v_shares_group boolean;
+    v_recent_exists boolean;
+    v_hourly_count int;
     v_sender_name text;
     v_group_name text;
+    v_clean_amount text;
     v_amount_part text;
     v_body text;
     v_notification_id uuid;
@@ -72,14 +75,19 @@ begin
         raise exception 'Nieprawidłowy odbiorca przypomnienia.';
     end if;
 
-    -- Ensure sender and recipient share the specified group or at least one common group
+    -- Ensure sender (non-viewer) and recipient share the specified group or at least one common group
     if p_group_id is not null then
         select exists (
             select 1 from public.groups g
             where g.id = p_group_id
               and (
                   g.created_by = v_sender_id
-                  or exists (select 1 from public.group_members gm where gm.group_id = g.id and gm.user_id = v_sender_id)
+                  or exists (
+                      select 1 from public.group_members gm
+                      where gm.group_id = g.id
+                        and gm.user_id = v_sender_id
+                        and coalesce(gm.role, 'member') <> 'viewer'
+                  )
               )
               and (
                   g.created_by = p_recipient_id
@@ -88,16 +96,50 @@ begin
         ) into v_shares_group;
     else
         select exists (
-            select 1
-            from public.group_members gm1
-            join public.group_members gm2 on gm1.group_id = gm2.group_id
-            where gm1.user_id = v_sender_id
-              and gm2.user_id = p_recipient_id
+            select 1 from public.groups g
+            where (
+                  g.created_by = v_sender_id
+                  or exists (
+                      select 1 from public.group_members gm
+                      where gm.group_id = g.id
+                        and gm.user_id = v_sender_id
+                        and coalesce(gm.role, 'member') <> 'viewer'
+                  )
+              )
+              and (
+                  g.created_by = p_recipient_id
+                  or exists (select 1 from public.group_members gm where gm.group_id = g.id and gm.user_id = p_recipient_id)
+              )
         ) into v_shares_group;
     end if;
 
     if not v_shares_group then
         raise exception 'Możesz wysyłać przypomnienia tylko członkom wspólnej grupy.';
+    end if;
+
+    -- Rate limit: 1 reminder per sender -> recipient (and group) every 5 minutes
+    select exists (
+        select 1 from public.notifications n
+        where n.sender_id = v_sender_id
+          and n.recipient_id = p_recipient_id
+          and n.type = 'reminder'
+          and (p_group_id is null or n.group_id = p_group_id)
+          and n.created_at > now() - interval '5 minutes'
+    ) into v_recent_exists;
+
+    if v_recent_exists then
+        raise exception 'Przypomnienie do tej osoby zostało już niedawno wysłane. Spróbuj ponownie za chwilę.';
+    end if;
+
+    -- Anti-spam hourly cap per sender
+    select count(*) into v_hourly_count
+    from public.notifications n
+    where n.sender_id = v_sender_id
+      and n.type = 'reminder'
+      and n.created_at > now() - interval '1 hour';
+
+    if v_hourly_count >= 30 then
+        raise exception 'Przekroczono godzinny limit wysyłania przypomnień. Spróbuj później.';
     end if;
 
     select coalesce(
@@ -118,9 +160,9 @@ begin
         where g.id = p_group_id;
     end if;
 
+    v_clean_amount := left(regexp_replace(btrim(coalesce(p_amount_text, '')), '[\r\n]+', ' ', 'g'), 40);
     v_amount_part := case
-        when nullif(btrim(coalesce(p_amount_text, '')), '') is not null
-        then ' (' || btrim(p_amount_text) || ')'
+        when v_clean_amount <> '' then ' (' || v_clean_amount || ')'
         else ''
     end;
 
@@ -159,8 +201,12 @@ begin
         return 0;
     end if;
 
+    if jsonb_array_length(p_items) > 50 then
+        raise exception 'Maksymalna liczba odbiorców w jednym wywołaniu to 50.';
+    end if;
+
     for v_item in
-        select
+        select distinct on (x.recipient_id, x.group_id)
             x.recipient_id,
             x.group_id,
             x.amount_text
@@ -178,7 +224,7 @@ begin
             );
             v_sent := v_sent + 1;
         exception when others then
-            -- Skip invalid/unauthorized individual item without failing the rest
+            -- Skip invalid/unauthorized/rate-limited individual item without failing the rest
             null;
         end;
     end loop;

@@ -64,9 +64,20 @@ object NotificationHelper {
         if (!hasSystemPermission(context)) return
 
         val prefs = context.getSharedPreferences(PREFS_SHOWN, Context.MODE_PRIVATE)
-        val key = "shown_$userId"
-        val alreadyShown = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
-        val unread = notifications.filter { !it.isRead && it.id !in alreadyShown }
+        val orderedKey = "shown_ordered_$userId"
+        val legacyKey = "shown_$userId"
+
+        val orderedIds = mutableListOf<String>()
+        val rawOrdered = prefs.getString(orderedKey, null)
+        if (!rawOrdered.isNullOrBlank()) {
+            rawOrdered.split(',').filter { it.isNotBlank() }.forEach { orderedIds.add(it) }
+        } else {
+            // One-time migration from unordered legacy StringSet
+            val legacy = runCatching { prefs.getStringSet(legacyKey, emptySet()).orEmpty() }.getOrDefault(emptySet())
+            orderedIds.addAll(legacy)
+        }
+        val alreadyShownSet = orderedIds.toMutableSet()
+        val unread = notifications.filter { !it.isRead && it.id !in alreadyShownSet }
         if (unread.isEmpty()) return
 
         ensureChannel(context)
@@ -89,6 +100,7 @@ object NotificationHelper {
                 .setContentText(item.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
@@ -98,11 +110,16 @@ object NotificationHelper {
             } catch (_: SecurityException) {
                 break
             }
-            alreadyShown.add(item.id)
+            if (alreadyShownSet.add(item.id)) {
+                orderedIds.add(item.id)
+            }
         }
 
-        // Keep bounded history
-        val trimmed = if (alreadyShown.size > 200) alreadyShown.toList().takeLast(200).toSet() else alreadyShown
-        prefs.edit().putStringSet(key, trimmed).apply()
+        // Keep deterministic FIFO history of the most recent 200 shown IDs
+        val trimmed = if (orderedIds.size > 200) orderedIds.takeLast(200) else orderedIds
+        prefs.edit()
+            .putString(orderedKey, trimmed.joinToString(","))
+            .remove(legacyKey)
+            .apply()
     }
 }

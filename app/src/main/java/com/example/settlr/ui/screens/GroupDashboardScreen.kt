@@ -252,6 +252,8 @@ fun GroupSectionWidget(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val remindScope = rememberCoroutineScope()
+    val notificationRepository = remember { NotificationRepository() }
     var selectedTab by rememberSaveable(state.id) { mutableStateOf(DashboardSubTab.BALANCES) }
 
     Column(
@@ -333,8 +335,6 @@ fun GroupSectionWidget(
                         }
                     } else {
                         state.balances.forEach { item ->
-                            val remindScope = rememberCoroutineScope()
-                            val notificationRepository = remember { NotificationRepository() }
                             MemberBalanceCard(
                                 item = item,
                                 onRemindClick = {
