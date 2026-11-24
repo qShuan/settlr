@@ -3,6 +3,7 @@ package com.example.settlr
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.NotificationHelper
 import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.ui.screens.AuthScreen
 import com.example.settlr.ui.screens.MainScreen
@@ -35,6 +38,7 @@ import com.example.settlr.ui.viewmodels.AuthViewModel
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationHelper.ensureChannel(this)
         enableEdgeToEdge()
         setContent {
             AppTheme {
@@ -47,23 +51,56 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun SettlrApp() {
     val context = LocalContext.current
-    val startupContactsPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    val startupPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            results[Manifest.permission.POST_NOTIFICATIONS] == true
+        ) {
+            NotificationHelper.ensureChannel(context)
+        }
+    }
 
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("app_startup_prefs", Context.MODE_PRIVATE)
-        val alreadyPrompted = prefs.getBoolean("contacts_permission_prompted", false)
-        val hasPermission = ContextCompat.checkSelfPermission(
+        val permissionsToRequest = mutableListOf<String>()
+
+        val contactsPrompted = prefs.getBoolean("contacts_permission_prompted", false)
+        val hasContactsPermission = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_CONTACTS
         ) == PackageManager.PERMISSION_GRANTED
+        if (!contactsPrompted && !hasContactsPermission) {
+            permissionsToRequest.add(Manifest.permission.READ_CONTACTS)
+        }
 
-        if (!alreadyPrompted && !hasPermission) {
-            prefs.edit().putBoolean("contacts_permission_prompted", true).apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val notificationsPrompted = prefs.getBoolean("notifications_permission_prompted", false)
+            val hasNotificationsPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!notificationsPrompted && !hasNotificationsPermission) {
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        if (permissionsToRequest.isNotEmpty()) {
+            prefs.edit().apply {
+                if (Manifest.permission.READ_CONTACTS in permissionsToRequest) {
+                    putBoolean("contacts_permission_prompted", true)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    Manifest.permission.POST_NOTIFICATIONS in permissionsToRequest
+                ) {
+                    putBoolean("notifications_permission_prompted", true)
+                }
+            }.apply()
             try {
-                startupContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                BiometricLockController.suppressNextBackgroundLock()
+                startupPermissionsLauncher.launch(permissionsToRequest.toTypedArray())
             } catch (_: Exception) {
+                BiometricLockController.consumeBackgroundLockSuppression()
                 // Ignored if system permission dialog is unavailable on the device
             }
         }
