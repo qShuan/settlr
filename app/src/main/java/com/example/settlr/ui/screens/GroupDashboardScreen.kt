@@ -48,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,12 +118,15 @@ private enum class DashboardSubTab {
     EXPENSES
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupDashboardScreen(
     modifier: Modifier = Modifier,
     userInitials: String = "WZ",
     groups: List<GroupDashboardState> = defaultGroupsList(),
     isLoading: Boolean = false,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     listState: LazyGridState = rememberLazyGridState(),
     expandedGroupIds: List<String>? = null,
     onToggleGroupExpand: ((String) -> Unit)? = null,
@@ -130,7 +134,6 @@ fun GroupDashboardScreen(
     onJoinQrClick: () -> Unit = {},
     onAddExpenseClick: (GroupDashboardState) -> Unit = {},
     onSettleUpClick: (GroupDashboardState) -> Unit = {},
-    onScanOcrClick: (GroupDashboardState) -> Unit = {},
     onShareQrClick: (GroupDashboardState) -> Unit = {},
     onInviteFriendsClick: (GroupDashboardState) -> Unit = {},
     onManageGroupClick: (GroupDashboardState) -> Unit = {}
@@ -143,54 +146,60 @@ fun GroupDashboardScreen(
 
     // One column on phones, two on tablets and in landscape. A regular grid (not staggered)
     // keeps every group in its column, so expanding one never moves the others across.
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = GroupColumnMinWidth),
-        state = listState,
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBase)
-            // A lone group would sit in the left column of an otherwise empty grid
-            .adaptiveContentWidth(if (groups.size > 1) MaxGridWidth else MaxContentWidth),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (isLoading && groups.isEmpty()) {
-            items(2) {
-                com.example.settlr.ui.components.GroupCardSkeleton()
-            }
-        } else if (groups.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyGroupsCard(
-                    onAddGroupClick = onAddGroupClick,
-                    onJoinQrClick = onJoinQrClick
-                )
-            }
-        } else {
-            // 2. Expandable Group Sections (as independent widgets for each group)
-            items(groups, key = { it.id }) { group ->
-                val isExpanded = currentExpandedIds.contains(group.id)
-                GroupSectionWidget(
-                    state = group,
-                    isExpanded = isExpanded,
-                    onToggleExpand = {
-                        if (onToggleGroupExpand != null) {
-                            onToggleGroupExpand(group.id)
-                        } else {
-                            internalExpandedGroupIds = if (isExpanded) {
-                                internalExpandedGroupIds - group.id
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = GroupColumnMinWidth),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                // A lone group would sit in the left column of an otherwise empty grid
+                .adaptiveContentWidth(if (groups.size > 1) MaxGridWidth else MaxContentWidth),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (isLoading && groups.isEmpty()) {
+                items(2) {
+                    com.example.settlr.ui.components.GroupCardSkeleton()
+                }
+            } else if (groups.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyGroupsCard(
+                        onAddGroupClick = onAddGroupClick,
+                        onJoinQrClick = onJoinQrClick
+                    )
+                }
+            } else {
+                // 2. Expandable Group Sections (as independent widgets for each group)
+                items(groups, key = { it.id }) { group ->
+                    val isExpanded = currentExpandedIds.contains(group.id)
+                    GroupSectionWidget(
+                        state = group,
+                        isExpanded = isExpanded,
+                        onToggleExpand = {
+                            if (onToggleGroupExpand != null) {
+                                onToggleGroupExpand(group.id)
                             } else {
-                                internalExpandedGroupIds + group.id
+                                internalExpandedGroupIds = if (isExpanded) {
+                                    internalExpandedGroupIds - group.id
+                                } else {
+                                    internalExpandedGroupIds + group.id
+                                }
                             }
-                        }
-                    },
-                    onAddExpenseClick = { onAddExpenseClick(group) },
-                    onSettleUpClick = { onSettleUpClick(group) },
-                    onScanOcrClick = { onScanOcrClick(group) },
-                    onShareQrClick = { onShareQrClick(group) },
-                    onInviteFriendsClick = { onInviteFriendsClick(group) },
-                    onManageGroupClick = { onManageGroupClick(group) }
-                )
+                        },
+                        onAddExpenseClick = { onAddExpenseClick(group) },
+                        onSettleUpClick = { onSettleUpClick(group) },
+                        onShareQrClick = { onShareQrClick(group) },
+                        onInviteFriendsClick = { onInviteFriendsClick(group) },
+                        onManageGroupClick = { onManageGroupClick(group) }
+                    )
+                }
             }
         }
     }
@@ -206,7 +215,6 @@ fun GroupDashboardScreen(
     onAddGroupClick: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
     onSettleUpClick: () -> Unit = {},
-    onScanOcrClick: () -> Unit = {},
     onShareQrClick: () -> Unit = {},
     onInviteFriendsClick: () -> Unit = {},
     onManageGroupClick: (GroupDashboardState) -> Unit = {}
@@ -220,7 +228,6 @@ fun GroupDashboardScreen(
         onAddGroupClick = onAddGroupClick,
         onAddExpenseClick = { onAddExpenseClick() },
         onSettleUpClick = { onSettleUpClick() },
-        onScanOcrClick = { onScanOcrClick() },
         onShareQrClick = { onShareQrClick() },
         onInviteFriendsClick = { onInviteFriendsClick() },
         onManageGroupClick = onManageGroupClick
@@ -230,7 +237,7 @@ fun GroupDashboardScreen(
 /**
  * Reusable widget representing a full expandable section for a single group:
  * - Header card with emoji, name, member count, status, and green up/down arrow.
- * - When expanded: balance card, quick actions (+ Expense, Settle up, Scan), tab switcher (Balance/Expenses), and items list.
+ * - When expanded: balance card, quick actions (+ Expense, Settle up), tab switcher (Balance/Expenses), and items list.
  */
 @Composable
 fun GroupSectionWidget(
@@ -239,7 +246,6 @@ fun GroupSectionWidget(
     onToggleExpand: () -> Unit,
     onAddExpenseClick: () -> Unit = {},
     onSettleUpClick: () -> Unit = {},
-    onScanOcrClick: () -> Unit = {},
     onShareQrClick: () -> Unit = {},
     onInviteFriendsClick: () -> Unit = {},
     onManageGroupClick: () -> Unit = {},
@@ -288,8 +294,7 @@ fun GroupSectionWidget(
                 if (state.canAddExpenses) {
                     QuickActionsBar(
                         onAddExpenseClick = onAddExpenseClick,
-                        onSettleUpClick = onSettleUpClick,
-                        onScanOcrClick = onScanOcrClick
+                        onSettleUpClick = onSettleUpClick
                     )
                 } else if (state.isCurrentUserViewer) {
                     Text(
@@ -838,8 +843,7 @@ private fun MainBalanceCard(
 @Composable
 private fun QuickActionsBar(
     onAddExpenseClick: () -> Unit,
-    onSettleUpClick: () -> Unit,
-    onScanOcrClick: () -> Unit
+    onSettleUpClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -852,7 +856,7 @@ private fun QuickActionsBar(
             shape = RoundedCornerShape(999.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
-                .weight(1.3f)
+                .weight(1f)
                 .height(48.dp)
         ) {
             Icon(
@@ -879,7 +883,7 @@ private fun QuickActionsBar(
             shape = RoundedCornerShape(999.dp),
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
-                .weight(1.1f)
+                .weight(1f)
                 .height(48.dp)
         ) {
             Icon(
@@ -896,23 +900,6 @@ private fun QuickActionsBar(
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false
-            )
-        }
-
-        // Scan receipt OCR (Icon Button Circle/Pill)
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(SurfaceContainerHighest)
-                .clickable(onClick = onScanOcrClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.QrCodeScanner,
-                contentDescription = "Skanuj paragon",
-                tint = OnSurface,
-                modifier = Modifier.size(20.dp)
             )
         }
     }

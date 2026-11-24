@@ -13,6 +13,8 @@ import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.paidCents
 import com.example.settlr.data.repository.withExpenses
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
  */
 data class GroupUiState(
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isCreatingGroup: Boolean = false,
     val isUpdatingGroup: Boolean = false,
     val isDeletingGroup: Boolean = false,
@@ -44,33 +47,47 @@ class GroupViewModel(
     private val _uiState = MutableStateFlow(GroupUiState())
     val uiState: StateFlow<GroupUiState> = _uiState.asStateFlow()
 
+    private var loadGroupsJob: Job? = null
+
     /**
      * Fetches all groups the current user belongs to from Supabase.
      * @param silent if true, does not flip [GroupUiState.isLoading] to avoid UI flashes during background polling.
+     * @param showRefreshing if true, shows the pull-to-refresh indicator while fetching.
      */
-    fun loadGroups(silent: Boolean = false) {
-        viewModelScope.launch {
-            if (!silent) {
-                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+    fun loadGroups(silent: Boolean = false, showRefreshing: Boolean = false) {
+        if (silent && !showRefreshing && loadGroupsJob?.isActive == true) {
+            return
+        }
+        loadGroupsJob?.cancel()
+        loadGroupsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = if (!silent) true else it.isLoading,
+                    isRefreshing = if (showRefreshing) true else it.isRefreshing,
+                    errorMessage = if (!silent) null else it.errorMessage
+                )
             }
             val result = repository.getGroups()
+            ensureActive()
             result.fold(
                 onSuccess = { groups ->
                     val withExpenses = attachExpenses(groups)
+                    ensureActive()
                     _uiState.update {
-                        it.copy(isLoading = false, groups = withExpenses)
+                        it.copy(isLoading = false, isRefreshing = false, groups = withExpenses)
                     }
                 },
                 onFailure = { error ->
-                    if (!silent) {
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = "Nie udało się pobrać grup: ${error.localizedMessage ?: "nieznany błąd"}"
-                            )
-                        }
-                    } else {
-                        _uiState.update { it.copy(isLoading = false) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = if (!silent) {
+                                "Nie udało się pobrać grup: ${error.localizedMessage ?: "nieznany błąd"}"
+                            } else {
+                                it.errorMessage
+                            }
+                        )
                     }
                 }
             )

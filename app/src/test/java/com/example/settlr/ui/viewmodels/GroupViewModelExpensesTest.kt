@@ -186,4 +186,18 @@ class GroupViewModelExpensesTest {
         assertEquals(-20.0, g1.userBalance, 0.001)
         assertEquals(listOf("jesteś winien" to "-20,00 zł"), g1.balances.map { it.statusText to it.amountText })
     }
+
+    @Test
+    fun loadGroups_silentAndShowRefreshing_updatesFlagsAndClearsAfterCompletion() = runTest(dispatcher) {
+        viewModel.loadGroups(silent = true, showRefreshing = false)
+        assertEquals(false, viewModel.uiState.value.isLoading)
+        assertEquals(false, viewModel.uiState.value.isRefreshing)
+        advanceUntilIdle()
+        assertEquals(2, viewModel.uiState.value.groups.size)
+
+        viewModel.loadGroups(silent = true, showRefreshing = true)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.isLoading)
+        assertEquals(false, viewModel.uiState.value.isRefreshing)
+    }
 }

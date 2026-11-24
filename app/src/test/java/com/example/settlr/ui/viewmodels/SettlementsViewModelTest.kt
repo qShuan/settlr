@@ -559,6 +559,66 @@ class SettlementsViewModelTest {
         assertEquals(false, loaded)
     }
 
+    @Test
+    fun resolvePayableCreditorsForGroup_returnsCreditorsAndFiltersFullyPendingDebts() = runTest(dispatcher) {
+        val group = com.example.settlr.data.model.GroupDashboardState(
+            id = "g1",
+            groupName = "Tatry",
+            currency = "EUR"
+        )
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "u1", displayName = "Ania"),
+                    UserSearchResultDto(id = "u2", displayName = "Bartek")
+                )
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "u1", "me" to "40.00", "u1" to "40.00"),
+                    expense("e2", "g1", paidBy = "u2", "me" to "25.00", "u2" to "25.00")
+                )
+            )
+        }
+        // Full 25 EUR to Bartek already sent & pending approval; 10 EUR of 40 EUR to Ania pending
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(id = "s1", groupId = "g1", fromUserId = "me", toUserId = "u2", amount = BigDecimal("25.00"), currency = "EUR", status = "pending"),
+                    SettlementDto(id = "s2", groupId = "g1", fromUserId = "me", toUserId = "u1", amount = BigDecimal("10.00"), currency = "EUR", status = "pending")
+                )
+            )
+        }
+
+        var lookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(group) { lookup = it }
+        advanceUntilIdle()
+
+        val ready = lookup as GroupSettleUpLookup.Ready
+        assertEquals(1, ready.creditors.size)
+        val ania = ready.creditors.single()
+        assertEquals("u1", ania.userId)
+        assertEquals("EUR", ania.currency)
+        assertEquals(3000L, kotlin.math.abs(ania.payableGroups().single().amountCents))
+    }
+
+    @Test
+    fun resolvePayableCreditorsForGroup_returnsNoDebtsWhenUserOwesNobody() = runTest(dispatcher) {
+        val group = com.example.settlr.data.model.GroupDashboardState(id = "g1", groupName = "Tatry", currency = "PLN")
+        expenseApi.getResult = {
+            Response.success(listOf(expense("e1", "g1", paidBy = "me", "me" to "20.00", "u1" to "20.00")))
+        }
+        expenseApi.allSettlementsResult = { Response.success(emptyList()) }
+
+        var lookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(group) { lookup = it }
+        advanceUntilIdle()
+
+        assertEquals(GroupSettleUpLookup.NoDebts, lookup)
+    }
+
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {
         val splits = shares.map { (userId, amount) -> ExpenseSplitDto(expenseId = id, userId = userId, shareAmount = BigDecimal(amount)) }
         return ExpenseDto(

@@ -8,6 +8,7 @@ import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.SettlementsDashboardState
 import com.example.settlr.data.model.centsToDecimal
+import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.isCompleted
@@ -30,6 +31,14 @@ data class GroupSettlementItem(
     val groupId: String,
     val amountCents: Long
 )
+
+/** Result of resolving whom the current user can pay right now inside a single group. */
+sealed interface GroupSettleUpLookup {
+    data object NoDebts : GroupSettleUpLookup
+    data object AllPendingApproval : GroupSettleUpLookup
+    data class Ready(val creditors: List<SettlementPersonItem>) : GroupSettleUpLookup
+    data class Error(val message: String) : GroupSettleUpLookup
+}
 
 /**
  * ViewModel managing the Settlements tab.
@@ -66,12 +75,19 @@ class SettlementsViewModel(
      * Cancels a load that is still running. [onLoaded] receives true when fresh data was shown and
      * false when loading failed; it is not called for a load cancelled by a newer one.
      */
-    fun loadSettlements(silent: Boolean = false, onLoaded: ((Boolean) -> Unit)? = null) {
+    fun loadSettlements(
+        silent: Boolean = false,
+        showRefreshing: Boolean = silent,
+        onLoaded: ((Boolean) -> Unit)? = null
+    ) {
+        if (silent && !showRefreshing && loadJob?.isActive == true) {
+            return
+        }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             if (!silent) {
                 _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            } else {
+            } else if (showRefreshing) {
                 _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
             }
 
@@ -274,6 +290,84 @@ class SettlementsViewModel(
                     onLoaded?.invoke(false)
                 }
             )
+        }
+    }
+
+    /**
+     * Resolves people the current user owes money to inside [group], subtracting any outgoing
+     * pending settlements already awaiting approval in that group.
+     */
+    fun resolvePayableCreditorsForGroup(
+        group: GroupDashboardState,
+        onResult: (GroupSettleUpLookup) -> Unit
+    ) {
+        val currentUserId = SessionManager.currentUserId
+        if (currentUserId == null) {
+            onResult(GroupSettleUpLookup.Error("Brak aktywnej sesji użytkownika"))
+            return
+        }
+
+        viewModelScope.launch {
+            val groupIds = listOf(group.id)
+            val expensesResult = expenseRepository.getExpenses(groupIds)
+            val settlementsResult = expenseRepository.getAllSettlements(groupIds)
+            val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
+            if (fetchError != null) {
+                onResult(
+                    GroupSettleUpLookup.Error(
+                        fetchError.localizedMessage ?: "Nie udało się pobrać zaległości grupy"
+                    )
+                )
+                return@launch
+            }
+
+            val expenses = expensesResult.getOrThrow()
+            val allSettlements = settlementsResult.getOrThrow()
+            val completed = allSettlements.filter { it.isCompleted }
+            val netMap = netBalanceCents(expenses, completed, currentUserId)
+            val creditorIds = netMap.filterValues { it < 0L }.keys.toList()
+            if (creditorIds.isEmpty()) {
+                onResult(GroupSettleUpLookup.NoDebts)
+                return@launch
+            }
+
+            val profilesMap = groupRepository.getUsersByIdsMap(creditorIds)
+            val memberNamesById = group.members.associate { it.userId to it.name }
+            val pendingOutgoing = allSettlements.filter { it.isPending && it.fromUserId == currentUserId }
+
+            val items = creditorIds.map { userId ->
+                val cents = netMap.getValue(userId)
+                val profile = profilesMap[userId]
+                val name = profile?.bestName
+                    ?: memberNamesById[userId]?.takeIf { it.isNotBlank() }
+                    ?: "Użytkownik"
+                SettlementPersonItem(
+                    userId = userId,
+                    name = name,
+                    initials = extractInitials(name),
+                    avatarUrl = profile?.avatarUrl,
+                    totalBalanceCents = cents,
+                    currency = group.currency,
+                    groupBreakdowns = listOf(
+                        GroupDebtBreakdown(
+                            groupId = group.id,
+                            groupName = group.groupName,
+                            emoji = group.emoji,
+                            currency = group.currency,
+                            amountCents = cents
+                        )
+                    ),
+                    outgoingPendingSettlements = pendingOutgoing.filter { it.toUserId == userId }
+                )
+            }
+
+            val payable = items.filter { it.payableGroups().isNotEmpty() }
+                .sortedBy { it.totalBalanceCents }
+            if (payable.isEmpty()) {
+                onResult(GroupSettleUpLookup.AllPendingApproval)
+            } else {
+                onResult(GroupSettleUpLookup.Ready(payable))
+            }
         }
     }
 

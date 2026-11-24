@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,7 +48,7 @@ import com.example.settlr.ui.components.DebtorPersonCard
 import com.example.settlr.ui.components.EmptyStateCard
 import com.example.settlr.ui.components.QuickActionsSection
 import com.example.settlr.ui.components.SectionTitle
-import com.example.settlr.ui.components.SettleUpBottomSheet
+import com.example.settlr.ui.components.SettleUpSheetHost
 import com.example.settlr.ui.components.SettlementsHeader
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.TotalBalanceHeroCard
@@ -60,6 +62,7 @@ import com.example.settlr.ui.theme.adaptiveContentWidth
 
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettlementsScreen(
     modifier: Modifier = Modifier,
@@ -77,16 +80,6 @@ fun SettlementsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadSettlements(silent = false)
-    }
-
-    // Recipient's BLIK phone / IBAN come from Supabase whenever the settle-up sheet opens
-    LaunchedEffect(settlingPerson?.userId) {
-        val recipientId = settlingPerson?.userId
-        if (recipientId == null) {
-            viewModel.clearRecipientPaymentDetails()
-        } else {
-            viewModel.loadRecipientPaymentDetails(recipientId)
-        }
     }
 
     val approveSettlement: (String) -> Unit = { settlementId ->
@@ -114,11 +107,20 @@ fun SettlementsScreen(
         )
     }
 
-    LazyColumn(
-        state = listState,
+    PullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = {
+            viewModel.loadSettlements(silent = true)
+            onGroupsRefreshed()
+        },
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBase)
+    ) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
             .adaptiveContentWidth()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
@@ -339,35 +341,15 @@ fun SettlementsScreen(
             DebtOptimizationWipCard()
         }
     }
+    }
 
     // Modal sheet to settle debts: splits across groups, clamps max amount
-    settlingPerson?.let { targetPerson ->
-        SettleUpBottomSheet(
-            person = targetPerson,
-            paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
-            isSubmitting = uiState.isSubmittingSettlement,
-            onDismissRequest = { settlingPerson = null },
-            onSubmitSettlements = { settlementItems, note ->
-                viewModel.recordSettlements(
-                    items = settlementItems,
-                    toUserId = targetPerson.userId,
-                    note = note,
-                    onSuccess = {
-                        settlingPerson = null
-                        onGroupsRefreshed()
-                        Toast.makeText(
-                            context,
-                            "Wysłano rozliczenie do zatwierdzenia dla ${targetPerson.name}!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-        )
-    }
+    SettleUpSheetHost(
+        person = settlingPerson,
+        viewModel = viewModel,
+        onDismiss = { settlingPerson = null },
+        onSettled = onGroupsRefreshed
+    )
 }
 
 private const val SETTLEMENTS_SKELETON_COUNT = 3

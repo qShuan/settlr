@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,12 +225,15 @@ data class MonthSummary(
  * Main activity and transaction history screen.
  * Displays monthly spending analytics, category filters, and an aggregated chronological timeline.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActivityScreen(
     modifier: Modifier = Modifier,
     groups: List<GroupDashboardState> = emptyList(),
     profileSettings: UserProfileSettings? = null,
-    isLoading: Boolean = false
+    isLoading: Boolean = false,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {}
 ) {
     // Build timeline sections from group data
     val todayEpochDay = remember { currentEpochDay() }
@@ -317,10 +321,16 @@ fun ActivityScreen(
         groups.firstOrNull { it.id == selectedGroupId }?.let { "${it.emoji} ${it.groupName}" }
     }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBase)
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
             .adaptiveContentWidth(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
@@ -630,6 +640,7 @@ fun ActivityScreen(
                 item { Spacer(modifier = Modifier.height(8.dp)) }
             }
         }
+    }
     }
 
     if (showDateRangeDialog) {
