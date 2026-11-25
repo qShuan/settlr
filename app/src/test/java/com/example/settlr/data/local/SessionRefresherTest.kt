@@ -164,13 +164,49 @@ class SessionRefresherTest {
         started.await()
 
         // Simulate user logging out while the refresh request is in flight
-        store.clear()
-        SessionManager.clear()
+        SessionRefresher.clearSession(store)
         gate.complete(Unit)
 
         val result = refreshJob.await()
         assertEquals(SessionRefreshResult.SessionCleared, result)
         assertNull(store.load())
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun clearSessionDuringInFlightRefreshWithoutStoreDoesNotRepopulateSessionManager() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        SessionManager.setSession("expired-token", userA.id)
+        val api = FakeRefreshAuthApi {
+            started.complete(Unit)
+            gate.await()
+            Response.success(
+                SupabaseAuthResponse(
+                    accessToken = "fresh-token",
+                    refreshToken = "refresh-2",
+                    expiresIn = 3600L,
+                    user = userA
+                )
+            )
+        }
+
+        val refreshJob = async {
+            SessionRefresher.refreshIfNeeded(
+                apiService = api,
+                sessionStore = null,
+                expectedUserId = userA.id,
+                fallbackRefreshToken = "refresh-1",
+                fallbackUser = userA
+            )
+        }
+        started.await()
+
+        SessionRefresher.clearSession(null)
+        gate.complete(Unit)
+
+        val result = refreshJob.await()
+        assertEquals(SessionRefreshResult.SessionCleared, result)
         assertNull(SessionManager.accessToken)
     }
 

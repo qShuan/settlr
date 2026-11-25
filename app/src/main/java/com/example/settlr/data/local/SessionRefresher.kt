@@ -29,6 +29,8 @@ sealed class SessionRefreshResult {
  */
 object SessionRefresher {
     private val refreshMutex = Mutex()
+    private val sessionStateLock = Any()
+    private var sessionGeneration: Long = 0L
     private val gson = Gson()
 
     private val INVALID_REFRESH_ERROR_CODES = setOf(
@@ -41,6 +43,18 @@ object SessionRefresher {
         "user_banned"
     )
 
+    /**
+     * Atomically clears the active in-memory and persisted session under [sessionStateLock]
+     * and advances [sessionGeneration] so any in-flight refresh cannot write a stale session back.
+     */
+    fun clearSession(sessionStore: SessionStore?) {
+        synchronized(sessionStateLock) {
+            sessionGeneration++
+            SessionManager.clear()
+            sessionStore?.clear()
+        }
+    }
+
     suspend fun refreshIfNeeded(
         apiService: AuthApiService,
         sessionStore: SessionStore?,
@@ -49,20 +63,30 @@ object SessionRefresher {
         fallbackUser: SupabaseUser? = null,
         failedAccessToken: String? = null
     ): SessionRefreshResult = refreshMutex.withLock {
-        val storedBefore = sessionStore?.load()
+        val generationBefore: Long
+        val storedBefore: PersistedAuthSession?
+        val earlyResult = synchronized(sessionStateLock) {
+            generationBefore = sessionGeneration
+            storedBefore = sessionStore?.load()
 
-        if (sessionStore != null) {
-            if (storedBefore == null) {
-                return@withLock SessionRefreshResult.SessionCleared
+            if (sessionStore != null) {
+                val current = storedBefore
+                if (current == null) {
+                    return@synchronized SessionRefreshResult.SessionCleared
+                }
+                if (!expectedUserId.isNullOrBlank() && current.user.id != expectedUserId) {
+                    return@synchronized SessionRefreshResult.SessionCleared
+                }
+                val tokenAlreadyRotated = failedAccessToken == null || current.accessToken != failedAccessToken
+                if (tokenAlreadyRotated && !isAccessTokenExpired(current.expiresAtEpochMs)) {
+                    SessionManager.setSession(current.accessToken, current.user.id)
+                    return@synchronized SessionRefreshResult.Refreshed(current)
+                }
             }
-            if (!expectedUserId.isNullOrBlank() && storedBefore.user.id != expectedUserId) {
-                return@withLock SessionRefreshResult.SessionCleared
-            }
-            val tokenAlreadyRotated = failedAccessToken == null || storedBefore.accessToken != failedAccessToken
-            if (tokenAlreadyRotated && !isAccessTokenExpired(storedBefore.expiresAtEpochMs)) {
-                SessionManager.setSession(storedBefore.accessToken, storedBefore.user.id)
-                return@withLock SessionRefreshResult.Refreshed(storedBefore)
-            }
+            null
+        }
+        if (earlyResult != null) {
+            return@withLock earlyResult
         }
 
         val tokenToUse = storedBefore?.refreshToken ?: fallbackRefreshToken
@@ -79,18 +103,6 @@ object SessionRefresher {
                 val newAccessToken = authResponse.accessToken
                     ?: return@withLock SessionRefreshResult.TransientFailure
 
-                // Re-check persisted session after network I/O so an in-flight refresh
-                // never resurrects a logged-out session or overwrites a newly signed-in account.
-                if (sessionStore != null) {
-                    val storedAfter = sessionStore.load()
-                    if (storedAfter == null) {
-                        return@withLock SessionRefreshResult.SessionCleared
-                    }
-                    if (!targetUserId.isNullOrBlank() && storedAfter.user.id != targetUserId) {
-                        return@withLock SessionRefreshResult.SessionCleared
-                    }
-                }
-
                 val effectiveUser = authResponse.getEffectiveUser()
                     ?: storedBefore?.user
                     ?: fallbackUser
@@ -103,12 +115,28 @@ object SessionRefresher {
                     user = effectiveUser
                 )
 
-                SessionManager.setSession(refreshedSession.accessToken, effectiveUser.id)
-                if (!effectiveUser.id.isNullOrBlank()) {
-                    sessionStore?.save(refreshedSession)
-                }
+                // Atomically verify logout/account-switch state and persist under sessionStateLock
+                // so a concurrent clearSession() cannot interleave between the check and the write.
+                synchronized(sessionStateLock) {
+                    if (sessionGeneration != generationBefore) {
+                        return@synchronized SessionRefreshResult.SessionCleared
+                    }
+                    if (sessionStore != null) {
+                        val storedAfter = sessionStore.load()
+                        if (storedAfter == null) {
+                            return@synchronized SessionRefreshResult.SessionCleared
+                        }
+                        if (!targetUserId.isNullOrBlank() && storedAfter.user.id != targetUserId) {
+                            return@synchronized SessionRefreshResult.SessionCleared
+                        }
+                    }
 
-                SessionRefreshResult.Refreshed(refreshedSession)
+                    SessionManager.setSession(refreshedSession.accessToken, effectiveUser.id)
+                    if (!effectiveUser.id.isNullOrBlank()) {
+                        sessionStore?.save(refreshedSession)
+                    }
+                    SessionRefreshResult.Refreshed(refreshedSession)
+                }
             } else {
                 val errorBody = response.errorBody()?.string()
                 if (isInvalidRefreshTokenError(response.code(), errorBody)) {

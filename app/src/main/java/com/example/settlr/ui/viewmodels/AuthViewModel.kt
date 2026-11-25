@@ -327,8 +327,7 @@ class AuthViewModel(
      * Clears the current user session and logs out.
      */
     fun logout() {
-        SessionManager.clear()
-        sessionStore?.clear()
+        SessionRefresher.clearSession(sessionStore)
         _uiState.update {
             it.copy(
                 authenticatedUser = null,
