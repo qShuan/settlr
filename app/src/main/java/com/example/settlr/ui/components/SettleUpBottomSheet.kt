@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,9 +45,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.local.UserProfilePreferences
+import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
@@ -61,10 +66,12 @@ import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceContainerHigh
 import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.DarkButtonText
+import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.OnSurfaceMuted
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.viewmodels.GroupSettlementItem
+import com.example.settlr.ui.viewmodels.SettlementsViewModel
 
 private enum class SettlePaymentMethod(val label: String) {
     BLIK("BLIK"),
@@ -290,97 +297,23 @@ internal fun SettleUpBottomSheet(
             // Read-only recipient payment details
             when (selectedMethod) {
                 SettlePaymentMethod.BLIK -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceContainerHigh)
-                            .padding(14.dp)
-                    ) {
-                        Text(
-                            text = "Numer telefonu do spłaty BLIK:",
-                            color = OnSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (hasPhone) rawPhone else missingDetailsText,
-                                color = if (hasPhone) OnSurface else OnSurfaceMuted,
-                                fontSize = 15.sp,
-                                fontWeight = if (hasPhone) FontWeight.Bold else FontWeight.Normal
-                            )
-                            if (hasPhone) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(SurfaceContainerHighest)
-                                        .clickable { copyToClipboard(rawPhone, "numer telefonu") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Kopiuj numer telefonu",
-                                        tint = ElectricEmerald,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    RecipientPaymentDetailBox(
+                        label = "Numer telefonu do spłaty BLIK:",
+                        value = if (hasPhone) rawPhone else null,
+                        missingText = missingDetailsText,
+                        copyDescription = "Kopiuj numer telefonu",
+                        onCopy = { copyToClipboard(rawPhone, "numer telefonu") }
+                    )
                 }
 
                 SettlePaymentMethod.TRANSFER -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceContainerHigh)
-                            .padding(14.dp)
-                    ) {
-                        Text(
-                            text = "Numer rachunku bankowego (IBAN):",
-                            color = OnSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (hasIban) formattedIban else missingDetailsText,
-                                color = if (hasIban) OnSurface else OnSurfaceMuted,
-                                fontSize = 14.sp,
-                                fontWeight = if (hasIban) FontWeight.Bold else FontWeight.Normal
-                            )
-                            if (hasIban) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(SurfaceContainerHighest)
-                                        .clickable { copyToClipboard(rawIban, "numer konta") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ContentCopy,
-                                        contentDescription = "Kopiuj numer konta",
-                                        tint = ElectricEmerald,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    RecipientPaymentDetailBox(
+                        label = "Numer rachunku bankowego (IBAN):",
+                        value = if (hasIban) formattedIban else null,
+                        missingText = missingDetailsText,
+                        copyDescription = "Kopiuj numer konta",
+                        onCopy = { copyToClipboard(rawIban, "numer konta") }
+                    )
                 }
 
                 SettlePaymentMethod.CASH -> {
@@ -585,6 +518,234 @@ internal fun SettleUpBottomSheet(
                         color = DarkButtonText,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipientPaymentDetailBox(
+    label: String,
+    value: String?,
+    missingText: String,
+    copyDescription: String,
+    onCopy: () -> Unit
+) {
+    val hasValue = !value.isNullOrBlank()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceContainerHigh)
+            .padding(14.dp)
+    ) {
+        Text(
+            text = label,
+            color = OnSurfaceVariant,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (hasValue) value!! else missingText,
+                color = if (hasValue) OnSurface else OnSurfaceMuted,
+                fontSize = if (hasValue) 14.sp else 13.sp,
+                fontWeight = if (hasValue) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.weight(1f)
+            )
+            if (hasValue) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceContainerHighest)
+                        .clickable(onClick = onCopy),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = copyDescription,
+                        tint = ElectricEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Coordinates recipient payment-detail loading and [SettleUpBottomSheet] submission for [person]
+ * so both the Settlements tab and the Groups dashboard share identical settlement behavior.
+ */
+@Composable
+internal fun SettleUpSheetHost(
+    person: SettlementPersonItem?,
+    viewModel: SettlementsViewModel,
+    onDismiss: () -> Unit,
+    onSettled: () -> Unit
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(person?.userId) {
+        val recipientId = person?.userId
+        if (recipientId == null) {
+            viewModel.clearRecipientPaymentDetails()
+        } else {
+            viewModel.loadRecipientPaymentDetails(recipientId)
+        }
+    }
+
+    person?.let { targetPerson ->
+        SettleUpBottomSheet(
+            person = targetPerson,
+            paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
+            isSubmitting = uiState.isSubmittingSettlement,
+            onDismissRequest = onDismiss,
+            onSubmitSettlements = { settlementItems, note ->
+                viewModel.recordSettlements(
+                    items = settlementItems,
+                    toUserId = targetPerson.userId,
+                    note = note,
+                    onSuccess = {
+                        onDismiss()
+                        onSettled()
+                        Toast.makeText(
+                            context,
+                            "Wysłano rozliczenie do zatwierdzenia dla ${targetPerson.name}!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onError = { error ->
+                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        )
+    }
+}
+
+/**
+ * Picker shown when a group has multiple creditors the current user owes money to,
+ * letting the user choose whom to settle with first.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SelectSettleCreditorBottomSheet(
+    group: GroupDashboardState,
+    creditors: List<SettlementPersonItem>,
+    onDismissRequest: () -> Unit,
+    onCreditorSelected: (SettlementPersonItem) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = SurfaceContainer,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Wybierz osobę do rozliczenia",
+                        color = OnSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${group.emoji} ${group.groupName}",
+                        color = OnSurfaceVariant,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                IconButton(onClick = onDismissRequest) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Zamknij",
+                        tint = OnSurfaceVariant
+                    )
+                }
+            }
+
+            creditors.forEach { creditor ->
+                val remainingCents = creditor.payableGroups().sumOf { Math.abs(it.amountCents) }
+                val pendingCents = creditor.outgoingPendingCents
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceContainerHigh)
+                        .clickable { onCreditorSelected(creditor) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(AccentGreenContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = creditor.initials,
+                                color = ElectricEmerald,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = creditor.name,
+                                color = OnSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (pendingCents > 0L) {
+                                Text(
+                                    text = "${formatMoney(pendingCents, creditor.currency)} czeka na akceptację",
+                                    color = OnSurfaceVariant,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = formatMoney(remainingCents, creditor.currency),
+                        color = ExpenseRed,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

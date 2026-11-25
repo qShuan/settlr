@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.formatCurrencySymbol
@@ -52,7 +53,6 @@ import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.OnSurface
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.settlr.ui.theme.SettlrShapes
 
 /**
@@ -76,10 +76,13 @@ internal fun SettlementsHeader(
                 color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
+                lineHeight = 24.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Badge: "X spraw"
@@ -399,7 +402,7 @@ internal fun QuickActionsSection(
             }
         }
 
-        // Remind all button (notifications are not implemented yet)
+        // Remind all button
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -410,44 +413,23 @@ internal fun QuickActionsSection(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = null,
-                        tint = OnSurface,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Przypomnij wszystkim",
-                        color = OnSurface,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(SurfaceContainerHigh)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "In progress",
-                        color = ElectricEmerald,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        softWrap = false
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    tint = ElectricEmerald,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Przypomnij wszystkim",
+                    color = OnSurface,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -499,7 +500,7 @@ internal fun DebtorPersonCard(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Przypomnij (W przygotowaniu)",
+                                    text = "Przypomnij o spłacie",
                                     color = OnSurface,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
@@ -566,23 +567,31 @@ private fun PendingApprovalBanners(
                         enabled = !isProcessing,
                         colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.5f)
                             .height(40.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = DarkButtonText,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Zatwierdź odbiór",
-                            color = DarkButtonText,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = DarkButtonText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Zatwierdź odbiór",
+                                color = DarkButtonText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
                     Button(
@@ -590,6 +599,7 @@ private fun PendingApprovalBanners(
                         enabled = !isProcessing,
                         colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
                         shape = RoundedCornerShape(999.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
@@ -598,7 +608,9 @@ private fun PendingApprovalBanners(
                             text = "Odrzuć",
                             color = OnSurfaceVariant,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

@@ -4,31 +4,43 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.data.model.SettlementPersonItem
+import com.example.settlr.data.model.formatMoney
+import com.example.settlr.data.remote.SendBulkReminderItem
+import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.ui.components.CreditorPersonCard
 import com.example.settlr.ui.components.CurrencySelectorChips
 import com.example.settlr.ui.components.DebtOptimizationWipCard
@@ -36,15 +48,21 @@ import com.example.settlr.ui.components.DebtorPersonCard
 import com.example.settlr.ui.components.EmptyStateCard
 import com.example.settlr.ui.components.QuickActionsSection
 import com.example.settlr.ui.components.SectionTitle
-import com.example.settlr.ui.components.SettleUpBottomSheet
+import com.example.settlr.ui.components.SettleUpSheetHost
 import com.example.settlr.ui.components.SettlementsHeader
+import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.TotalBalanceHeroCard
+import com.example.settlr.ui.components.rememberShimmerBrush
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.viewmodels.SettlementsViewModel
 import com.example.settlr.ui.theme.adaptiveContentWidth
 
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettlementsScreen(
     modifier: Modifier = Modifier,
@@ -53,6 +71,8 @@ fun SettlementsScreen(
     onGroupsRefreshed: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val notificationRepository = remember { NotificationRepository() }
     val uiState by viewModel.uiState.collectAsState()
 
     var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
@@ -60,16 +80,6 @@ fun SettlementsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadSettlements(silent = false)
-    }
-
-    // Recipient's BLIK phone / IBAN come from Supabase whenever the settle-up sheet opens
-    LaunchedEffect(settlingPerson?.userId) {
-        val recipientId = settlingPerson?.userId
-        if (recipientId == null) {
-            viewModel.clearRecipientPaymentDetails()
-        } else {
-            viewModel.loadRecipientPaymentDetails(recipientId)
-        }
     }
 
     val approveSettlement: (String) -> Unit = { settlementId ->
@@ -97,11 +107,20 @@ fun SettlementsScreen(
         )
     }
 
-    LazyColumn(
-        state = listState,
+    PullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = {
+            viewModel.loadSettlements(silent = true)
+            onGroupsRefreshed()
+        },
         modifier = modifier
             .fillMaxSize()
             .background(SurfaceBase)
+    ) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
             .adaptiveContentWidth()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
@@ -136,14 +155,13 @@ fun SettlementsScreen(
         }
         if (uiState.isLoading) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = ElectricEmerald)
-                }
+                SettlementsBalanceHeroSkeleton()
+            }
+            item {
+                SettlementsQuickActionsSkeleton()
+            }
+            items(SETTLEMENTS_SKELETON_COUNT) {
+                SettlementsPersonCardSkeleton()
             }
             return@LazyColumn
         }
@@ -178,7 +196,34 @@ fun SettlementsScreen(
                     Toast.makeText(context, "Optymalne rozliczenie jest w przygotowaniu", Toast.LENGTH_SHORT).show()
                 },
                 onRemindAllClick = {
-                    Toast.makeText(context, "Przypomnienia: funkcja w przygotowaniu", Toast.LENGTH_SHORT).show()
+                    val debtors = uiState.waitingForReturnList.filter { it.totalBalanceCents > 0L }
+                    if (debtors.isEmpty()) {
+                        Toast.makeText(context, "Brak osób do przypomnienia", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val items = debtors.map { person ->
+                            SendBulkReminderItem(
+                                recipientId = person.userId,
+                                amountText = formatMoney(person.totalBalanceCents, person.currency)
+                            )
+                        }
+                        coroutineScope.launch {
+                            notificationRepository.sendBulkReminders(items).fold(
+                                onSuccess = { sentRecipientIds ->
+                                    val uniqueSentIds = sentRecipientIds.distinct()
+                                    uniqueSentIds.forEach { recipientId -> viewModel.remindPerson(recipientId) }
+                                    val msg = when (uniqueSentIds.size) {
+                                        0 -> "Nie wysłano nowych przypomnień (limit czasu lub brak uprawnień)"
+                                        1 -> "Wysłano przypomnienie do 1 osoby"
+                                        else -> "Wysłano przypomnienia do ${uniqueSentIds.size} osób"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { err ->
+                                    Toast.makeText(context, err.localizedMessage ?: "Błąd wysyłania przypomnień", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
                 }
             )
         }
@@ -265,11 +310,28 @@ fun SettlementsScreen(
                         }
                     },
                     onRemindClick = {
-                        Toast.makeText(
-                            context,
-                            "Powiadomienia: funkcja w przygotowaniu",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        coroutineScope.launch {
+                            notificationRepository.sendReminder(
+                                recipientId = person.userId,
+                                amountText = formatMoney(person.totalBalanceCents, person.currency)
+                            ).fold(
+                                onSuccess = {
+                                    viewModel.remindPerson(person.userId)
+                                    Toast.makeText(
+                                        context,
+                                        "Wysłano przypomnienie do ${person.name}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onFailure = { err ->
+                                    Toast.makeText(
+                                        context,
+                                        err.localizedMessage ?: "Nie udało się wysłać przypomnienia",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
+                        }
                     },
                     onApproveSettlement = approveSettlement,
                     onRejectSettlement = rejectSettlement
@@ -282,33 +344,115 @@ fun SettlementsScreen(
             DebtOptimizationWipCard()
         }
     }
+    }
 
     // Modal sheet to settle debts: splits across groups, clamps max amount
-    settlingPerson?.let { targetPerson ->
-        SettleUpBottomSheet(
-            person = targetPerson,
-            paymentDetails = uiState.recipientPaymentDetails?.takeIf { it.userId == targetPerson.userId },
-            isSubmitting = uiState.isSubmittingSettlement,
-            onDismissRequest = { settlingPerson = null },
-            onSubmitSettlements = { settlementItems, note ->
-                viewModel.recordSettlements(
-                    items = settlementItems,
-                    toUserId = targetPerson.userId,
-                    note = note,
-                    onSuccess = {
-                        settlingPerson = null
-                        onGroupsRefreshed()
-                        Toast.makeText(
-                            context,
-                            "Wysłano rozliczenie do zatwierdzenia dla ${targetPerson.name}!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    onError = { error ->
-                        Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
+    SettleUpSheetHost(
+        person = settlingPerson,
+        viewModel = viewModel,
+        onDismiss = { settlingPerson = null },
+        onSettled = onGroupsRefreshed
+    )
+}
+
+private const val SETTLEMENTS_SKELETON_COUNT = 3
+
+@Composable
+private fun SettlementsBalanceHeroSkeleton() {
+    val brush = rememberShimmerBrush()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(SurfaceContainer)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SkeletonBox(
+            modifier = Modifier.width(140.dp).height(13.dp),
+            shape = RoundedCornerShape(6.dp),
+            brush = brush
+        )
+        SkeletonBox(
+            modifier = Modifier.width(190.dp).height(32.dp),
+            shape = RoundedCornerShape(8.dp),
+            brush = brush
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SkeletonBox(
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                brush = brush
+            )
+            SkeletonBox(
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                brush = brush
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettlementsQuickActionsSkeleton() {
+    val brush = rememberShimmerBrush()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SkeletonBox(
+            modifier = Modifier.weight(1f).height(46.dp),
+            shape = RoundedCornerShape(14.dp),
+            brush = brush
+        )
+        SkeletonBox(
+            modifier = Modifier.weight(1f).height(46.dp),
+            shape = RoundedCornerShape(14.dp),
+            brush = brush
+        )
+    }
+}
+
+@Composable
+private fun SettlementsPersonCardSkeleton() {
+    val brush = rememberShimmerBrush()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(SurfaceContainer)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeletonBox(
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            brush = brush
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SkeletonBox(
+                modifier = Modifier.width(120.dp).height(14.dp),
+                shape = RoundedCornerShape(6.dp),
+                brush = brush
+            )
+            SkeletonBox(
+                modifier = Modifier.width(85.dp).height(11.dp),
+                shape = RoundedCornerShape(5.dp),
+                brush = brush
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        SkeletonBox(
+            modifier = Modifier.width(70.dp).height(18.dp),
+            shape = RoundedCornerShape(6.dp),
+            brush = brush
         )
     }
 }

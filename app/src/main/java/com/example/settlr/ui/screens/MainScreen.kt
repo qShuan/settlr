@@ -14,34 +14,44 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.settlr.data.local.BiometricAvailability
 import com.example.settlr.data.local.BiometricLockController
+import com.example.settlr.data.local.NotificationHelper
+import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.data.local.UserFriendsPreferences
 import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.data.local.authenticateWithBiometrics
 import com.example.settlr.data.local.checkBiometricAvailability
 import com.example.settlr.data.local.shouldLockOnForegroundResume
+import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
+import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.canAddParticipants
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
+import com.example.settlr.data.remote.NotificationDto
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.repository.GroupRepository
+import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.ui.components.BiometricLockOverlay
 import com.example.settlr.ui.components.BottomNavBar
@@ -49,12 +59,17 @@ import com.example.settlr.ui.components.CreateGroupBottomSheet
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.components.JoinGroupQrDialog
 import com.example.settlr.ui.components.NavDestination
+import com.example.settlr.ui.components.NotificationsBottomSheet
 import com.example.settlr.ui.components.QuickPersonItem
 import com.example.settlr.ui.components.SelectExpenseGroupBottomSheet
+import com.example.settlr.ui.components.SelectSettleCreditorBottomSheet
+import com.example.settlr.ui.components.SettleUpSheetHost
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.OnSurfaceVariant
+import com.example.settlr.ui.viewmodels.GroupSettleUpLookup
 import com.example.settlr.ui.viewmodels.GroupViewModel
+import com.example.settlr.ui.viewmodels.SettlementsViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -105,6 +120,15 @@ fun MainScreen(
     var addingExpenseGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var quickExpensePerson by rememberSaveable(stateSaver = QuickPersonItemSaver) { mutableStateOf<QuickPersonItem?>(null) }
     val groupRepository = remember { GroupRepository() }
+    val notificationRepository = remember { NotificationRepository() }
+    val coroutineScope = rememberCoroutineScope()
+    var notificationsList by remember(currentUser?.id) { mutableStateOf<List<NotificationDto>>(emptyList()) }
+    var hasLoadedNotifications by remember(currentUser?.id) { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var settleGroupCreditors by remember { mutableStateOf<Pair<GroupDashboardState, List<SettlementPersonItem>>?>(null) }
+    var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
+    var isResolvingSettleUp by remember { mutableStateOf(false) }
+    val unreadNotificationsCount = remember(notificationsList) { notificationsList.count { !it.isRead } }
     var quickProfilesByUserId by remember { mutableStateOf<Map<String, UserSearchResultDto>>(emptyMap()) }
     val initialLockNeeded = remember(currentUser?.id, requireInitialBiometricUnlock) {
         val biometricsEnabled = UserProfilePreferences.load(context, currentUser?.id).biometricsEnabled
@@ -145,9 +169,12 @@ fun MainScreen(
     val saveableStateHolder = rememberSaveableStateHolder()
     val groupsListState = rememberLazyGridState()
 
-    // GroupViewModel, loads groups from Supabase
+    // GroupViewModel and SettlementsViewModel load live data from Supabase
     val groupViewModel: GroupViewModel = viewModel()
+    val settlementsViewModel: SettlementsViewModel = viewModel()
     val groupUiState by groupViewModel.uiState.collectAsState()
+    val currentDestination by rememberUpdatedState(selected)
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val handleJoinQrClick = {
         showJoinQrDialog = true
@@ -157,6 +184,68 @@ fun MainScreen(
     LaunchedEffect(currentUser?.id, sessionToken, isAppLocked) {
         if (!isAppLocked) {
             groupViewModel.loadGroups()
+        }
+    }
+
+    // Refresh the active tab immediately on destination switches
+    LaunchedEffect(selected, isAppLocked, currentUser?.id) {
+        if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
+        when (selected) {
+            NavDestination.GROUPS, NavDestination.ACTIVITY -> groupViewModel.loadGroups(silent = true)
+            NavDestination.SETTLEMENTS -> settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+            NavDestination.PROFILE -> Unit
+        }
+    }
+
+    // Keep groups, expenses and settlements fresh while the app stays open in foreground
+    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, lifecycleOwner) {
+        if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(45_000L)
+                groupViewModel.loadGroups(silent = true)
+                if (currentDestination == NavDestination.SETTLEMENTS) {
+                    settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                }
+            }
+        }
+    }
+
+    // Keep background WorkManager notification polling aligned with user preference
+    LaunchedEffect(currentUser?.id, profileSettings.pushNotificationsEnabled) {
+        val uid = currentUser?.id
+        if (!uid.isNullOrBlank() && profileSettings.pushNotificationsEnabled) {
+            NotificationSyncScheduler.schedule(context)
+        } else {
+            NotificationSyncScheduler.cancel(context)
+        }
+    }
+
+    // Fetch & poll notifications while unlocked; respect user's pushNotificationsEnabled setting
+    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, profileSettings.pushNotificationsEnabled, lifecycleOwner) {
+        if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                notificationRepository.getNotifications().onSuccess { fetched ->
+                    val previousIds = notificationsList.mapTo(HashSet()) { it.id }
+                    val hasNewNotifications = hasLoadedNotifications && fetched.any { it.id !in previousIds }
+                    notificationsList = fetched
+                    hasLoadedNotifications = true
+                    NotificationHelper.notifyNewUnread(
+                        context = context,
+                        userId = currentUser?.id,
+                        notifications = fetched,
+                        notificationsEnabled = profileSettings.pushNotificationsEnabled
+                    )
+                    if (hasNewNotifications) {
+                        groupViewModel.loadGroups(silent = true)
+                        if (currentDestination == NavDestination.SETTLEMENTS) {
+                            settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                        }
+                    }
+                }
+                delay(30_000L)
+            }
         }
     }
 
@@ -184,7 +273,6 @@ fun MainScreen(
     }
 
     // Lock when returning from background if fingerprint lock is enabled; refresh groups on resume
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, profileSettings.biometricsEnabled) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -207,7 +295,12 @@ fun MainScreen(
                     wasInBackground = false
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    groupViewModel.loadGroups(silent = true)
+                    if (!isAppLocked) {
+                        groupViewModel.loadGroups(silent = true)
+                        if (currentDestination == NavDestination.SETTLEMENTS) {
+                            settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                        }
+                    }
                 }
                 else -> Unit
             }
@@ -339,6 +432,7 @@ fun MainScreen(
                         addingExpenseGroupId = null
                         expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
                         groupViewModel.loadGroups(silent = true)
+                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
                         Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -512,10 +606,14 @@ fun MainScreen(
                                     GroupDashboardTopBar(
                                         userInitials = userInitials,
                                         avatarBitmap = avatarBitmap,
+                                        unreadNotificationsCount = unreadNotificationsCount,
                                         onAddGroupClick = {
                                             showCreateGroupSheet = true
                                         },
                                         onJoinQrClick = handleJoinQrClick,
+                                        onNotificationsClick = {
+                                            showNotificationsSheet = true
+                                        },
                                         onProfileClick = {
                                             selected = NavDestination.PROFILE
                                         }
@@ -525,6 +623,10 @@ fun MainScreen(
                                     ActivityTopBar(
                                         userInitials = userInitials,
                                         avatarBitmap = avatarBitmap,
+                                        unreadNotificationsCount = unreadNotificationsCount,
+                                        onNotificationsClick = {
+                                            showNotificationsSheet = true
+                                        },
                                         onProfileClick = {
                                             selected = NavDestination.PROFILE
                                         }
@@ -554,6 +656,10 @@ fun MainScreen(
                                         userInitials = userInitials,
                                         groups = groupsList,
                                         isLoading = groupUiState.isLoading,
+                                        isRefreshing = groupUiState.isRefreshing,
+                                        onRefresh = {
+                                            groupViewModel.loadGroups(silent = true, showRefreshing = true)
+                                        },
                                         listState = groupsListState,
                                         expandedGroupIds = expandedGroupIds,
                                         onToggleGroupExpand = { groupId ->
@@ -578,17 +684,39 @@ fun MainScreen(
                                             }
                                         },
                                         onSettleUpClick = { group ->
-                                            if (group.canAddExpenses) {
-                                                Toast.makeText(context, "Rozliczanie: ${group.groupName}...", Toast.LENGTH_SHORT).show()
-                                            } else {
+                                            if (!group.canAddExpenses) {
                                                 Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        onScanOcrClick = { group ->
-                                            if (group.canAddExpenses) {
-                                                Toast.makeText(context, "Skanowanie paragonu dla: ${group.groupName}", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, "Rola obserwatora nie pozwala na dodawanie wydatków", Toast.LENGTH_SHORT).show()
+                                            } else if (!isResolvingSettleUp) {
+                                                isResolvingSettleUp = true
+                                                settlementsViewModel.resolvePayableCreditorsForGroup(group) { lookup ->
+                                                    isResolvingSettleUp = false
+                                                    when (lookup) {
+                                                        is GroupSettleUpLookup.Ready -> {
+                                                            if (lookup.creditors.size == 1) {
+                                                                settlingPerson = lookup.creditors.single()
+                                                            } else {
+                                                                settleGroupCreditors = group to lookup.creditors
+                                                            }
+                                                        }
+                                                        GroupSettleUpLookup.AllPendingApproval -> {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "Twoje spłaty w tej grupie czekają już na zatwierdzenie",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                        GroupSettleUpLookup.NoDebts -> {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "Brak zaległości do spłaty w tej grupie",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                        is GroupSettleUpLookup.Error -> {
+                                                            Toast.makeText(context, lookup.message, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                }
                                             }
                                         },
                                         onShareQrClick = { group ->
@@ -632,26 +760,21 @@ fun MainScreen(
                                         modifier = Modifier.padding(padding),
                                         groups = groupsList,
                                         profileSettings = profileSettings,
-                                        isLoading = groupUiState.isLoading
+                                        isLoading = groupUiState.isLoading,
+                                        isRefreshing = groupUiState.isRefreshing,
+                                        onRefresh = {
+                                            groupViewModel.loadGroups(silent = true, showRefreshing = true)
+                                        }
                                     )
                                 }
                                 NavDestination.SETTLEMENTS -> {
                                     SettlementsScreen(
                                         modifier = Modifier.padding(padding),
+                                        viewModel = settlementsViewModel,
                                         onGroupsRefreshed = {
                                             groupViewModel.loadGroups(silent = true)
                                         }
                                     )
-                                }
-                                else -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(padding),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = selected.label, color = OnSurfaceVariant)
-                                    }
                                 }
                             }
                         }
@@ -727,6 +850,54 @@ fun MainScreen(
                                     Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                 }
                             )
+                        }
+                    )
+                }
+
+                // In-app notifications sheet
+                if (!isAppLocked && showNotificationsSheet) {
+                    NotificationsBottomSheet(
+                        notifications = notificationsList,
+                        notificationsEnabled = profileSettings.pushNotificationsEnabled,
+                        onMarkAsRead = { notificationId ->
+                            notificationsList = notificationsList.map {
+                                if (it.id == notificationId) it.copy(isRead = true) else it
+                            }
+                            coroutineScope.launch {
+                                notificationRepository.markAsRead(notificationId)
+                            }
+                        },
+                        onMarkAllAsRead = {
+                            notificationsList = notificationsList.map { it.copy(isRead = true) }
+                            coroutineScope.launch {
+                                notificationRepository.markAllAsRead()
+                            }
+                        },
+                        onDismiss = { showNotificationsSheet = false }
+                    )
+                }
+
+                // Group "Settle up" creditor picker and settle-up sheet
+                if (!isAppLocked) {
+                    settleGroupCreditors?.let { (targetGroup, creditors) ->
+                        SelectSettleCreditorBottomSheet(
+                            group = targetGroup,
+                            creditors = creditors,
+                            onDismissRequest = { settleGroupCreditors = null },
+                            onCreditorSelected = { person ->
+                                settleGroupCreditors = null
+                                settlingPerson = person
+                            }
+                        )
+                    }
+
+                    SettleUpSheetHost(
+                        person = settlingPerson,
+                        viewModel = settlementsViewModel,
+                        onDismiss = { settlingPerson = null },
+                        onSettled = {
+                            groupViewModel.loadGroups(silent = true)
+                            settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
                         }
                     )
                 }

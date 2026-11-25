@@ -823,10 +823,8 @@ fun AddParticipantScreen(
                                     launchContactPicker()
                                 } else {
                                     try {
-                                        BiometricLockController.suppressNextBackgroundLock()
                                         contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                                     } catch (e: Exception) {
-                                        BiometricLockController.consumeBackgroundLockSuppression()
                                         Log.e("AddParticipantScreen", "Failed to request READ_CONTACTS, falling back to picker", e)
                                         // System contact picker can still return a single contact URI without READ_CONTACTS
                                         launchContactPicker()
