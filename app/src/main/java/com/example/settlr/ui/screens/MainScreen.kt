@@ -202,7 +202,7 @@ fun MainScreen(
         if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                delay(6_000L)
+                delay(45_000L)
                 groupViewModel.loadGroups(silent = true)
                 if (currentDestination == NavDestination.SETTLEMENTS) {
                     settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
@@ -244,7 +244,7 @@ fun MainScreen(
                         }
                     }
                 }
-                delay(20_000L)
+                delay(30_000L)
             }
         }
     }

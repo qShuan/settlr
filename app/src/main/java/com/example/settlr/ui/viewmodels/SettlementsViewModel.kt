@@ -148,11 +148,16 @@ class SettlementsViewModel(
                     ensureActive()
                     val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
                     if (fetchError != null) {
+                        val suppressError = silent && !showRefreshing
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 isRefreshing = false,
-                                errorMessage = "Błąd pobierania danych rozliczeń: ${fetchError.localizedMessage ?: "nieznany błąd"}"
+                                errorMessage = if (suppressError) {
+                                    it.errorMessage
+                                } else {
+                                    "Błąd pobierania danych rozliczeń: ${fetchError.localizedMessage ?: "nieznany błąd"}"
+                                }
                             )
                         }
                         onLoaded?.invoke(false)
@@ -280,11 +285,16 @@ class SettlementsViewModel(
                     onLoaded?.invoke(true)
                 },
                 onFailure = { error ->
+                    val suppressError = silent && !showRefreshing
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = "Błąd pobierania danych rozliczeń: ${error.localizedMessage ?: "nieznany błąd"}"
+                            errorMessage = if (suppressError) {
+                                it.errorMessage
+                            } else {
+                                "Błąd pobierania danych rozliczeń: ${error.localizedMessage ?: "nieznany błąd"}"
+                            }
                         )
                     }
                     onLoaded?.invoke(false)

@@ -75,6 +75,9 @@ begin
         raise exception 'Nieprawidłowy odbiorca przypomnienia.';
     end if;
 
+    -- Serialize concurrent reminder calls per sender so rate-limit checks and inserts are atomic
+    perform pg_advisory_xact_lock(hashtext(v_sender_id::text));
+
     -- Ensure sender (non-viewer) and recipient share the specified group or at least one common group
     if p_group_id is not null then
         select exists (

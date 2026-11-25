@@ -53,7 +53,11 @@ object NotificationHelper {
     /**
      * Shows system notifications for any unread notifications not yet displayed on this device
      * when [notificationsEnabled] is true.
+     *
+     * Synchronized so concurrent calls from MainScreen polling and NotificationSyncWorker in the
+     * same process do not duplicate system notifications or overwrite the persisted ID history.
      */
+    @Synchronized
     fun notifyNewUnread(
         context: Context,
         userId: String?,
