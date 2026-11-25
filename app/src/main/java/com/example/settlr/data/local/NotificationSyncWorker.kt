@@ -10,7 +10,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.SessionManager
-import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.repository.NotificationRepository
 import java.util.concurrent.TimeUnit
 
@@ -32,43 +31,30 @@ class NotificationSyncWorker(
         if (!profileSettings.pushNotificationsEnabled) return Result.success()
         if (!NotificationHelper.hasSystemPermission(applicationContext)) return Result.success()
 
-        // Restore or refresh the access token so RLS-protected notification queries succeed
-        val activeToken = if (isAccessTokenExpired(saved.expiresAtEpochMs) && !saved.refreshToken.isNullOrBlank()) {
-            try {
-                val refreshResponse = ApiClient.authApiService.refreshToken(
-                    SupabaseRefreshTokenRequest(saved.refreshToken)
-                )
-                if (refreshResponse.isSuccessful && refreshResponse.body()?.accessToken != null) {
-                    val authBody = refreshResponse.body()!!
-                    val effectiveUser = authBody.getEffectiveUser() ?: saved.user
-                    val newToken = authBody.accessToken!!
-                    sessionStore.save(
-                        PersistedAuthSession(
-                            accessToken = newToken,
-                            refreshToken = authBody.refreshToken ?: saved.refreshToken,
-                            expiresAtEpochMs = computeExpiresAtEpochMs(authBody.expiresIn),
-                            user = effectiveUser
-                        )
-                    )
-                    newToken
-                } else if (refreshResponse.code() in listOf(401, 403)) {
-                    // Refresh token revoked/expired; stop retrying until the user signs in again
-                    return Result.failure()
-                } else {
-                    return Result.retry()
-                }
-            } catch (_: Exception) {
-                return Result.retry()
-            }
-        } else {
-            saved.accessToken
+        // Use the shared SessionRefresher so this worker and AuthViewModel never race on
+        // Supabase's single-use rotating refresh tokens or resurrect a logged-out session.
+        val activeToken = when (
+            val refreshResult = SessionRefresher.refreshIfNeeded(
+                apiService = ApiClient.authApiService,
+                sessionStore = sessionStore,
+                expectedUserId = userId
+            )
+        ) {
+            is SessionRefreshResult.Refreshed -> refreshResult.session.accessToken
+            SessionRefreshResult.SessionCleared -> return Result.success()
+            SessionRefreshResult.InvalidRefreshToken -> return Result.failure()
+            SessionRefreshResult.TransientFailure -> return Result.retry()
         }
 
+        // Abort if the user signed out before we start the notification query
+        if (sessionStore.load()?.user?.id != userId) return Result.success()
         SessionManager.setSession(activeToken, userId)
 
         val repository = NotificationRepository()
         return repository.getNotifications().fold(
             onSuccess = { fetched ->
+                // Do not show notifications if the user logged out while the request was in flight
+                if (sessionStore.load()?.user?.id != userId) return@fold Result.success()
                 NotificationHelper.notifyNewUnread(
                     context = applicationContext,
                     userId = userId,

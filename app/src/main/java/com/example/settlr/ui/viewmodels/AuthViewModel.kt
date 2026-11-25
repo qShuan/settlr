@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.local.AuthSessionPreferences
 import com.example.settlr.data.local.PersistedAuthSession
+import com.example.settlr.data.local.SessionRefreshResult
+import com.example.settlr.data.local.SessionRefresher
 import com.example.settlr.data.local.SessionStore
 import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
@@ -15,7 +17,6 @@ import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
-import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
 import com.example.settlr.data.remote.SupabaseUser
@@ -26,8 +27,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * UI state for the authentication screen.
@@ -56,7 +55,6 @@ class AuthViewModel(
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     private val gson = Gson()
-    private val refreshMutex = Mutex()
 
     init {
         restoreSavedSession()
@@ -91,57 +89,50 @@ class AuthViewModel(
     }
 
     /**
-     * Serializes token refreshes with [refreshMutex] so startup restore and in-flight 401 retries
-     * never consume a rotating refresh token twice.
+     * Serializes token refreshes via the shared [SessionRefresher] so foreground restore,
+     * in-flight 401 retries, and background workers never consume a rotating refresh token twice.
      */
     private suspend fun refreshSessionLocked(
         fallbackRefreshToken: String? = null,
         fallbackUser: SupabaseUser? = _uiState.value.authenticatedUser,
+        failedAccessToken: String? = null,
         logoutOnUnauthorized: Boolean = false
-    ): Boolean = refreshMutex.withLock {
-        val latestSaved = sessionStore?.load()
-        if (latestSaved != null && !isAccessTokenExpired(latestSaved.expiresAtEpochMs)) {
-            SessionManager.setSession(latestSaved.accessToken, latestSaved.user.id)
-            _uiState.update {
-                it.copy(
-                    authenticatedUser = latestSaved.user,
-                    token = latestSaved.accessToken
-                )
-            }
-            return@withLock true
-        }
-
-        val tokenToUse = latestSaved?.refreshToken ?: fallbackRefreshToken
-        if (tokenToUse.isNullOrBlank()) return@withLock false
-
-        return@withLock try {
-            val response = apiService.refreshToken(SupabaseRefreshTokenRequest(tokenToUse))
-            if (response.isSuccessful && response.body() != null) {
-                val authResponse = response.body()!!
-                val effectiveUser = authResponse.getEffectiveUser() ?: latestSaved?.user ?: fallbackUser
-                persistAuthenticatedSession(
-                    authResponse = authResponse,
-                    user = effectiveUser,
-                    fallbackRefreshToken = tokenToUse
-                )
-                _uiState.update {
-                    it.copy(
-                        authenticatedUser = effectiveUser,
-                        token = authResponse.accessToken ?: it.token
-                    )
+    ): Boolean {
+        val targetUserId = fallbackUser?.id ?: _uiState.value.authenticatedUser?.id
+        return when (
+            val result = SessionRefresher.refreshIfNeeded(
+                apiService = apiService,
+                sessionStore = sessionStore,
+                expectedUserId = targetUserId,
+                fallbackRefreshToken = fallbackRefreshToken,
+                fallbackUser = fallbackUser,
+                failedAccessToken = failedAccessToken
+            )
+        ) {
+            is SessionRefreshResult.Refreshed -> {
+                _uiState.update { state ->
+                    if (state.authenticatedUser == null && targetUserId != null) {
+                        state
+                    } else if (targetUserId != null && state.authenticatedUser?.id != targetUserId) {
+                        state
+                    } else {
+                        state.copy(
+                            authenticatedUser = result.session.user,
+                            token = result.session.accessToken
+                        )
+                    }
                 }
                 true
-            } else {
-                val errorBody = response.errorBody()?.string()
-                if (logoutOnUnauthorized && isInvalidRefreshTokenError(response.code(), errorBody)) {
+            }
+            SessionRefreshResult.InvalidRefreshToken -> {
+                if (logoutOnUnauthorized) {
                     // Refresh token revoked, already used, or expired — clear stored session cleanly
                     logout()
                 }
                 false
             }
-        } catch (_: Exception) {
-            // Keep restored local session when offline so user is not signed out unnecessarily
-            false
+            SessionRefreshResult.SessionCleared,
+            SessionRefreshResult.TransientFailure -> false
         }
     }
 
@@ -613,26 +604,11 @@ class AuthViewModel(
             return call()
         }
 
-        val refreshed = refreshSessionLocked(logoutOnUnauthorized = true)
+        val refreshed = refreshSessionLocked(
+            failedAccessToken = tokenBeforeCall,
+            logoutOnUnauthorized = true
+        )
         return if (refreshed) call() else firstResponse
-    }
-
-    private fun isInvalidRefreshTokenError(statusCode: Int, errorBody: String?): Boolean {
-        if (statusCode in listOf(401, 403)) return true
-        if (errorBody.isNullOrBlank()) return false
-
-        val parsed = try {
-            gson.fromJson(errorBody, SupabaseAuthResponse::class.java)
-        } catch (_: Exception) {
-            null
-        }
-        val errorCode = parsed?.errorCode?.trim()?.lowercase()
-        val error = parsed?.error?.trim()?.lowercase()
-
-        if (errorCode in INVALID_REFRESH_ERROR_CODES || error in INVALID_REFRESH_ERROR_CODES) {
-            return true
-        }
-        return parsed?.getErrorMessage().orEmpty().contains("Invalid Refresh Token", ignoreCase = true)
     }
 
     /**
@@ -691,15 +667,6 @@ class AuthViewModel(
     companion object {
         private const val INVALID_CREDENTIALS_MESSAGE = "Nieprawidłowy adres e-mail lub hasło"
         private const val MIN_PASSWORD_LENGTH = 8
-        private val INVALID_REFRESH_ERROR_CODES = setOf(
-            "refresh_token_not_found",
-            "refresh_token_already_used",
-            "invalid_grant",
-            "session_not_found",
-            "session_expired",
-            "user_not_found",
-            "user_banned"
-        )
 
         fun provideFactory(context: Context): ViewModelProvider.Factory {
             val appContext = context.applicationContext

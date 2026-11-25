@@ -1,0 +1,255 @@
+package com.example.settlr.data.local
+
+import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.SupabaseAuthResponse
+import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
+import com.example.settlr.data.remote.SupabaseSignUpRequest
+import com.example.settlr.data.remote.SupabaseUpdateUserRequest
+import com.example.settlr.data.remote.SupabaseUser
+import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import retrofit2.Response
+import java.util.concurrent.atomic.AtomicInteger
+
+class SessionRefresherTest {
+
+    private class InMemorySessionStore(
+        @Volatile var session: PersistedAuthSession? = null
+    ) : SessionStore {
+        override fun save(session: PersistedAuthSession) {
+            this.session = session
+        }
+
+        override fun load(): PersistedAuthSession? = session
+
+        override fun clear() {
+            session = null
+        }
+    }
+
+    private class FakeRefreshAuthApi(
+        private val onRefresh: suspend (SupabaseRefreshTokenRequest) -> Response<SupabaseAuthResponse>
+    ) : AuthApiService {
+        val refreshCalls = AtomicInteger(0)
+
+        override suspend fun refreshToken(request: SupabaseRefreshTokenRequest): Response<SupabaseAuthResponse> {
+            refreshCalls.incrementAndGet()
+            return onRefresh(request)
+        }
+
+        override suspend fun login(request: SupabaseLoginRequest): Response<SupabaseAuthResponse> =
+            throw UnsupportedOperationException()
+
+        override suspend fun signUp(request: SupabaseSignUpRequest): Response<SupabaseAuthResponse> =
+            throw UnsupportedOperationException()
+
+        override suspend fun updateUser(request: SupabaseUpdateUserRequest): Response<SupabaseUser> =
+            throw UnsupportedOperationException()
+
+        override suspend fun updateAccountProfile(request: UpdateAccountProfileRpcRequest): Response<Void> =
+            throw UnsupportedOperationException()
+
+        override suspend fun healthCheck(): Response<Map<String, Any>> =
+            throw UnsupportedOperationException()
+    }
+
+    private val userA = SupabaseUser(id = "user-a", email = "a@example.com")
+    private val userB = SupabaseUser(id = "user-b", email = "b@example.com")
+
+    @Before
+    fun setUp() {
+        SessionManager.clear()
+    }
+
+    @After
+    fun tearDown() {
+        SessionManager.clear()
+    }
+
+    @Test
+    fun concurrentRefreshCallsOnlyHitNetworkOnce() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val store = InMemorySessionStore(
+            PersistedAuthSession(
+                accessToken = "expired-token",
+                refreshToken = "refresh-1",
+                expiresAtEpochMs = System.currentTimeMillis() - 60_000L,
+                user = userA
+            )
+        )
+        val api = FakeRefreshAuthApi {
+            started.complete(Unit)
+            gate.await()
+            Response.success(
+                SupabaseAuthResponse(
+                    accessToken = "fresh-token",
+                    refreshToken = "refresh-2",
+                    expiresIn = 3600L,
+                    user = userA
+                )
+            )
+        }
+
+        val first = async {
+            SessionRefresher.refreshIfNeeded(
+                apiService = api,
+                sessionStore = store,
+                expectedUserId = userA.id
+            )
+        }
+        started.await()
+        val second = async {
+            SessionRefresher.refreshIfNeeded(
+                apiService = api,
+                sessionStore = store,
+                expectedUserId = userA.id
+            )
+        }
+        gate.complete(Unit)
+
+        val results = awaitAll(first, second)
+        assertEquals(1, api.refreshCalls.get())
+        assertTrue(results.all { it is SessionRefreshResult.Refreshed && it.session.accessToken == "fresh-token" })
+        assertEquals("fresh-token", store.load()?.accessToken)
+        assertEquals("refresh-2", store.load()?.refreshToken)
+        assertEquals("fresh-token", SessionManager.accessToken)
+    }
+
+    @Test
+    fun logoutDuringInFlightRefreshDoesNotResurrectSession() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val store = InMemorySessionStore(
+            PersistedAuthSession(
+                accessToken = "expired-token",
+                refreshToken = "refresh-1",
+                expiresAtEpochMs = System.currentTimeMillis() - 60_000L,
+                user = userA
+            )
+        )
+        val api = FakeRefreshAuthApi {
+            started.complete(Unit)
+            gate.await()
+            Response.success(
+                SupabaseAuthResponse(
+                    accessToken = "fresh-token",
+                    refreshToken = "refresh-2",
+                    expiresIn = 3600L,
+                    user = userA
+                )
+            )
+        }
+
+        val refreshJob = async {
+            SessionRefresher.refreshIfNeeded(
+                apiService = api,
+                sessionStore = store,
+                expectedUserId = userA.id
+            )
+        }
+        started.await()
+
+        // Simulate user logging out while the refresh request is in flight
+        store.clear()
+        SessionManager.clear()
+        gate.complete(Unit)
+
+        val result = refreshJob.await()
+        assertEquals(SessionRefreshResult.SessionCleared, result)
+        assertNull(store.load())
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun accountSwitchDuringInFlightRefreshDoesNotOverwriteNewUserSession() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val store = InMemorySessionStore(
+            PersistedAuthSession(
+                accessToken = "expired-a",
+                refreshToken = "refresh-a-1",
+                expiresAtEpochMs = System.currentTimeMillis() - 60_000L,
+                user = userA
+            )
+        )
+        val api = FakeRefreshAuthApi {
+            started.complete(Unit)
+            gate.await()
+            Response.success(
+                SupabaseAuthResponse(
+                    accessToken = "fresh-a",
+                    refreshToken = "refresh-a-2",
+                    expiresIn = 3600L,
+                    user = userA
+                )
+            )
+        }
+
+        val refreshJob = async {
+            SessionRefresher.refreshIfNeeded(
+                apiService = api,
+                sessionStore = store,
+                expectedUserId = userA.id
+            )
+        }
+        started.await()
+
+        // Simulate switching to userB while userA's refresh was in flight
+        val sessionB = PersistedAuthSession(
+            accessToken = "active-b",
+            refreshToken = "refresh-b-1",
+            expiresAtEpochMs = System.currentTimeMillis() + 3_600_000L,
+            user = userB
+        )
+        store.save(sessionB)
+        SessionManager.setSession(sessionB.accessToken, userB.id)
+        gate.complete(Unit)
+
+        val result = refreshJob.await()
+        assertEquals(SessionRefreshResult.SessionCleared, result)
+        assertEquals("user-b", store.load()?.user?.id)
+        assertEquals("active-b", store.load()?.accessToken)
+        assertEquals("active-b", SessionManager.accessToken)
+    }
+
+    @Test
+    fun invalidRefreshTokenReturnsInvalidRefreshToken() = runTest {
+        val store = InMemorySessionStore(
+            PersistedAuthSession(
+                accessToken = "expired-token",
+                refreshToken = "revoked-refresh",
+                expiresAtEpochMs = System.currentTimeMillis() - 60_000L,
+                user = userA
+            )
+        )
+        val api = FakeRefreshAuthApi {
+            Response.error(
+                400,
+                """{"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}"""
+                    .toResponseBody("application/json".toMediaType())
+            )
+        }
+
+        val result = SessionRefresher.refreshIfNeeded(
+            apiService = api,
+            sessionStore = store,
+            expectedUserId = userA.id
+        )
+
+        assertEquals(SessionRefreshResult.InvalidRefreshToken, result)
+    }
+}
