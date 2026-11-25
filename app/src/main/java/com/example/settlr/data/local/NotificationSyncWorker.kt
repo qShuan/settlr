@@ -9,7 +9,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.settlr.data.remote.ApiClient
-import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.repository.NotificationRepository
 import java.util.concurrent.TimeUnit
 
@@ -33,14 +32,15 @@ class NotificationSyncWorker(
 
         // Use the shared SessionRefresher so this worker and AuthViewModel never race on
         // Supabase's single-use rotating refresh tokens or resurrect a logged-out session.
-        val activeToken = when (
-            val refreshResult = SessionRefresher.refreshIfNeeded(
+        // SessionRefresher already updates SessionManager under refreshMutex.
+        when (
+            SessionRefresher.refreshIfNeeded(
                 apiService = ApiClient.authApiService,
                 sessionStore = sessionStore,
                 expectedUserId = userId
             )
         ) {
-            is SessionRefreshResult.Refreshed -> refreshResult.session.accessToken
+            is SessionRefreshResult.Refreshed -> Unit
             SessionRefreshResult.SessionCleared -> return Result.success()
             SessionRefreshResult.InvalidRefreshToken -> return Result.failure()
             SessionRefreshResult.TransientFailure -> return Result.retry()
@@ -48,7 +48,6 @@ class NotificationSyncWorker(
 
         // Abort if the user signed out before we start the notification query
         if (sessionStore.load()?.user?.id != userId) return Result.success()
-        SessionManager.setSession(activeToken, userId)
 
         val repository = NotificationRepository()
         return repository.getNotifications().fold(

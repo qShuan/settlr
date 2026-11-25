@@ -211,6 +211,9 @@ begin
         raise exception 'Maksymalna liczba odbiorców w jednym wywołaniu to 50.';
     end if;
 
+    -- Hold per-sender advisory lock across the entire bulk transaction
+    perform pg_advisory_xact_lock(hashtext(auth.uid()::text));
+
     for v_item in
         select distinct on (x.recipient_id, x.group_id)
             x.recipient_id,
@@ -221,6 +224,7 @@ begin
             group_id uuid,
             amount_text text
         )
+        order by x.recipient_id, x.group_id
     loop
         begin
             perform public.send_payment_reminder(
