@@ -93,14 +93,14 @@ class NotificationRepository(
         }
     }
 
-    suspend fun sendBulkReminders(items: List<SendBulkReminderItem>): Result<Int> {
-        if (items.isEmpty()) return Result.success(0)
+    suspend fun sendBulkReminders(items: List<SendBulkReminderItem>): Result<List<String>> {
+        if (items.isEmpty()) return Result.success(emptyList())
         return try {
             val response = apiService.sendBulkPaymentRemindersRpc(
                 SendBulkRemindersRpcRequest(items = items)
             )
             if (response.isSuccessful) {
-                Result.success(response.body() ?: items.size)
+                Result.success(response.body().orEmpty())
             } else {
                 val raw = response.errorBody()?.string().orEmpty()
                 Result.failure(Exception(extractMessage(raw, "Nie udało się wysłać przypomnień")))

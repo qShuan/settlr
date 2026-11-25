@@ -208,14 +208,13 @@ fun SettlementsScreen(
                         }
                         coroutineScope.launch {
                             notificationRepository.sendBulkReminders(items).fold(
-                                onSuccess = { sentCount ->
-                                    if (sentCount > 0) {
-                                        debtors.forEach { person -> viewModel.remindPerson(person.userId) }
-                                    }
-                                    val msg = when (sentCount) {
-                                        0 -> "Przypomnienia zostały już niedawno wysłane"
+                                onSuccess = { sentRecipientIds ->
+                                    val uniqueSentIds = sentRecipientIds.distinct()
+                                    uniqueSentIds.forEach { recipientId -> viewModel.remindPerson(recipientId) }
+                                    val msg = when (uniqueSentIds.size) {
+                                        0 -> "Nie wysłano nowych przypomnień (limit czasu lub brak uprawnień)"
                                         1 -> "Wysłano przypomnienie do 1 osoby"
-                                        else -> "Wysłano przypomnienia do $sentCount osób"
+                                        else -> "Wysłano przypomnienia do ${uniqueSentIds.size} osób"
                                     }
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 },

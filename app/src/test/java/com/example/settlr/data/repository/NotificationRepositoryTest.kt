@@ -81,11 +81,11 @@ class NotificationRepositoryTest {
     }
 
     @Test
-    fun sendBulkReminders_returnsSentCount() = runTest {
+    fun sendBulkReminders_returnsOnlyActuallySentRecipientIds() = runTest {
         var capturedItems: List<SendBulkReminderItem>? = null
         api.onSendBulk = { req ->
             capturedItems = req.items
-            Response.success(2)
+            Response.success(listOf("u2"))
         }
 
         val res = repository.sendBulkReminders(
@@ -96,7 +96,7 @@ class NotificationRepositoryTest {
         )
 
         assertTrue(res.isSuccess)
-        assertEquals(2, res.getOrThrow())
+        assertEquals(listOf("u2"), res.getOrThrow())
         assertEquals(2, capturedItems?.size)
     }
 
@@ -125,7 +125,7 @@ class NotificationRepositoryTest {
         var onMarkRead: (String) -> Response<Void> = { Response.success(null) }
         var onMarkAllRead: (String) -> Response<Void> = { Response.success(null) }
         var onSendReminder: (SendReminderRpcRequest) -> Response<String> = { Response.success("id") }
-        var onSendBulk: (SendBulkRemindersRpcRequest) -> Response<Int> = { Response.success(0) }
+        var onSendBulk: (SendBulkRemindersRpcRequest) -> Response<List<String>> = { Response.success(emptyList()) }
 
         override suspend fun getNotifications(
             recipientFilter: String,
@@ -148,7 +148,7 @@ class NotificationRepositoryTest {
         override suspend fun sendPaymentReminderRpc(request: SendReminderRpcRequest): Response<String> =
             onSendReminder(request)
 
-        override suspend fun sendBulkPaymentRemindersRpc(request: SendBulkRemindersRpcRequest): Response<Int> =
+        override suspend fun sendBulkPaymentRemindersRpc(request: SendBulkRemindersRpcRequest): Response<List<String>> =
             onSendBulk(request)
     }
 }

@@ -44,5 +44,5 @@ interface NotificationApiService {
     @POST("rest/v1/rpc/send_bulk_payment_reminders")
     suspend fun sendBulkPaymentRemindersRpc(
         @Body request: SendBulkRemindersRpcRequest
-    ): Response<Int>
+    ): Response<List<String>>
 }

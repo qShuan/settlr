@@ -181,24 +181,27 @@ end;
 $$;
 
 -- Send payment reminders to multiple debtors at once ("Przypomnij wszystkim")
+-- Drop first because return type changed from int to uuid[]
+drop function if exists public.send_bulk_payment_reminders(jsonb);
+
 create or replace function public.send_bulk_payment_reminders(
     p_items jsonb
 )
-returns int
+returns uuid[]
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
     v_item record;
-    v_sent int := 0;
+    v_sent_recipients uuid[] := array[]::uuid[];
 begin
     if auth.uid() is null then
         raise exception 'Brak autoryzacji (użytkownik niezalogowany).';
     end if;
 
     if p_items is null or jsonb_typeof(p_items) <> 'array' then
-        return 0;
+        return v_sent_recipients;
     end if;
 
     if jsonb_array_length(p_items) > 50 then
@@ -222,14 +225,14 @@ begin
                 v_item.group_id,
                 v_item.amount_text
             );
-            v_sent := v_sent + 1;
+            v_sent_recipients := array_append(v_sent_recipients, v_item.recipient_id);
         exception when others then
             -- Skip invalid/unauthorized/rate-limited individual item without failing the rest
             null;
         end;
     end loop;
 
-    return v_sent;
+    return v_sent_recipients;
 end;
 $$;
 
