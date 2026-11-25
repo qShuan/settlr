@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.settlr.data.local.BiometricLockController
 import com.example.settlr.data.local.NotificationHelper
 import com.example.settlr.data.local.NotificationSyncScheduler
 import com.example.settlr.ui.screens.AuthScreen
@@ -97,10 +96,8 @@ fun SettlrApp() {
                 }
             }.apply()
             try {
-                BiometricLockController.suppressNextBackgroundLock()
                 startupPermissionsLauncher.launch(permissionsToRequest.toTypedArray())
             } catch (_: Exception) {
-                BiometricLockController.consumeBackgroundLockSuppression()
                 // Ignored if system permission dialog is unavailable on the device
             }
         }

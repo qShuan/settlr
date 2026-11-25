@@ -720,10 +720,8 @@ fun ProfileScreen(
                             onCheckedChange = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasSystemPermission(context)) {
                                     try {
-                                        BiometricLockController.suppressNextBackgroundLock()
                                         notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } catch (_: Exception) {
-                                        BiometricLockController.consumeBackgroundLockSuppression()
                                         UserProfilePreferences.savePushNotifications(context, userId, false)
                                         updateSettings(effectiveSettings.copy(pushNotificationsEnabled = false))
                                         Toast.makeText(context, "Brak zgody na powiadomienia systemowe", Toast.LENGTH_SHORT).show()
