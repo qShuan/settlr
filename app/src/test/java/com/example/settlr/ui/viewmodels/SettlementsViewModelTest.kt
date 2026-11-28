@@ -392,8 +392,8 @@ class SettlementsViewModelTest {
     }
 
     @Test
-    fun loadSettlements_splitsPeopleIntoMustPayAndWaitingWithTotals() = runTest(dispatcher) {
-        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1", "u2"))
+    fun loadSettlements_splitsPeopleIntoMustPayAndWaitingWithTotals_whenSimplificationDisabled() = runTest(dispatcher) {
+        val group = groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1", "u2"), simplifyDebts = false)
         groupApi.groups = { Response.success(listOf(group)) }
         expenseApi.getResult = {
             Response.success(
@@ -617,6 +617,195 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         assertEquals(GroupSettleUpLookup.NoDebts, lookup)
+    }
+
+    @Test
+    fun loadSettlements_simplifiesDebtCycleInGroup_jaAdrianZosiaExample() = runTest(dispatcher) {
+        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("ja", "adrian", "zosia"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "ja", displayName = "Ja"),
+                    UserSearchResultDto(id = "adrian", displayName = "Adrian"),
+                    UserSearchResultDto(id = "zosia", displayName = "Zosia")
+                )
+            )
+        }
+        // Ja owes Adrian 30 zł, Adrian owes Zosia 20 zł, Zosia owes Ja 30 zł
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "adrian", "ja" to "30.00"),
+                    expense("e2", "g1", paidBy = "zosia", "adrian" to "20.00"),
+                    expense("e3", "g1", paidBy = "ja", "zosia" to "30.00")
+                )
+            )
+        }
+
+        // 1. Ja's perspective: net 0, no debts to pay or collect, 1 simplified transfer in group
+        SessionManager.setSession("token", "ja")
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val jaState = viewModel.uiState.value
+        assertTrue(jaState.mustPayList.isEmpty())
+        assertTrue(jaState.waitingForReturnList.isEmpty())
+        assertEquals(0L, jaState.totalBalanceCents)
+        assertEquals(3, jaState.totalRawTransfersCount)
+        assertEquals(1, jaState.totalSimplifiedTransfersCount)
+        assertEquals(2, jaState.savedTransfersCount)
+        assertEquals(7000L, jaState.simplifiedPlans.single().savedVolumeCents)
+        val transfer = jaState.simplifiedPlans.single().transfers.single()
+        assertEquals("zosia", transfer.fromUserId)
+        assertEquals("adrian", transfer.toUserId)
+        assertEquals(1000L, transfer.amountCents)
+
+        // 2. Zosia's perspective: owes only Adrian 10,00 zł
+        SessionManager.setSession("token", "zosia")
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val zosiaState = viewModel.uiState.value
+        assertEquals(listOf("adrian"), zosiaState.mustPayList.map { it.userId })
+        assertEquals(-1000L, zosiaState.mustPayList.single().totalBalanceCents)
+        assertTrue(zosiaState.waitingForReturnList.isEmpty())
+        val zosiaTransfer = zosiaState.simplifiedPlans.single().transfers.single()
+        val settleTarget = viewModel.buildSettlePersonForTransfer(zosiaTransfer)
+        assertNotNull(settleTarget)
+        assertEquals("adrian", settleTarget?.userId)
+        assertEquals(-1000L, settleTarget?.totalBalanceCents)
+
+        // 3. Adrian's perspective: waits only for Zosia 10,00 zł
+        SessionManager.setSession("token", "adrian")
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val adrianState = viewModel.uiState.value
+        assertTrue(adrianState.mustPayList.isEmpty())
+        assertEquals(listOf("zosia"), adrianState.waitingForReturnList.map { it.userId })
+        assertEquals(1000L, adrianState.waitingForReturnList.single().totalBalanceCents)
+
+        // 4. After Zosia pays Adrian 10 zł and Adrian approves, counters reset to 0
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(
+                        id = "s_done", groupId = "g1", fromUserId = "zosia", toUserId = "adrian",
+                        amount = BigDecimal("10.00"), currency = "PLN", status = "settled"
+                    )
+                )
+            )
+        }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val settledState = viewModel.uiState.value
+        assertTrue(settledState.mustPayList.isEmpty())
+        assertTrue(settledState.waitingForReturnList.isEmpty())
+        assertTrue(settledState.simplifiedPlans.isEmpty())
+        assertEquals(0, settledState.totalRawTransfersCount)
+        assertEquals(0, settledState.totalSimplifiedTransfersCount)
+        assertEquals(0, settledState.savedTransfersCount)
+    }
+
+    @Test
+    fun resolvePayableCreditorsForGroup_usesSimplifiedDebts() = runTest(dispatcher) {
+        val group = com.example.settlr.data.model.GroupDashboardState(
+            id = "g1",
+            groupName = "Ekipa",
+            currency = "PLN",
+            simplifyDebts = true
+        )
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "adrian", displayName = "Adrian"),
+                    UserSearchResultDto(id = "zosia", displayName = "Zosia")
+                )
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "adrian", "ja" to "30.00"),
+                    expense("e2", "g1", paidBy = "zosia", "adrian" to "20.00"),
+                    expense("e3", "g1", paidBy = "ja", "zosia" to "30.00")
+                )
+            )
+        }
+
+        SessionManager.setSession("token", "ja")
+        var jaLookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(group) { jaLookup = it }
+        advanceUntilIdle()
+        assertEquals(GroupSettleUpLookup.NoDebts, jaLookup)
+
+        SessionManager.setSession("token", "zosia")
+        var zosiaLookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(group) { zosiaLookup = it }
+        advanceUntilIdle()
+        val ready = zosiaLookup as GroupSettleUpLookup.Ready
+        assertEquals(1, ready.creditors.size)
+        assertEquals("adrian", ready.creditors.single().userId)
+        assertEquals(-1000L, ready.creditors.single().totalBalanceCents)
+    }
+
+    @Test
+    fun buildSettlePersonForTransfer_tracksOutgoingPendingEvenWhenCrossGroupNetBalanceIsZero() = runTest(dispatcher) {
+        // g1: I owe u1 30 zł; g2: u1 owes me 30 zł -> overall cross-group net with u1 is 0
+        // (u1 appears in neither mustPayList nor waitingForReturnList)
+        val g1 = groupDto("g1", name = "🏔️ Tatry", currency = "PLN", memberIds = listOf("me", "u1"))
+        val g2 = groupDto("g2", name = "🍕 Obiady", currency = "PLN", memberIds = listOf("me", "u1"))
+        groupApi.groups = { Response.success(listOf(g1, g2)) }
+        groupApi.users = { Response.success(listOf(UserSearchResultDto(id = "u1", displayName = "Kasia"))) }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "u1", "me" to "30.00", "u1" to "30.00"),
+                    expense("e2", "g2", paidBy = "me", "me" to "30.00", "u1" to "30.00")
+                )
+            )
+        }
+
+        // Case 1: Full 30 zł already sent and pending in g1 -> must NOT be payable again
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(
+                        id = "s_full", groupId = "g1", fromUserId = "me", toUserId = "u1",
+                        amount = BigDecimal("30.00"), currency = "PLN", status = "pending"
+                    )
+                )
+            )
+        }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val stateFull = viewModel.uiState.value
+        assertTrue(stateFull.mustPayList.isEmpty())
+        assertTrue(stateFull.waitingForReturnList.isEmpty())
+        val g1Transfer = stateFull.simplifiedPlans.first { it.groupId == "g1" }.transfers.single()
+        assertNull(viewModel.buildSettlePersonForTransfer(g1Transfer))
+
+        // Case 2: Only 10 zł pending in g1 -> remaining payable amount must be 20 zł
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(
+                        id = "s_part", groupId = "g1", fromUserId = "me", toUserId = "u1",
+                        amount = BigDecimal("10.00"), currency = "PLN", status = "pending"
+                    )
+                )
+            )
+        }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val g1TransferPartial = viewModel.uiState.value.simplifiedPlans.first { it.groupId == "g1" }.transfers.single()
+        val settleTarget = viewModel.buildSettlePersonForTransfer(g1TransferPartial)
+        assertNotNull(settleTarget)
+        assertEquals(-2000L, settleTarget!!.payableGroups().single().amountCents)
     }
 
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {
