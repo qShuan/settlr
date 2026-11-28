@@ -90,6 +90,43 @@ data class MemberBalanceItem(
     val canRemind: Boolean = true
 )
 
+data class ExpensePayerDetail(
+    val userId: String,
+    val name: String,
+    val initials: String,
+    val amountCents: Long,
+    val isCurrentUser: Boolean = false
+)
+
+data class ExpenseShareDetail(
+    val userId: String,
+    val name: String,
+    val initials: String,
+    val amountCents: Long,
+    val isCurrentUser: Boolean = false,
+    val sharePercent: java.math.BigDecimal? = null,
+    val shareWeight: java.math.BigDecimal? = null,
+    val shareAdjustmentCents: Long? = null
+)
+
+data class ExpenseDebtTransfer(
+    val fromUserId: String,
+    val fromName: String,
+    val fromInitials: String,
+    val toUserId: String,
+    val toName: String,
+    val toInitials: String,
+    val amountCents: Long,
+    val isFromCurrentUser: Boolean = false,
+    val isToCurrentUser: Boolean = false
+)
+
+data class ExpenseReceiptItemDetail(
+    val name: String,
+    val amountCents: Long,
+    val participantNames: List<String>
+)
+
 data class GroupExpenseItem(
     val id: String,
     val title: String,
@@ -103,7 +140,14 @@ data class GroupExpenseItem(
     val userPaidCents: Long? = null,
     val userShareCents: Long? = null,
     val isUserInvolved: Boolean = true,
-    val currency: String? = null
+    val currency: String? = null,
+    val description: String = "",
+    val splitMethod: SplitMethod? = null,
+    val rawAmountCents: Long = 0L,
+    val payers: List<ExpensePayerDetail> = emptyList(),
+    val shares: List<ExpenseShareDetail> = emptyList(),
+    val debts: List<ExpenseDebtTransfer> = emptyList(),
+    val receiptItems: List<ExpenseReceiptItemDetail> = emptyList()
 )
 
 /**
@@ -121,7 +165,9 @@ data class GroupSettlementItem(
     val createdAt: String? = null,
     val currency: String = "PLN",
     val isPaidByMe: Boolean = false,
-    val isReceivedByMe: Boolean = false
+    val isReceivedByMe: Boolean = false,
+    val note: String = "",
+    val status: String? = null
 )
 
 /**

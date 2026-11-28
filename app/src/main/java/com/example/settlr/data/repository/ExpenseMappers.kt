@@ -1,16 +1,22 @@
 package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
+import com.example.settlr.data.model.ExpenseDebtTransfer
+import com.example.settlr.data.model.ExpensePayerDetail
+import com.example.settlr.data.model.ExpenseReceiptItemDetail
+import com.example.settlr.data.model.ExpenseShareDetail
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.GroupSettlementItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.ParticipantGroupStats
+import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.resolveMemberName
 import com.example.settlr.data.remote.ExpenseDto
+import com.example.settlr.data.remote.ExpenseSplitDto
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.isCompleted
@@ -57,12 +63,53 @@ fun GroupDashboardState.withExpenses(
 
         val isPaidByUser = userPaidCents > 0L || (currentUserId != null && expense.paidBy == currentUserId)
         val expenseCurrency = expense.currency ?: currency
+        val paidMap = expense.paidCents()
+        val rawAmountCents = decimalToCents(expense.amount)
+        val payersList = paidMap.entries
+            .sortedByDescending { it.value }
+            .map { (userId, cents) ->
+                val name = resolveExpenseParticipantName(userId, currentUserId, userNames)
+                ExpensePayerDetail(
+                    userId = userId,
+                    name = name,
+                    initials = extractInitials(name),
+                    amountCents = cents,
+                    isCurrentUser = currentUserId != null && userId == currentUserId
+                )
+            }
+        val splitsList = expense.splits.orEmpty()
+        val sharesList = splitsList.map { split ->
+            val name = resolveExpenseParticipantName(split.userId, currentUserId, userNames)
+            ExpenseShareDetail(
+                userId = split.userId,
+                name = name,
+                initials = extractInitials(name),
+                amountCents = decimalToCents(split.shareAmount),
+                isCurrentUser = currentUserId != null && split.userId == currentUserId,
+                sharePercent = split.sharePercent,
+                shareWeight = split.shareWeight,
+                shareAdjustmentCents = split.shareAdjustment?.let(::decimalToCents)
+            )
+        }
+        val debtsList = computeExpenseDebts(
+            paidCents = paidMap,
+            splits = splitsList,
+            currentUserId = currentUserId,
+            userNames = userNames
+        )
+        val receiptItemsList = expense.items.orEmpty().map { item ->
+            ExpenseReceiptItemDetail(
+                name = item.name,
+                amountCents = decimalToCents(item.amount),
+                participantNames = item.userIds.map { resolveExpenseParticipantName(it, currentUserId, userNames) }
+            )
+        }
 
         GroupExpenseItem(
             id = expense.id,
             title = expense.title,
             paidBy = payerLabel(expense, currentUserId, userNames),
-            amount = formatMoney(decimalToCents(expense.amount), expenseCurrency),
+            amount = formatMoney(rawAmountCents, expenseCurrency),
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,
             createdAt = expense.createdAt,
@@ -71,7 +118,14 @@ fun GroupDashboardState.withExpenses(
             userPaidCents = if (currentUserId != null) userPaidCents else null,
             userShareCents = if (currentUserId != null) userShareCents else null,
             isUserInvolved = if (currentUserId != null) hasUserInvolvement else true,
-            currency = expenseCurrency
+            currency = expenseCurrency,
+            description = expense.description?.trim().orEmpty(),
+            splitMethod = SplitMethod.fromApi(expense.splitMethod),
+            rawAmountCents = rawAmountCents,
+            payers = payersList,
+            shares = sharesList,
+            debts = debtsList,
+            receiptItems = receiptItemsList
         )
     }
 
@@ -91,7 +145,9 @@ fun GroupDashboardState.withExpenses(
             createdAt = s.settledAt ?: s.createdAt,
             currency = sCurrency,
             isPaidByMe = currentUserId != null && s.fromUserId == currentUserId,
-            isReceivedByMe = currentUserId != null && s.toUserId == currentUserId
+            isReceivedByMe = currentUserId != null && s.toUserId == currentUserId,
+            note = s.note?.trim().orEmpty(),
+            status = s.status
         )
     }
 
@@ -203,10 +259,78 @@ private fun proportionalCents(share: Long, part: Long, total: Long): Long =
         .divide(java.math.BigDecimal.valueOf(total), 0, java.math.RoundingMode.HALF_UP)
         .longValueExact()
 
+private fun resolveExpenseParticipantName(
+    userId: String,
+    currentUserId: String?,
+    userNames: Map<String, String>
+): String = when {
+    currentUserId != null && userId == currentUserId -> "Ty"
+    else -> userNames[userId]?.takeIf { it.isNotBlank() } ?: "Użytkownik"
+}
+
+/** Calculates pairwise transfers between debtors and creditors for a single expense. */
+fun computeExpenseDebts(
+    paidCents: Map<String, Long>,
+    splits: List<ExpenseSplitDto>,
+    currentUserId: String?,
+    userNames: Map<String, String>
+): List<ExpenseDebtTransfer> {
+    val shareByUser = linkedMapOf<String, Long>()
+    for (split in splits) {
+        shareByUser[split.userId] = (shareByUser[split.userId] ?: 0L) + decimalToCents(split.shareAmount)
+    }
+    val allUserIds = linkedSetOf<String>().apply {
+        addAll(paidCents.keys)
+        addAll(shareByUser.keys)
+    }
+    val debtors = mutableListOf<Pair<String, Long>>()
+    val creditors = mutableListOf<Pair<String, Long>>()
+    for (userId in allUserIds) {
+        val net = (paidCents[userId] ?: 0L) - (shareByUser[userId] ?: 0L)
+        when {
+            net < 0L -> debtors.add(userId to -net)
+            net > 0L -> creditors.add(userId to net)
+        }
+    }
+    debtors.sortByDescending { it.second }
+    creditors.sortByDescending { it.second }
+
+    val transfers = mutableListOf<ExpenseDebtTransfer>()
+    var dIdx = 0
+    var cIdx = 0
+    while (dIdx < debtors.size && cIdx < creditors.size) {
+        val (debtorId, owed) = debtors[dIdx]
+        val (creditorId, credit) = creditors[cIdx]
+        val transfer = minOf(owed, credit)
+        if (transfer > 0L) {
+            val fromName = resolveExpenseParticipantName(debtorId, currentUserId, userNames)
+            val toName = resolveExpenseParticipantName(creditorId, currentUserId, userNames)
+            transfers.add(
+                ExpenseDebtTransfer(
+                    fromUserId = debtorId,
+                    fromName = fromName,
+                    fromInitials = extractInitials(fromName),
+                    toUserId = creditorId,
+                    toName = toName,
+                    toInitials = extractInitials(toName),
+                    amountCents = transfer,
+                    isFromCurrentUser = currentUserId != null && debtorId == currentUserId,
+                    isToCurrentUser = currentUserId != null && creditorId == currentUserId
+                )
+            )
+        }
+        debtors[dIdx] = debtorId to (owed - transfer)
+        creditors[cIdx] = creditorId to (credit - transfer)
+        if (debtors[dIdx].second <= 0L) dIdx++
+        if (creditors[cIdx].second <= 0L) cIdx++
+    }
+    return transfers
+}
+
 /** "Ty", "Kasia", "Ty i Kasia" or "Tomek +2" – payers ordered by how much they paid. */
 private fun payerLabel(expense: ExpenseDto, currentUserId: String?, userNames: Map<String, String>): String {
     val names = expense.paidCents().entries.sortedByDescending { it.value }.map { (userId, _) ->
-        if (userId == currentUserId) "Ty" else userNames[userId] ?: "Użytkownik"
+        resolveExpenseParticipantName(userId, currentUserId, userNames)
     }
     return when (names.size) {
         1 -> names.single()
