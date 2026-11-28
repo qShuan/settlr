@@ -80,8 +80,11 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseSignedAmountToCents
 import com.example.settlr.ui.components.ActivityDateRangePickerDialog
 import com.example.settlr.ui.components.ActivityFiltersBottomSheet
+import com.example.settlr.ui.components.ExpenseDetailBottomSheet
+import com.example.settlr.ui.components.MemberJoinedDetailBottomSheet
 import com.example.settlr.ui.components.NotificationBellButton
 import com.example.settlr.ui.components.SearchInputField
+import com.example.settlr.ui.components.SettlementDetailBottomSheet
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.rememberShimmerBrush
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -186,7 +189,10 @@ data class ActivityEvent(
     val displayDate: String = "",
     val epochDay: Long? = null,
     val emoji: String? = null,
-    val rawTimestamp: String? = null
+    val rawTimestamp: String? = null,
+    val expenseId: String? = null,
+    val settlementId: String? = null,
+    val memberUserId: String? = null
 )
 
 /**
@@ -249,6 +255,9 @@ fun ActivityScreen(
     var endEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
+    var selectedExpenseDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupExpenseItem>?>(null) }
+    var selectedSettlementDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupSettlementItem>?>(null) }
+    var selectedMemberJoinedDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupMemberItem>?>(null) }
 
     val criteria = remember(
         searchQuery,
@@ -631,8 +640,39 @@ fun ActivityScreen(
 
                 // Individual event items for this date
                 items(section.events, key = { it.id }) { event ->
+                    val onEventClick: (() -> Unit)? = when {
+                        event.expenseId != null && event.groupId != null -> {
+                            {
+                                val group = groups.find { it.id == event.groupId }
+                                val expense = group?.expenses?.find { it.id == event.expenseId }
+                                if (group != null && expense != null) {
+                                    selectedExpenseDetail = group to expense
+                                }
+                            }
+                        }
+                        event.settlementId != null && event.groupId != null -> {
+                            {
+                                val group = groups.find { it.id == event.groupId }
+                                val settlement = group?.settlements?.find { it.id == event.settlementId }
+                                if (group != null && settlement != null) {
+                                    selectedSettlementDetail = group to settlement
+                                }
+                            }
+                        }
+                        event.memberUserId != null && event.groupId != null -> {
+                            {
+                                val group = groups.find { it.id == event.groupId }
+                                val member = group?.members?.find { it.userId == event.memberUserId }
+                                if (group != null && member != null) {
+                                    selectedMemberJoinedDetail = group to member
+                                }
+                            }
+                        }
+                        else -> null
+                    }
                     ActivityEventCard(
                         event = event,
+                        onClick = onEventClick,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
@@ -672,6 +712,33 @@ fun ActivityScreen(
             },
             onResetAll = resetAllFilters,
             onDismiss = { showFiltersSheet = false }
+        )
+    }
+
+    selectedExpenseDetail?.let { (group, expense) ->
+        ExpenseDetailBottomSheet(
+            expense = expense,
+            groupId = group.id,
+            groupName = group.groupName,
+            groupEmoji = group.emoji,
+            onDismissRequest = { selectedExpenseDetail = null }
+        )
+    }
+
+    selectedSettlementDetail?.let { (group, settlement) ->
+        SettlementDetailBottomSheet(
+            settlement = settlement,
+            groupName = group.groupName,
+            groupEmoji = group.emoji,
+            onDismissRequest = { selectedSettlementDetail = null }
+        )
+    }
+
+    selectedMemberJoinedDetail?.let { (group, member) ->
+        MemberJoinedDetailBottomSheet(
+            group = group,
+            joinedMember = member,
+            onDismissRequest = { selectedMemberJoinedDetail = null }
         )
     }
 }
@@ -972,10 +1039,16 @@ private fun SectionHeader(
 @Composable
 private fun ActivityEventCard(
     event: ActivityEvent,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) Modifier.clip(SettlrShapes.Card).clickable(onClick = onClick)
+                else Modifier
+            ),
         shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
@@ -1701,7 +1774,8 @@ internal fun buildActivitySections(
                         displayDate = displayDate,
                         epochDay = eventEpochDay,
                         emoji = resolvedEmoji,
-                        rawTimestamp = rawTs
+                        rawTimestamp = rawTs,
+                        expenseId = expense.id
                     ),
                     sortTimestamp = sortTs,
                     dateLabel = dateLabel
@@ -1762,7 +1836,8 @@ internal fun buildActivitySections(
                         displayDate = displayDate,
                         epochDay = eventEpochDay,
                         emoji = "🤝",
-                        rawTimestamp = rawTs
+                        rawTimestamp = rawTs,
+                        settlementId = settlement.id
                     ),
                     sortTimestamp = sortTs,
                     dateLabel = dateLabel
@@ -1796,7 +1871,8 @@ internal fun buildActivitySections(
                             timestamp = dateLabel,
                             displayDate = displayDate,
                             epochDay = eventEpochDay,
-                            rawTimestamp = joinedAt
+                            rawTimestamp = joinedAt,
+                            memberUserId = member.userId
                         ),
                         sortTimestamp = sortTs,
                         dateLabel = dateLabel
