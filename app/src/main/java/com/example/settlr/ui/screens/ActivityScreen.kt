@@ -239,7 +239,8 @@ fun ActivityScreen(
     profileSettings: UserProfileSettings? = null,
     isLoading: Boolean = false,
     isRefreshing: Boolean = false,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onNavigateToGroup: (String) -> Unit = {}
 ) {
     // Build timeline sections from group data
     val todayEpochDay = remember { currentEpochDay() }
@@ -255,9 +256,14 @@ fun ActivityScreen(
     var endEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
-    var selectedExpenseDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupExpenseItem>?>(null) }
-    var selectedSettlementDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupSettlementItem>?>(null) }
-    var selectedMemberJoinedDetail by remember { mutableStateOf<Pair<GroupDashboardState, GroupMemberItem>?>(null) }
+    var selectedDetailType by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDetailGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDetailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val clearDetailSheet = {
+        selectedDetailType = null
+        selectedDetailGroupId = null
+        selectedDetailItemId = null
+    }
 
     val criteria = remember(
         searchQuery,
@@ -643,29 +649,23 @@ fun ActivityScreen(
                     val onEventClick: (() -> Unit)? = when {
                         event.expenseId != null && event.groupId != null -> {
                             {
-                                val group = groups.find { it.id == event.groupId }
-                                val expense = group?.expenses?.find { it.id == event.expenseId }
-                                if (group != null && expense != null) {
-                                    selectedExpenseDetail = group to expense
-                                }
+                                selectedDetailType = "expense"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.expenseId
                             }
                         }
                         event.settlementId != null && event.groupId != null -> {
                             {
-                                val group = groups.find { it.id == event.groupId }
-                                val settlement = group?.settlements?.find { it.id == event.settlementId }
-                                if (group != null && settlement != null) {
-                                    selectedSettlementDetail = group to settlement
-                                }
+                                selectedDetailType = "settlement"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.settlementId
                             }
                         }
                         event.memberUserId != null && event.groupId != null -> {
                             {
-                                val group = groups.find { it.id == event.groupId }
-                                val member = group?.members?.find { it.userId == event.memberUserId }
-                                if (group != null && member != null) {
-                                    selectedMemberJoinedDetail = group to member
-                                }
+                                selectedDetailType = "member"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.memberUserId
                             }
                         }
                         else -> null
@@ -715,31 +715,38 @@ fun ActivityScreen(
         )
     }
 
-    selectedExpenseDetail?.let { (group, expense) ->
-        ExpenseDetailBottomSheet(
-            expense = expense,
-            groupId = group.id,
-            groupName = group.groupName,
-            groupEmoji = group.emoji,
-            onDismissRequest = { selectedExpenseDetail = null }
-        )
-    }
-
-    selectedSettlementDetail?.let { (group, settlement) ->
-        SettlementDetailBottomSheet(
-            settlement = settlement,
-            groupName = group.groupName,
-            groupEmoji = group.emoji,
-            onDismissRequest = { selectedSettlementDetail = null }
-        )
-    }
-
-    selectedMemberJoinedDetail?.let { (group, member) ->
-        MemberJoinedDetailBottomSheet(
-            group = group,
-            joinedMember = member,
-            onDismissRequest = { selectedMemberJoinedDetail = null }
-        )
+    val detailGroup = selectedDetailGroupId?.let { id -> groups.find { it.id == id } }
+    val detailItemId = selectedDetailItemId
+    if (detailGroup != null && detailItemId != null) {
+        when (selectedDetailType) {
+            "expense" -> detailGroup.expenses.find { it.id == detailItemId }?.let { expense ->
+                ExpenseDetailBottomSheet(
+                    expense = expense,
+                    groupId = detailGroup.id,
+                    groupName = detailGroup.groupName,
+                    groupEmoji = detailGroup.emoji,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+            "settlement" -> detailGroup.settlements.find { it.id == detailItemId }?.let { settlement ->
+                SettlementDetailBottomSheet(
+                    settlement = settlement,
+                    groupName = detailGroup.groupName,
+                    groupEmoji = detailGroup.emoji,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+            "member" -> detailGroup.members.find { it.userId == detailItemId }?.let { member ->
+                MemberJoinedDetailBottomSheet(
+                    group = detailGroup,
+                    joinedMember = member,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+        }
     }
 }
 

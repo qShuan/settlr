@@ -256,7 +256,8 @@ fun GroupSectionWidget(
     val remindScope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
     var selectedTab by rememberSaveable(state.id) { mutableStateOf(DashboardSubTab.BALANCES) }
-    var selectedExpense by remember { mutableStateOf<GroupExpenseItem?>(null) }
+    var selectedExpenseId by rememberSaveable(state.id) { mutableStateOf<String?>(null) }
+    val selectedExpense = selectedExpenseId?.let { id -> state.expenses.find { it.id == id } }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -383,7 +384,7 @@ fun GroupSectionWidget(
                         state.expenses.forEach { expense ->
                             GroupExpenseCard(
                                 expense = expense,
-                                onClick = { selectedExpense = expense }
+                                onClick = { selectedExpenseId = expense.id }
                             )
                         }
                     }
@@ -398,7 +399,7 @@ fun GroupSectionWidget(
             groupId = state.id,
             groupName = state.groupName,
             groupEmoji = state.emoji,
-            onDismissRequest = { selectedExpense = null }
+            onDismissRequest = { selectedExpenseId = null }
         )
     }
 }

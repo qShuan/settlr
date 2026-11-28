@@ -60,6 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.repository.NotificationRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.example.settlr.data.model.ExpenseDebtTransfer
 import com.example.settlr.data.model.ExpenseShareDetail
@@ -117,14 +120,17 @@ fun ExpenseDetailBottomSheet(
     groupId: String,
     groupName: String,
     groupEmoji: String,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    onGoToGroup: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currency = expense.currency ?: "PLN"
-    val formattedDate = formatEventDateAndTime(expense.createdAt, expense.date)
+    val formattedDate = remember(expense.createdAt, expense.date) {
+        formatEventDateAndTime(expense.createdAt, expense.date).takeUnless { it == "Brak daty" }.orEmpty()
+    }
 
     val debtorsToMe = remember(expense.debts) { expense.debts.filter { it.isToCurrentUser } }
     var remindedUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
@@ -134,36 +140,7 @@ fun ExpenseDetailBottomSheet(
         if (groupId.isNotBlank() && debt.fromUserId !in sendingUserIds && debt.fromUserId !in remindedUserIds) {
             sendingUserIds = sendingUserIds + debt.fromUserId
             scope.launch {
-                notificationRepository.sendReminder(
-                    recipientId = debt.fromUserId,
-                    groupId = groupId,
-                    amountText = formatMoney(debt.amountCents, currency)
-                ).fold(
-                    onSuccess = {
-                        remindedUserIds = remindedUserIds + debt.fromUserId
-                        Toast.makeText(context, "Wysłano przypomnienie do ${debt.fromName}", Toast.LENGTH_SHORT).show()
-                    },
-                    onFailure = { err ->
-                        Toast.makeText(
-                            context,
-                            err.localizedMessage ?: "Nie udało się wysłać przypomnienia",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-                sendingUserIds = sendingUserIds - debt.fromUserId
-            }
-        }
-    }
-
-    val sendAllReminders: () -> Unit = {
-        val targets = debtorsToMe.filter { it.fromUserId !in remindedUserIds && it.fromUserId !in sendingUserIds }
-        if (groupId.isNotBlank() && targets.isNotEmpty()) {
-            sendingUserIds = sendingUserIds + targets.map { it.fromUserId }
-            scope.launch {
-                var sentCount = 0
-                var failedCount = 0
-                for (debt in targets) {
+                try {
                     notificationRepository.sendReminder(
                         recipientId = debt.fromUserId,
                         groupId = groupId,
@@ -171,21 +148,57 @@ fun ExpenseDetailBottomSheet(
                     ).fold(
                         onSuccess = {
                             remindedUserIds = remindedUserIds + debt.fromUserId
-                            sentCount++
+                            Toast.makeText(context, "Wysłano przypomnienie do ${debt.fromName}", Toast.LENGTH_SHORT).show()
                         },
-                        onFailure = {
-                            failedCount++
+                        onFailure = { err ->
+                            Toast.makeText(
+                                context,
+                                err.localizedMessage ?: "Nie udało się wysłać przypomnienia",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     )
+                } finally {
                     sendingUserIds = sendingUserIds - debt.fromUserId
                 }
-                val message = when {
-                    sentCount > 0 && failedCount == 0 ->
-                        if (sentCount == 1) "Wysłano przypomnienie" else "Wysłano przypomnienia ($sentCount)"
-                    sentCount > 0 -> "Wysłano $sentCount przypomnień, nie udało się wysłać $failedCount"
-                    else -> "Nie udało się wysłać przypomnień"
+            }
+        }
+    }
+
+    val sendAllReminders: () -> Unit = {
+        val targets = debtorsToMe.filter { it.fromUserId !in remindedUserIds && it.fromUserId !in sendingUserIds }
+        if (groupId.isNotBlank() && targets.isNotEmpty()) {
+            val targetIds = targets.map { it.fromUserId }.toSet()
+            sendingUserIds = sendingUserIds + targetIds
+            scope.launch {
+                try {
+                    val results = coroutineScope {
+                        targets.map { debt ->
+                            async {
+                                val result = notificationRepository.sendReminder(
+                                    recipientId = debt.fromUserId,
+                                    groupId = groupId,
+                                    amountText = formatMoney(debt.amountCents, currency)
+                                )
+                                debt.fromUserId to result.isSuccess
+                            }
+                        }.awaitAll()
+                    }
+                    val succeededIds = results.filter { it.second }.map { it.first }
+                    val sentCount = succeededIds.size
+                    val failedCount = results.size - sentCount
+                    remindedUserIds = remindedUserIds + succeededIds
+
+                    val message = when {
+                        sentCount > 0 && failedCount == 0 ->
+                            if (sentCount == 1) "Wysłano przypomnienie" else "Wysłano przypomnienia ($sentCount)"
+                        sentCount > 0 -> "Wysłano: $sentCount, błędy: $failedCount"
+                        else -> "Nie udało się wysłać przypomnień"
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                } finally {
+                    sendingUserIds = sendingUserIds - targetIds
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -533,7 +546,7 @@ fun ExpenseDetailBottomSheet(
                 ) {
                     if (isSendingAny) {
                         CircularProgressIndicator(
-                            color = DarkButtonText,
+                            color = ElectricEmerald,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -555,6 +568,15 @@ fun ExpenseDetailBottomSheet(
                 }
             }
 
+            if (onGoToGroup != null) {
+                GoToGroupButton(
+                    onClick = {
+                        onDismissRequest()
+                        onGoToGroup()
+                    }
+                )
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
         }
     }
@@ -567,10 +589,13 @@ fun SettlementDetailBottomSheet(
     settlement: GroupSettlementItem,
     groupName: String,
     groupEmoji: String,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    onGoToGroup: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val formattedDate = formatEventDateAndTime(settlement.createdAt, settlement.date)
+    val formattedDate = remember(settlement.createdAt, settlement.date) {
+        formatEventDateAndTime(settlement.createdAt, settlement.date).takeUnless { it == "Brak daty" }.orEmpty()
+    }
     val isPending = settlement.status == SETTLEMENT_STATUS_PENDING
 
     ModalBottomSheet(
@@ -630,6 +655,13 @@ fun SettlementDetailBottomSheet(
                             )
                             if (formattedDate.isNotBlank()) {
                                 Text(text = "  •  ", color = OnSurfaceMuted, fontSize = 12.sp)
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = null,
+                                    tint = OnSurfaceMuted,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(text = formattedDate, color = OnSurfaceMuted, fontSize = 12.sp, maxLines = 1)
                             }
                         }
@@ -745,7 +777,11 @@ fun SettlementDetailBottomSheet(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = settlement.amount,
-                        color = ElectricEmerald,
+                        color = when {
+                            settlement.isReceivedByMe -> ElectricEmerald
+                            settlement.isPaidByMe -> ExpenseRed
+                            else -> OnSurface
+                        },
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -782,6 +818,15 @@ fun SettlementDetailBottomSheet(
                 }
             }
 
+            if (onGoToGroup != null) {
+                GoToGroupButton(
+                    onClick = {
+                        onDismissRequest()
+                        onGoToGroup()
+                    }
+                )
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
         }
     }
@@ -793,17 +838,22 @@ fun SettlementDetailBottomSheet(
 fun MemberJoinedDetailBottomSheet(
     group: GroupDashboardState,
     joinedMember: GroupMemberItem,
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    onGoToGroup: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val joinedDateTime = formatEventDateAndTime(joinedMember.joinedAt, formatMemberJoinedDate(joinedMember.joinedAt))
+    val joinedDateTime = remember(joinedMember.joinedAt) {
+        formatEventDateAndTime(joinedMember.joinedAt, "").takeUnless { it == "Brak daty" }.orEmpty()
+    }
     val totalMembersCount = group.members.size.coerceAtLeast(group.memberCount)
-    val sortedMembers = group.members.sortedWith(
-        compareByDescending<GroupMemberItem> { it.userId == joinedMember.userId }
-            .thenByDescending { it.role.equals("owner", ignoreCase = true) || it.userId == group.createdBy }
-            .thenByDescending { it.isCurrentUser }
-            .thenBy { it.name.lowercase() }
-    )
+    val sortedMembers = remember(group.members, joinedMember.userId, group.createdBy) {
+        group.members.sortedWith(
+            compareByDescending<GroupMemberItem> { it.userId == joinedMember.userId }
+                .thenByDescending { it.role.equals("owner", ignoreCase = true) || it.userId == group.createdBy }
+                .thenByDescending { it.isCurrentUser }
+                .thenBy { it.name.lowercase() }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -1079,8 +1129,51 @@ fun MemberJoinedDetailBottomSheet(
                 }
             }
 
+            if (onGoToGroup != null) {
+                GoToGroupButton(
+                    onClick = {
+                        onDismissRequest()
+                        onGoToGroup()
+                    }
+                )
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
         }
+    }
+}
+
+/** Full-width button navigating from a detail sheet directly to the group on the dashboard. */
+@Composable
+private fun GoToGroupButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
+        shape = RoundedCornerShape(999.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Group,
+            contentDescription = null,
+            tint = ElectricEmerald,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Przejdź do grupy",
+            color = OnSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = ElectricEmerald,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
