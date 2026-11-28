@@ -159,6 +159,10 @@ class FakeGroupApiService : GroupApiService {
     var onUpdateGroupMemberRoleRpc: (UpdateGroupMemberRoleRpcRequest) -> Response<Void> = {
         Response.error(404, "".toResponseBody("application/json".toMediaType()))
     }
+    var onUpdateGroup: (String, UpdateGroupRequest) -> Response<List<GroupDto>> = { _, _ ->
+        Response.success(emptyList())
+    }
+    val updateGroupRequests = mutableListOf<Pair<String, UpdateGroupRequest>>()
     val userFilters = mutableListOf<String>()
 
     override suspend fun getGroups() = groups()
@@ -169,7 +173,10 @@ class FakeGroupApiService : GroupApiService {
     }
 
     override suspend fun createGroup(request: CreateGroupRequest): Response<List<GroupDto>> = TODO()
-    override suspend fun updateGroup(idFilter: String, request: UpdateGroupRequest): Response<List<GroupDto>> = TODO()
+    override suspend fun updateGroup(idFilter: String, request: UpdateGroupRequest): Response<List<GroupDto>> {
+        updateGroupRequests += idFilter to request
+        return onUpdateGroup(idFilter, request)
+    }
     override suspend fun deleteGroup(idFilter: String): Response<List<GroupDto>> = TODO()
     override suspend fun deleteGroupRpc(request: DeleteGroupRpcRequest): Response<Void> = TODO()
     override suspend fun joinGroupByCodeRpc(request: JoinGroupByCodeRpcRequest): Response<JoinGroupByCodeRpcResponse> =
@@ -198,7 +205,14 @@ class FakeGroupApiService : GroupApiService {
     override suspend fun removeGroupMemberRpc(request: RemoveGroupMemberRpcRequest): Response<Void> = TODO()
 }
 
-fun groupDto(id: String, name: String = "🏔️ Tatry", currency: String = "PLN", memberIds: List<String>, owner: String? = memberIds.firstOrNull()) =
+fun groupDto(
+    id: String,
+    name: String = "🏔️ Tatry",
+    currency: String = "PLN",
+    memberIds: List<String>,
+    owner: String? = memberIds.firstOrNull(),
+    simplifyDebts: Boolean? = null
+) =
     GroupDto(
         id = id,
         name = name,
@@ -207,6 +221,7 @@ fun groupDto(id: String, name: String = "🏔️ Tatry", currency: String = "PLN
         createdBy = owner,
         createdAt = null,
         updatedAt = null,
+        simplifyDebts = simplifyDebts,
         members = memberIds.map { GroupMemberDto(groupId = id, userId = it, role = if (it == owner) "owner" else "member", joinedAt = null) }
     )
 
