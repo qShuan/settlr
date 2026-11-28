@@ -1,11 +1,15 @@
 package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
+import com.example.settlr.data.model.DebtSimplifier
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupDebtSimplification
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.GroupSettlementItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.ParticipantGroupStats
+import com.example.settlr.data.model.SimplifiedTransfer
+import com.example.settlr.data.model.SimplifiedTransferItem
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
@@ -95,13 +99,42 @@ fun GroupDashboardState.withExpenses(
         )
     }
 
+    val simplification = if (simplifyDebts) simplifyGroupDebts(expenses, settlements) else null
+    val rawTransfers = simplification?.rawTransfers ?: rawPairwiseTransfers(expenses, settlements)
+    val effectiveTransfers = simplification?.transfers ?: rawTransfers
+    val transferItems = effectiveTransfers.map { transfer ->
+        SimplifiedTransferItem(
+            groupId = id,
+            groupName = groupName,
+            groupEmoji = emoji,
+            fromUserId = transfer.fromUserId,
+            toUserId = transfer.toUserId,
+            fromName = resolveMemberName(transfer.fromUserId, currentUserId, null, userNames),
+            toName = resolveMemberName(transfer.toUserId, currentUserId, null, userNames),
+            amountCents = transfer.amountCents,
+            currency = currency,
+            isFromCurrentUser = currentUserId != null && transfer.fromUserId == currentUserId,
+            isToCurrentUser = currentUserId != null && transfer.toUserId == currentUserId
+        )
+    }
+    val memberNet = effectiveNetBalanceCents(
+        expenses = expenses,
+        settlements = settlements,
+        currentUserId = currentUserId,
+        simplifyDebts = simplifyDebts,
+        precomputedSimplifiedTransfers = simplification?.transfers
+    )
+
     return copy(
         totalGroupExpenses = total / 100.0,
         userContributions = paidByMe / 100.0,
         userBalance = (paidByMe - myShares + settledByMe - settledToMe) / 100.0,
-        balances = memberBalances(netBalanceCents(expenses, settlements, currentUserId), userNames, currency),
+        balances = memberBalances(memberNet, userNames, currency),
         expenses = items,
-        settlements = settlementItems
+        settlements = settlementItems,
+        simplifiedTransfers = transferItems,
+        rawTransfersCount = rawTransfers.size,
+        savedVolumeCents = simplification?.savedVolumeCents ?: 0L
     )
 }
 
@@ -186,6 +219,141 @@ fun netBalanceCents(
         }
     }
     return net
+}
+
+/**
+ * Computes every group member's overall net balance in cents (`paid - shares + settledBy - settledTo`).
+ * Positive = the member is owed money by the group; negative = the member owes money to the group.
+ */
+fun groupNetBalancesCents(
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto>
+): Map<String, Long> {
+    val net = linkedMapOf<String, Long>()
+    fun add(userId: String, cents: Long) {
+        net[userId] = (net[userId] ?: 0L) + cents
+    }
+
+    for (expense in expenses) {
+        val total = decimalToCents(expense.amount)
+        val splits = expense.splits.orEmpty()
+        if (total <= 0L || splits.isEmpty()) continue
+        for ((payerId, paidCents) in expense.paidCents()) {
+            add(payerId, paidCents)
+        }
+        for (split in splits) {
+            add(split.userId, -decimalToCents(split.shareAmount))
+        }
+    }
+    for (settlement in settlements) {
+        if (!settlement.isCompleted) continue
+        val cents = decimalToCents(settlement.amount)
+        if (cents <= 0L || settlement.fromUserId == settlement.toUserId) continue
+        add(settlement.fromUserId, cents)
+        add(settlement.toUserId, -cents)
+    }
+    return net
+}
+
+/**
+ * Computes all direct pairwise debts between every pair of members in a group (without simplification).
+ */
+fun rawPairwiseTransfers(
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto>
+): List<SimplifiedTransfer> {
+    // Key is ordered pair (a, b) with a < b; value > 0 means b owes a, value < 0 means a owes b.
+    val edges = linkedMapOf<Pair<String, String>, Long>()
+    fun addOwed(debtor: String, creditor: String, cents: Long) {
+        if (debtor == creditor || cents == 0L) return
+        if (creditor < debtor) {
+            val key = creditor to debtor
+            edges[key] = (edges[key] ?: 0L) + cents
+        } else {
+            val key = debtor to creditor
+            edges[key] = (edges[key] ?: 0L) - cents
+        }
+    }
+
+    for (expense in expenses) {
+        val total = decimalToCents(expense.amount)
+        if (total <= 0L) continue
+        val paid = expense.paidCents()
+        for (split in expense.splits.orEmpty()) {
+            val share = decimalToCents(split.shareAmount)
+            for ((payer, payerCents) in paid) {
+                val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
+                addOwed(debtor = split.userId, creditor = payer, cents = owed)
+            }
+        }
+    }
+    for (settlement in settlements) {
+        if (!settlement.isCompleted) continue
+        val cents = decimalToCents(settlement.amount)
+        // Repaying creditor reduces debtor's debt to creditor (same as crediting debtor against creditor)
+        addOwed(debtor = settlement.toUserId, creditor = settlement.fromUserId, cents = cents)
+    }
+
+    return edges.entries
+        .mapNotNull { (pair, balance) ->
+            when {
+                balance > 0L -> SimplifiedTransfer(fromUserId = pair.second, toUserId = pair.first, amountCents = balance)
+                balance < 0L -> SimplifiedTransfer(fromUserId = pair.first, toUserId = pair.second, amountCents = -balance)
+                else -> null
+            }
+        }
+        .sortedWith(
+            compareByDescending<SimplifiedTransfer> { it.amountCents }
+                .thenBy { it.fromUserId }
+                .thenBy { it.toUserId }
+        )
+}
+
+/**
+ * Simplifies all debts inside a group into the minimal list of transfers and compares with raw pairwise edges.
+ */
+fun simplifyGroupDebts(
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto>
+): GroupDebtSimplification {
+    val raw = rawPairwiseTransfers(expenses, settlements)
+    val simplified = DebtSimplifier.simplify(groupNetBalancesCents(expenses, settlements))
+    return GroupDebtSimplification(
+        transfers = simplified,
+        rawTransfers = raw,
+        rawTransfersCount = raw.size,
+        rawTotalVolumeCents = raw.sumOf { it.amountCents },
+        simplifiedTotalVolumeCents = simplified.sumOf { it.amountCents }
+    )
+}
+
+/**
+ * Per-member balances for [currentUserId] inside a group: uses [DebtSimplifier] when [simplifyDebts]
+ * is enabled, or direct pairwise [netBalanceCents] when disabled.
+ * Keeps zero entries for direct peers who are now settled so group dashboards can show them as settled.
+ */
+fun effectiveNetBalanceCents(
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto>,
+    currentUserId: String?,
+    simplifyDebts: Boolean,
+    precomputedSimplifiedTransfers: List<SimplifiedTransfer>? = null
+): Map<String, Long> {
+    if (currentUserId == null) return emptyMap()
+    val rawForUser = netBalanceCents(expenses, settlements, currentUserId)
+    if (!simplifyDebts) return rawForUser
+
+    val simplified = precomputedSimplifiedTransfers
+        ?: DebtSimplifier.simplify(groupNetBalancesCents(expenses, settlements))
+    val projected = DebtSimplifier.balancesForUser(simplified, currentUserId)
+    val merged = linkedMapOf<String, Long>()
+    projected.forEach { (userId, cents) -> merged[userId] = cents }
+    rawForUser.keys.forEach { peerId ->
+        if (peerId !in merged) {
+            merged[peerId] = 0L
+        }
+    }
+    return merged
 }
 
 /** Cents paid by each payer: [ExpenseDto.payers] when present, otherwise [ExpenseDto.paidBy] paid everything. */

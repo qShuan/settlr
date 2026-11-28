@@ -21,8 +21,15 @@ data class GroupDashboardState(
     val createdBy: String? = null,
     val rawInviteCode: String? = null,
     val currentUserRole: String = "member",
-    val members: List<GroupMemberItem> = emptyList()
+    val members: List<GroupMemberItem> = emptyList(),
+    val simplifyDebts: Boolean = true,
+    val simplifiedTransfers: List<SimplifiedTransferItem> = emptyList(),
+    val rawTransfersCount: Int = 0,
+    val savedVolumeCents: Long = 0L
 )
+
+val GroupDashboardState.savedTransfersCount: Int
+    get() = if (simplifyDebts) (rawTransfersCount - simplifiedTransfers.size).coerceAtLeast(0) else 0
 
 val GroupDashboardState.isCurrentUserOwner: Boolean
     get() = currentUserRole.equals("owner", ignoreCase = true)

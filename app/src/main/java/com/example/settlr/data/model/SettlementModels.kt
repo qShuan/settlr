@@ -86,8 +86,20 @@ data class SettlementsDashboardState(
     val availableCurrencies: List<String> = listOf("PLN"),
     val recipientPaymentDetails: RecipientPaymentDetails? = null,
     /** Ids of pending settlements being approved or rejected right now (their buttons are disabled). */
-    val processingSettlementIds: Set<String> = emptySet()
+    val processingSettlementIds: Set<String> = emptySet(),
+    /** Outgoing pending settlements sent by the current user in [selectedCurrency] (including zero-net peers). */
+    val outgoingPendingSettlements: List<SettlementDto> = emptyList(),
+    /** Per-group simplified transfer plans for groups in [selectedCurrency]. */
+    val simplifiedPlans: List<GroupSimplifiedPlan> = emptyList(),
+    /** Total number of direct pairwise transfers before simplification in [selectedCurrency]. */
+    val totalRawTransfersCount: Int = 0,
+    /** Total number of transfers after simplification in [selectedCurrency]. */
+    val totalSimplifiedTransfersCount: Int = 0
 ) {
     val totalMattersCount: Int
         get() = debtorsCount + creditorsCount
+
+    /** Number of transfers eliminated by Simplify Debts across groups in [selectedCurrency]. */
+    val savedTransfersCount: Int
+        get() = (totalRawTransfersCount - totalSimplifiedTransfersCount).coerceAtLeast(0)
 }
