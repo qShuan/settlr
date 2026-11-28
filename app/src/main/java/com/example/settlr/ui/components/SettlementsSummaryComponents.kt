@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.GroupSimplifiedPlan
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.formatSignedCents
@@ -334,6 +335,7 @@ internal fun TotalBalanceHeroCard(
  */
 @Composable
 internal fun QuickActionsSection(
+    totalSimplifiedTransfersCount: Int,
     onOptimalSettleClick: () -> Unit,
     onRemindAllClick: () -> Unit
 ) {
@@ -351,11 +353,12 @@ internal fun QuickActionsSection(
         )
 
         // Settle optimally button
+        val hasTransfers = totalSimplifiedTransfersCount > 0
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(ElectricEmerald.copy(alpha = 0.35f))
+                .background(if (hasTransfers) ElectricEmerald else ElectricEmerald.copy(alpha = 0.35f))
                 .clickable(onClick = onOptimalSettleClick)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
         ) {
@@ -385,6 +388,11 @@ internal fun QuickActionsSection(
                     )
                 }
 
+                val pillText = if (hasTransfers) {
+                    formatTransfersLabel(totalSimplifiedTransfersCount)
+                } else {
+                    "Rozliczone"
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -392,7 +400,7 @@ internal fun QuickActionsSection(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "In progress",
+                        text = pillText,
                         color = ElectricEmerald,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -480,76 +488,152 @@ internal fun SectionTitle(
     }
 }
 /**
- * Bottom card for debt optimization.
+ * Bottom card summarizing live debt optimization status across groups in the selected currency
+ * and opening the full settlement plan sheet.
  */
 @Composable
-internal fun DebtOptimizationWipCard() {
+internal fun DebtOptimizationCard(
+    plans: List<GroupSimplifiedPlan>,
+    enabledGroupsCount: Int,
+    totalGroupsCount: Int,
+    currency: String,
+    onOpenPlanClick: () -> Unit
+) {
+    val enabledPlans = plans.filter { it.simplifyDebtsEnabled }
+    val enabledRawCount = enabledPlans.sumOf { it.rawTransfersCount }
+    val enabledSimplifiedCount = enabledPlans.sumOf { it.transfers.size }
+    val savedCount = (enabledRawCount - enabledSimplifiedCount).coerceAtLeast(0)
+    val enabledSavedVolumeCents = enabledPlans.sumOf { it.savedVolumeCents }
+    val previewTransfers = enabledPlans.flatMap { it.transfers }.take(3)
+
+    val allEnabled = totalGroupsCount > 0 && enabledGroupsCount == totalGroupsCount
+    val noneEnabled = totalGroupsCount > 0 && enabledGroupsCount == 0
+
+    val badgeText = when {
+        totalGroupsCount == 0 -> "Brak grup"
+        noneEnabled -> "Wyłączona"
+        savedCount > 0 -> "z $enabledRawCount → $enabledSimplifiedCount"
+        allEnabled && enabledSimplifiedCount == 0 -> "Rozliczone"
+        totalGroupsCount == 1 -> "1/1 grupa"
+        else -> "$enabledGroupsCount/$totalGroupsCount grup"
+    }
+    val isBadgeHighlighted = !noneEnabled && totalGroupsCount > 0
+    val scopePrefix = when {
+        totalGroupsCount == 1 -> "Włączona w Twojej grupie"
+        allEnabled -> "Włączona we wszystkich grupach ($enabledGroupsCount/$totalGroupsCount)"
+        else -> "Włączona w $enabledGroupsCount z $totalGroupsCount grup"
+    }
+    val savedVolumeSuffix = if (enabledSavedVolumeCents > 0L) {
+        ", mniej przepływów o ${formatMoney(enabledSavedVolumeCents, currency)}"
+    } else {
+        ""
+    }
+
+    val description = when {
+        totalGroupsCount == 0 ->
+            "Utwórz grupę lub dołącz do istniejącej, aby korzystać z upraszczania długów."
+        noneEnabled ->
+            "Upraszczanie długów jest wyłączone we wszystkich grupach w tej walucie. Możesz je włączyć w ustawieniach wybranej grupy."
+        savedCount > 0 ->
+            "$scopePrefix. Zredukowano przelewy z $enabledRawCount do $enabledSimplifiedCount (oszczędność: ${formatTransfersLabel(savedCount)}$savedVolumeSuffix). Kliknij, aby zobaczyć pełny plan spłat."
+        enabledSimplifiedCount > 0 && enabledSavedVolumeCents > 0L ->
+            "$scopePrefix — liczba przelewów jest minimalna (${formatTransfersLabel(enabledSimplifiedCount)}), a łączna kwota przepływów spadła o ${formatMoney(enabledSavedVolumeCents, currency)}."
+        enabledSimplifiedCount > 0 ->
+            "$scopePrefix — liczba przelewów w uproszczonych grupach jest już minimalna (${formatTransfersLabel(enabledSimplifiedCount)})."
+        else ->
+            "$scopePrefix — w uproszczonych grupach wszystkie długi są uregulowane."
+    }
+
     Card(
+        onClick = onOpenPlanClick,
         modifier = Modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(18.dp),
-            verticalAlignment = Alignment.Top
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentGreenContainer),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Hub,
-                    contentDescription = null,
-                    tint = ElectricEmerald,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isBadgeHighlighted) AccentGreenContainer else SurfaceContainerHighest),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Optymalizacja długów",
-                        color = OnSurface,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    Icon(
+                        imageVector = Icons.Outlined.Hub,
+                        contentDescription = null,
+                        tint = if (isBadgeHighlighted) ElectricEmerald else OnSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
+                }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreenContainer)
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "W przygotowaniu",
-                            color = ElectricEmerald,
-                            fontSize = 10.sp,
+                            text = "Optymalizacja długów",
+                            color = OnSurface,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            softWrap = false
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isBadgeHighlighted) AccentGreenContainer else SurfaceContainerHighest)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = badgeText,
+                                color = if (isBadgeHighlighted) ElectricEmerald else OnSurfaceVariant,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = description,
+                        color = OnSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+
+            if (previewTransfers.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    previewTransfers.forEach { transfer ->
+                        SimplifiedTransferRow(transfer = transfer, showGroupName = true)
+                    }
+                    val hiddenCount = enabledSimplifiedCount - previewTransfers.size
+                    if (hiddenCount > 0) {
+                        Text(
+                            text = "+ jeszcze ${formatTransfersLabel(hiddenCount)} w pełnym planie",
+                            color = ElectricEmerald,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 2.dp, start = 2.dp)
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = "Inteligentny algorytm Settlr redukujący wieloosobowe pętle zadłużeń jest obecnie wdrażany. Pozwoli zastąpić pośrednie przelewy minimalną liczbą bezpośrednich spłat.",
-                    color = OnSurfaceVariant,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
             }
         }
     }

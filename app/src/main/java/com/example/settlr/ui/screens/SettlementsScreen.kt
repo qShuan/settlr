@@ -43,9 +43,10 @@ import com.example.settlr.data.remote.SendBulkReminderItem
 import com.example.settlr.data.repository.NotificationRepository
 import com.example.settlr.ui.components.CreditorPersonCard
 import com.example.settlr.ui.components.CurrencySelectorChips
-import com.example.settlr.ui.components.DebtOptimizationWipCard
+import com.example.settlr.ui.components.DebtOptimizationCard
 import com.example.settlr.ui.components.DebtorPersonCard
 import com.example.settlr.ui.components.EmptyStateCard
+import com.example.settlr.ui.components.OptimalSettlementPlanBottomSheet
 import com.example.settlr.ui.components.QuickActionsSection
 import com.example.settlr.ui.components.SectionTitle
 import com.example.settlr.ui.components.SettleUpSheetHost
@@ -76,6 +77,7 @@ fun SettlementsScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     var settlingPerson by remember { mutableStateOf<SettlementPersonItem?>(null) }
+    var showOptimalPlanSheet by remember { mutableStateOf(false) }
     var expandedPersonIds by rememberSaveable { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(Unit) {
@@ -192,8 +194,9 @@ fun SettlementsScreen(
         // Quick actions
         item {
             QuickActionsSection(
+                totalSimplifiedTransfersCount = uiState.totalSimplifiedTransfersCount,
                 onOptimalSettleClick = {
-                    Toast.makeText(context, "Optymalne rozliczenie jest w przygotowaniu", Toast.LENGTH_SHORT).show()
+                    showOptimalPlanSheet = true
                 },
                 onRemindAllClick = {
                     val debtors = uiState.waitingForReturnList.filter { it.totalBalanceCents > 0L }
@@ -341,9 +344,43 @@ fun SettlementsScreen(
         // Debt optimization section
         item {
             Spacer(modifier = Modifier.height(6.dp))
-            DebtOptimizationWipCard()
+            val activeCurrencyGroups = uiState.allGroups.filter {
+                it.currency.trim().equals(uiState.selectedCurrency, ignoreCase = true)
+            }
+            DebtOptimizationCard(
+                plans = uiState.simplifiedPlans,
+                enabledGroupsCount = activeCurrencyGroups.count { it.simplifyDebts },
+                totalGroupsCount = activeCurrencyGroups.size,
+                currency = uiState.selectedCurrency,
+                onOpenPlanClick = { showOptimalPlanSheet = true }
+            )
         }
     }
+    }
+
+    if (showOptimalPlanSheet) {
+        OptimalSettlementPlanBottomSheet(
+            plans = uiState.simplifiedPlans,
+            totalRawTransfersCount = uiState.totalRawTransfersCount,
+            totalSimplifiedTransfersCount = uiState.totalSimplifiedTransfersCount,
+            canPayTransfer = { transfer ->
+                viewModel.buildSettlePersonForTransfer(transfer) != null
+            },
+            onPayTransferClick = { transfer ->
+                val target = viewModel.buildSettlePersonForTransfer(transfer)
+                if (target != null) {
+                    showOptimalPlanSheet = false
+                    settlingPerson = target
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Ta spłata czeka już na zatwierdzenie",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDismissRequest = { showOptimalPlanSheet = false }
+        )
     }
 
     // Modal sheet to settle debts: splits across groups, clamps max amount

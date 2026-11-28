@@ -508,15 +508,17 @@ fun MainScreen(
                         editingParticipantGroupId = currentGroup.id
                         editingParticipantMember = member
                     },
-                    onSaveGroup = { name, description, emoji, currency ->
+                    onSaveGroup = { name, description, emoji, currency, simplifyDebts ->
                         groupViewModel.updateGroup(
                             groupId = currentGroup.id,
                             name = name,
                             description = description,
                             emoji = emoji,
                             currency = currency,
+                            simplifyDebts = simplifyDebts,
                             onSuccess = {
                                 managingGroupId = null
+                                settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
                                 Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
                             },
                             onError = { error ->
