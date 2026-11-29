@@ -783,8 +783,13 @@ class SettlementsViewModelTest {
         advanceUntilIdle()
 
         val stateFull = viewModel.uiState.value
-        assertTrue(stateFull.mustPayList.isEmpty())
+        // Outgoing pending payment stays visible on u1 even when cross-group balance is 0
+        assertEquals(listOf("u1"), stateFull.mustPayList.map { it.userId })
+        assertEquals(0L, stateFull.mustPayList.single().totalBalanceCents)
+        assertEquals(listOf("s_full"), stateFull.mustPayList.single().outgoingPendingSettlements.map { it.id })
+        assertTrue(stateFull.mustPayList.single().payableGroups().isEmpty())
         assertTrue(stateFull.waitingForReturnList.isEmpty())
+        assertEquals(0L, stateFull.totalToPayCents)
         val g1Transfer = stateFull.simplifiedPlans.first { it.groupId == "g1" }.transfers.single()
         assertNull(viewModel.buildSettlePersonForTransfer(g1Transfer))
 
@@ -806,6 +811,97 @@ class SettlementsViewModelTest {
         val settleTarget = viewModel.buildSettlePersonForTransfer(g1TransferPartial)
         assertNotNull(settleTarget)
         assertEquals(-2000L, settleTarget!!.payableGroups().single().amountCents)
+    }
+
+    @Test
+    fun pendingToB_whenNewExpenseShiftsPlanToC_blocksDoublePayEverywhereAndKeepsBVisible() = runTest(dispatcher) {
+        // A owes B 30 zł and submits pending 30 zł to B; then C pays 30 zł for B -> simplified plan shifts to A -> C 30 zł.
+        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("a", "b", "c"))
+        groupApi.groups = { Response.success(listOf(group)) }
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "a", displayName = "Ala"),
+                    UserSearchResultDto(id = "b", displayName = "Bartek"),
+                    UserSearchResultDto(id = "c", displayName = "Celina")
+                )
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "b", "a" to "30.00"),
+                    expense("e2", "g1", paidBy = "c", "b" to "30.00")
+                )
+            )
+        }
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(
+                        id = "s_ab", groupId = "g1", fromUserId = "a", toUserId = "b",
+                        amount = BigDecimal("30.00"), currency = "PLN", status = "pending"
+                    )
+                )
+            )
+        }
+
+        SessionManager.setSession("token", "a")
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        // 1. Settlements tab: C is shown with -30 zł official balance, but cannot be paid; B stays visible with pending 30 zł
+        assertEquals(listOf("c", "b"), state.mustPayList.map { it.userId })
+        val cItem = state.mustPayList.first { it.userId == "c" }
+        val bItem = state.mustPayList.first { it.userId == "b" }
+        assertEquals(-3000L, cItem.totalBalanceCents)
+        assertTrue("A must not be able to pay C while 30 zł to B is pending", cItem.payableGroups().isEmpty())
+        assertEquals(0L, bItem.totalBalanceCents)
+        assertEquals(listOf("s_ab"), bItem.outgoingPendingSettlements.map { it.id })
+        assertEquals(3000L, state.totalToPayCents)
+
+        // 2. Optimal settlement plan: transfer A -> C is NOT payable
+        val transferAC = state.simplifiedPlans.single().transfers.single()
+        assertEquals("c", transferAC.toUserId)
+        assertNull(viewModel.buildSettlePersonForTransfer(transferAC))
+
+        // 3. Group settle-up lookup: reports AllPendingApproval instead of letting A pay C
+        val dashboardGroup = com.example.settlr.data.model.GroupDashboardState(
+            id = "g1", groupName = "Ekipa", currency = "PLN", simplifyDebts = true
+        )
+        var lookupFull: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(dashboardGroup) { lookupFull = it }
+        advanceUntilIdle()
+        assertEquals(GroupSettleUpLookup.AllPendingApproval, lookupFull)
+
+        // 4. Partial pending (10 zł to B): A can pay C only the remaining 20 zł across all 3 surfaces
+        expenseApi.allSettlementsResult = {
+            Response.success(
+                listOf(
+                    SettlementDto(
+                        id = "s_ab_part", groupId = "g1", fromUserId = "a", toUserId = "b",
+                        amount = BigDecimal("10.00"), currency = "PLN", status = "pending"
+                    )
+                )
+            )
+        }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val partialState = viewModel.uiState.value
+        val cPartial = partialState.mustPayList.first { it.userId == "c" }
+        assertEquals(-2000L, cPartial.payableGroups().single().amountCents)
+        val planTarget = viewModel.buildSettlePersonForTransfer(partialState.simplifiedPlans.single().transfers.single())
+        assertNotNull(planTarget)
+        assertEquals(-2000L, planTarget!!.payableGroups().single().amountCents)
+
+        var lookupPartial: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(dashboardGroup) { lookupPartial = it }
+        advanceUntilIdle()
+        val ready = lookupPartial as GroupSettleUpLookup.Ready
+        assertEquals(listOf("c"), ready.creditors.map { it.userId })
+        assertEquals(-2000L, ready.creditors.single().payableGroups().single().amountCents)
     }
 
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {

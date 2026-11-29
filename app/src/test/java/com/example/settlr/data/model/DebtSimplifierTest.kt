@@ -6,6 +6,7 @@ import com.example.settlr.data.remote.ExpenseSplitDto
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.repository.effectiveNetBalanceCents
 import com.example.settlr.data.repository.groupNetBalancesCents
+import com.example.settlr.data.repository.payableToCreditorsCents
 import com.example.settlr.data.repository.simplifyGroupDebts
 import com.example.settlr.data.repository.withExpenses
 import com.example.settlr.ui.components.formatTransfersLabel
@@ -292,5 +293,47 @@ class DebtSimplifierTest {
         assertEquals("14 przelewów", formatTransfersLabel(14))
         assertEquals("22 przelewy", formatTransfersLabel(22))
         assertEquals("25 przelewów", formatTransfersLabel(25))
+    }
+
+    @Test
+    fun payableToCreditorsCents_pendingToB_blocksDoublePayWhenNewExpenseShiftsPlanToC() {
+        // A owes B 30 zł, A submits pending 30 zł to B, then C pays 30 zł for B -> plan shifts to A -> C 30 zł
+        val expenses = listOf(
+            expense("e1", paidBy = "b", amount = "30.00", splits = mapOf("a" to "30.00")),
+            expense("e2", paidBy = "c", amount = "30.00", splits = mapOf("b" to "30.00"))
+        )
+        val pending = listOf(settlement(from = "a", to = "b", amount = "30.00", status = "pending"))
+
+        assertEquals(mapOf("c" to -3000L, "b" to 0L), effectiveNetBalanceCents(expenses, emptyList(), "a", simplifyDebts = true))
+        assertTrue(payableToCreditorsCents(expenses, pending, "a", simplifyDebts = true).isEmpty())
+    }
+
+    @Test
+    fun payableToCreditorsCents_partialPendingToB_reducesPayableToShiftedCreditorC() {
+        // A owes B 30 zł, A submits pending 10 zł to B, then C pays 30 zł for B -> A can pay C at most 20 zł
+        val expenses = listOf(
+            expense("e1", paidBy = "b", amount = "30.00", splits = mapOf("a" to "30.00")),
+            expense("e2", paidBy = "c", amount = "30.00", splits = mapOf("b" to "30.00"))
+        )
+        val pending = listOf(settlement(from = "a", to = "b", amount = "10.00", status = "pending"))
+
+        assertEquals(mapOf("c" to 2000L), payableToCreditorsCents(expenses, pending, "a", simplifyDebts = true))
+    }
+
+    @Test
+    fun payableToCreditorsCents_anotherMembersSettlementShiftsPlan_blocksDoublePay() {
+        // B paid 60 (A: 30, D: 30), C paid 30 (B: 30). A submits pending A -> B 30.
+        // Then D settles 30 to B (approved), shifting A's official transfer to A -> C 30.
+        val expenses = listOf(
+            expense("e1", paidBy = "b", amount = "60.00", splits = mapOf("a" to "30.00", "d" to "30.00")),
+            expense("e2", paidBy = "c", amount = "30.00", splits = mapOf("b" to "30.00"))
+        )
+        val settlements = listOf(
+            settlement(from = "a", to = "b", amount = "30.00", status = "pending"),
+            settlement(from = "d", to = "b", amount = "30.00", status = "settled")
+        )
+
+        assertEquals(mapOf("c" to -3000L, "b" to 0L), effectiveNetBalanceCents(expenses, settlements, "a", simplifyDebts = true))
+        assertTrue(payableToCreditorsCents(expenses, settlements, "a", simplifyDebts = true).isEmpty())
     }
 }
