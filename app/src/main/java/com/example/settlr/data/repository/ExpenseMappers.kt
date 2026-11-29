@@ -38,7 +38,9 @@ fun GroupDashboardState.withExpenses(
 ): GroupDashboardState {
     val total = expenses.sumOf { decimalToCents(it.amount) }
     val paidByMe = if (currentUserId == null) 0L else expenses.sumOf { it.paidCents()[currentUserId] ?: 0L }
-    val myShares = expenses.sumOf { expense ->
+    val splitExpenses = expenses.filter { !it.splits.isNullOrEmpty() }
+    val paidByMeInSplitExpenses = if (currentUserId == null) 0L else splitExpenses.sumOf { it.paidCents()[currentUserId] ?: 0L }
+    val myShares = splitExpenses.sumOf { expense ->
         expense.splits.orEmpty()
             .filter { currentUserId != null && it.userId == currentUserId }
             .sumOf { decimalToCents(it.shareAmount) }
@@ -118,7 +120,7 @@ fun GroupDashboardState.withExpenses(
     return copy(
         totalGroupExpenses = total / 100.0,
         userContributions = paidByMe / 100.0,
-        userBalance = (paidByMe - myShares + settledByMe - settledToMe) / 100.0,
+        userBalance = (paidByMeInSplitExpenses - myShares + settledByMe - settledToMe) / 100.0,
         balances = memberBalances(memberNet, userNames, currency),
         expenses = items,
         settlements = settlementItems,
@@ -187,18 +189,10 @@ fun netBalanceCents(
     }
 
     for (expense in expenses) {
-        val total = decimalToCents(expense.amount)
-        if (total <= 0) continue
-        val paid = expense.paidCents()
-        for (split in expense.splits.orEmpty()) {
-            val share = decimalToCents(split.shareAmount)
-            for ((payer, payerCents) in paid) {
-                // Each share is owed to the payers in proportion to what they paid
-                val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
-                when {
-                    payer == currentUserId && split.userId != currentUserId -> add(split.userId, owed)
-                    split.userId == currentUserId && payer != currentUserId -> add(payer, -owed)
-                }
+        for ((debtor, payer, owed) in expensePairwiseObligations(expense)) {
+            when {
+                payer == currentUserId && debtor != currentUserId -> add(debtor, owed)
+                debtor == currentUserId && payer != currentUserId -> add(payer, -owed)
             }
         }
     }
@@ -268,15 +262,8 @@ fun rawPairwiseTransfers(
     }
 
     for (expense in expenses) {
-        val total = decimalToCents(expense.amount)
-        if (total <= 0L) continue
-        val paid = expense.paidCents()
-        for (split in expense.splits.orEmpty()) {
-            val share = decimalToCents(split.shareAmount)
-            for ((payer, payerCents) in paid) {
-                val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
-                addOwed(debtor = split.userId, creditor = payer, cents = owed)
-            }
+        for ((debtor, payer, owed) in expensePairwiseObligations(expense)) {
+            addOwed(debtor = debtor, creditor = payer, cents = owed)
         }
     }
     for (settlement in settlements) {
@@ -536,11 +523,104 @@ fun ExpenseDto.paidCents(): Map<String, Long> {
     return result
 }
 
-/** share * part / total rounded half up (all non-negative). */
-private fun proportionalCents(share: Long, part: Long, total: Long): Long =
-    java.math.BigDecimal.valueOf(share).multiply(java.math.BigDecimal.valueOf(part))
-        .divide(java.math.BigDecimal.valueOf(total), 0, java.math.RoundingMode.HALF_UP)
-        .longValueExact()
+private data class CellRemainder(val row: Int, val col: Int, val remainder: Long)
+
+/**
+ * Distributes [expense]'s split shares across its payers in whole cents so every debtor's shares
+ * sum exactly to their split total and every payer's receipts sum exactly to what they paid
+ * (whenever `sum(splits) == sum(paid)`), keeping pairwise balances aligned with [groupNetBalancesCents].
+ */
+private fun expensePairwiseObligations(expense: ExpenseDto): List<Triple<String, String, Long>> {
+    val total = decimalToCents(expense.amount)
+    val rawSplits = expense.splits.orEmpty()
+    if (total <= 0L || rawSplits.isEmpty()) return emptyList()
+
+    val paid = expense.paidCents().filterValues { it > 0L }
+    if (paid.isEmpty()) return emptyList()
+
+    val shares = linkedMapOf<String, Long>()
+    for (split in rawSplits) {
+        val share = decimalToCents(split.shareAmount)
+        if (share > 0L) {
+            shares[split.userId] = (shares[split.userId] ?: 0L) + share
+        }
+    }
+    if (shares.isEmpty()) return emptyList()
+
+    val debtors = shares.keys.sorted()
+    val payers = paid.keys.sorted()
+
+    if (payers.size == 1) {
+        val solePayer = payers.single()
+        return debtors.map { debtor -> Triple(debtor, solePayer, shares.getValue(debtor)) }
+    }
+
+    val paidTotal = paid.values.sum()
+    val paidTotalBig = java.math.BigInteger.valueOf(paidTotal)
+    val rowCount = debtors.size
+    val colCount = payers.size
+
+    val matrix = Array(rowCount) { LongArray(colCount) }
+    val rowDeficit = LongArray(rowCount)
+    val colDeficit = LongArray(colCount) { c -> paid.getValue(payers[c]) }
+    val remainders = ArrayList<CellRemainder>(rowCount * colCount)
+
+    for (r in 0 until rowCount) {
+        val share = shares.getValue(debtors[r])
+        val shareBig = java.math.BigInteger.valueOf(share)
+        var rowSum = 0L
+        for (c in 0 until colCount) {
+            val prod = shareBig.multiply(java.math.BigInteger.valueOf(paid.getValue(payers[c])))
+            val divRem = prod.divideAndRemainder(paidTotalBig)
+            val floor = divRem[0].longValueExact()
+            val rem = divRem[1].longValueExact()
+            matrix[r][c] = floor
+            rowSum += floor
+            colDeficit[c] -= floor
+            if (rem > 0L) {
+                remainders += CellRemainder(r, c, rem)
+            }
+        }
+        rowDeficit[r] = share - rowSum
+    }
+
+    remainders.sortWith(compareByDescending<CellRemainder> { it.remainder }.thenBy { it.row }.thenBy { it.col })
+    for (cell in remainders) {
+        if (rowDeficit[cell.row] > 0L && colDeficit[cell.col] > 0L) {
+            matrix[cell.row][cell.col] += 1L
+            rowDeficit[cell.row] -= 1L
+            colDeficit[cell.col] -= 1L
+        }
+    }
+    // Fallback if any row still has leftover cents (e.g. exact-multiple tie or unbalanced expense)
+    for (r in 0 until rowCount) {
+        while (rowDeficit[r] > 0L) {
+            val preferredCol = (0 until colCount).firstOrNull { colDeficit[it] > 0L }
+            if (preferredCol != null) {
+                matrix[r][preferredCol] += 1L
+                rowDeficit[r] -= 1L
+                colDeficit[preferredCol] -= 1L
+            } else {
+                for (c in 0 until colCount) {
+                    if (rowDeficit[r] <= 0L) break
+                    matrix[r][c] += 1L
+                    rowDeficit[r] -= 1L
+                }
+            }
+        }
+    }
+
+    val result = ArrayList<Triple<String, String, Long>>(rowCount * colCount)
+    for (r in 0 until rowCount) {
+        for (c in 0 until colCount) {
+            val owed = matrix[r][c]
+            if (owed > 0L) {
+                result += Triple(debtors[r], payers[c], owed)
+            }
+        }
+    }
+    return result
+}
 
 /** "Ty", "Kasia", "Ty i Kasia" or "Tomek +2" – payers ordered by how much they paid. */
 private fun payerLabel(expense: ExpenseDto, currentUserId: String?, userNames: Map<String, String>): String {
