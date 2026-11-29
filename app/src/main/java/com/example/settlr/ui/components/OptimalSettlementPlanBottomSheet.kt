@@ -131,11 +131,13 @@ internal fun OptimalSettlementPlanBottomSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val hasNonSimplifiedPlans = plans.any { !it.isSimplificationActive }
+                        val scopeSuffix = if (hasNonSimplifiedPlans) " (wszystkie grupy)" else ""
                         Text(
                             text = if (savedCount > 0) {
-                                "Łącznie ${formatTransfersLabel(totalSimplifiedTransfersCount)} (zredukowano z $totalRawTransfersCount)"
+                                "Łącznie ${formatTransfersLabel(totalSimplifiedTransfersCount)}$scopeSuffix — zredukowano z $totalRawTransfersCount"
                             } else if (totalSimplifiedTransfersCount > 0) {
-                                "Łącznie do wykonania: ${formatTransfersLabel(totalSimplifiedTransfersCount)}"
+                                "Łącznie do wykonania$scopeSuffix: ${formatTransfersLabel(totalSimplifiedTransfersCount)}"
                             } else {
                                 "Brak otwartych długów do rozliczenia"
                             },

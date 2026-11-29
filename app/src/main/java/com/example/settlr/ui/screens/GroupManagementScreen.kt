@@ -100,6 +100,7 @@ import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.AmberAccent
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceContainer
@@ -798,6 +799,15 @@ fun GroupManagementScreen(
                                         fontSize = 12.sp,
                                         lineHeight = 16.sp
                                     )
+                                    if (group.simplificationPausedForFormerMembers) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Tymczasowo wstrzymane (widok par) — były członek grupy ma nierozliczone saldo.",
+                                            color = AmberAccent,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.width(8.dp))

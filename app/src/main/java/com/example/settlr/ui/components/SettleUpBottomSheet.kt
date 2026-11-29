@@ -53,7 +53,6 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
-import com.example.settlr.data.model.outgoingPendingCents
 import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatCurrencySymbol
@@ -152,8 +151,8 @@ internal fun SettleUpBottomSheet(
     val rawDebtCents = remember(person) {
         person.groupBreakdowns.filter { it.amountCents < 0L }.sumOf { Math.abs(it.amountCents) }
     }
-    val pendingDeductionCents = remember(rawDebtCents, maxDebtCents, person.outgoingPendingCents) {
-        (rawDebtCents - maxDebtCents).coerceAtLeast(person.outgoingPendingCents)
+    val pendingDeductionCents = remember(rawDebtCents, maxDebtCents) {
+        (rawDebtCents - maxDebtCents).coerceAtLeast(0L)
     }
     val maxDebtText = centsToDecimal(maxDebtCents).toPlainString()
 
@@ -701,7 +700,7 @@ internal fun SelectSettleCreditorBottomSheet(
                 val rawGroupDebtCents = creditor.groupBreakdowns
                     .filter { it.amountCents < 0L }
                     .sumOf { Math.abs(it.amountCents) }
-                val pendingCents = (rawGroupDebtCents - remainingCents).coerceAtLeast(creditor.outgoingPendingCents)
+                val pendingCents = (rawGroupDebtCents - remainingCents).coerceAtLeast(0L)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

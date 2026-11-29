@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.outgoingPendingCents
 import com.example.settlr.data.model.payableGroups
@@ -70,7 +71,8 @@ internal fun CreditorPersonCard(
     onToggleExpand: () -> Unit,
     onSettleClick: () -> Unit,
     onApproveSettlement: (String) -> Unit,
-    onRejectSettlement: (String) -> Unit
+    onRejectSettlement: (String) -> Unit,
+    groupsById: Map<String, GroupDashboardState> = emptyMap()
 ) {
     Card(
         modifier = Modifier
@@ -255,13 +257,64 @@ internal fun CreditorPersonCard(
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
+                    } else if (person.outgoingPendingSettlements.isNotEmpty()) {
+                        Text(
+                            text = "Spłaty oczekujące na zatwierdzenie:",
+                            color = OnSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+
+                        person.outgoingPendingSettlements.forEach { pending ->
+                            val grp = groupsById[pending.groupId]
+                            val emoji = grp?.emoji ?: "👥"
+                            val groupLabel = grp?.groupName ?: "Grupa"
+                            val pendingCurrency = pending.currency ?: person.currency
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceContainerHigh)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = emoji, fontSize = 14.sp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = groupLabel,
+                                        color = OnSurface,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Text(
+                                    text = formatMoney(decimalToCents(pending.amount), pendingCurrency),
+                                    color = OnSurfaceVariant,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
 
                     // Single action button; disabled when pending payments already cover the whole debt
                     Button(
                         onClick = onSettleClick,
                         enabled = canSettle,
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ElectricEmerald,
+                            contentColor = DarkButtonText,
+                            disabledContainerColor = SurfaceContainerHighest,
+                            disabledContentColor = OnSurfaceMuted
+                        ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -269,7 +322,6 @@ internal fun CreditorPersonCard(
                     ) {
                         Text(
                             text = if (canSettle) "Ureguluj" else "Spłata czeka na zatwierdzenie",
-                            color = DarkButtonText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )

@@ -497,6 +497,7 @@ internal fun DebtOptimizationCard(
     enabledGroupsCount: Int,
     totalGroupsCount: Int,
     currency: String,
+    hasMultipleCurrencies: Boolean = false,
     onOpenPlanClick: () -> Unit
 ) {
     val enabledPlans = plans.filter { it.isSimplificationActive }
@@ -508,20 +509,23 @@ internal fun DebtOptimizationCard(
 
     val allEnabled = totalGroupsCount > 0 && enabledGroupsCount == totalGroupsCount
     val noneEnabled = totalGroupsCount > 0 && enabledGroupsCount == 0
+    val currencyCode = currency.trim().uppercase()
+    val currencyQualifier = if (hasMultipleCurrencies && currencyCode.isNotBlank()) " w $currencyCode" else ""
 
     val badgeText = when {
         totalGroupsCount == 0 -> "Brak grup"
         noneEnabled -> "Wyłączona"
         savedCount > 0 -> "z $enabledRawCount → $enabledSimplifiedCount"
         allEnabled && enabledSimplifiedCount == 0 -> "Rozliczone"
-        totalGroupsCount == 1 -> "1/1 grupa"
+        totalGroupsCount == 1 -> if (hasMultipleCurrencies && currencyCode.isNotBlank()) "1/1 ($currencyCode)" else "1/1 grupa"
+        hasMultipleCurrencies && currencyCode.isNotBlank() -> "$enabledGroupsCount/$totalGroupsCount ($currencyCode)"
         else -> "$enabledGroupsCount/$totalGroupsCount grup"
     }
     val isBadgeHighlighted = !noneEnabled && totalGroupsCount > 0
     val scopePrefix = when {
-        totalGroupsCount == 1 -> "Włączona w Twojej grupie"
-        allEnabled -> "Włączona we wszystkich grupach ($enabledGroupsCount/$totalGroupsCount)"
-        else -> "Włączona w $enabledGroupsCount z $totalGroupsCount grup"
+        totalGroupsCount == 1 -> "Włączona w Twojej grupie$currencyQualifier"
+        allEnabled -> "Włączona we wszystkich grupach$currencyQualifier ($enabledGroupsCount/$totalGroupsCount)"
+        else -> "Włączona w $enabledGroupsCount z $totalGroupsCount grup$currencyQualifier"
     }
     val savedVolumeSuffix = if (enabledSavedVolumeCents > 0L) {
         ", mniej przepływów o ${formatMoney(enabledSavedVolumeCents, currency)}"
@@ -533,7 +537,7 @@ internal fun DebtOptimizationCard(
         totalGroupsCount == 0 ->
             "Utwórz grupę lub dołącz do istniejącej, aby korzystać z upraszczania długów."
         noneEnabled ->
-            "Upraszczanie długów jest wyłączone we wszystkich grupach w tej walucie. Możesz je włączyć w ustawieniach wybranej grupy."
+            "Upraszczanie długów jest wyłączone we wszystkich grupach${if (currencyCode.isNotBlank()) " w walucie $currencyCode" else ""}. Możesz je włączyć w ustawieniach wybranej grupy."
         savedCount > 0 ->
             "$scopePrefix. Zredukowano przelewy z $enabledRawCount do $enabledSimplifiedCount (oszczędność: ${formatTransfersLabel(savedCount)}$savedVolumeSuffix). Kliknij, aby zobaczyć pełny plan spłat."
         enabledSimplifiedCount > 0 && enabledSavedVolumeCents > 0L ->

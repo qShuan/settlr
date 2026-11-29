@@ -253,6 +253,7 @@ fun SettlementsScreen(
                 )
             }
         } else {
+            val groupsById = uiState.allGroups.associateBy { it.id }
             items(uiState.mustPayList, key = { "must_pay_${it.userId}" }) { person ->
                 val isExpanded = expandedPersonIds.contains(person.userId)
                 CreditorPersonCard(
@@ -270,7 +271,8 @@ fun SettlementsScreen(
                         settlingPerson = person
                     },
                     onApproveSettlement = approveSettlement,
-                    onRejectSettlement = rejectSettlement
+                    onRejectSettlement = rejectSettlement,
+                    groupsById = groupsById
                 )
             }
         }
@@ -355,6 +357,7 @@ fun SettlementsScreen(
                 enabledGroupsCount = activeCurrencyGroups.count { it.simplifyDebts && it.id !in pausedGroupIds },
                 totalGroupsCount = activeCurrencyGroups.size,
                 currency = uiState.selectedCurrency,
+                hasMultipleCurrencies = uiState.availableCurrencies.size > 1,
                 onOpenPlanClick = { showOptimalPlanSheet = true }
             )
         }
