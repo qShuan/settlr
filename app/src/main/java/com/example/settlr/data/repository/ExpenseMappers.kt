@@ -101,44 +101,18 @@ fun GroupDashboardState.withExpenses(
         )
     }
 
-    val groupNet = if (simplifyDebts) groupNetBalancesCents(expenses, settlements) else null
-    val activeMembers = activeMemberIds
-    val effectiveSimplify = canSimplifyGroupDebts(
+    val resolved = resolveGroupTransfers(
         expenses = expenses,
-        settlements = settlements,
-        simplifyDebts = simplifyDebts,
-        activeMemberIds = activeMembers,
-        precomputedGroupNet = groupNet
+        completedSettlements = settlements,
+        currentUserId = currentUserId,
+        userNames = userNames
     )
-    val pausedForFormerMembers = simplifyDebts && !effectiveSimplify
-    val simplification = if (effectiveSimplify) {
-        simplifyGroupDebts(expenses, settlements, precomputedGroupNet = groupNet)
-    } else {
-        null
-    }
-    val rawTransfers = simplification?.rawTransfers ?: rawPairwiseTransfers(expenses, settlements)
-    val effectiveTransfers = simplification?.transfers ?: rawTransfers
-    val transferItems = effectiveTransfers.map { transfer ->
-        SimplifiedTransferItem(
-            groupId = id,
-            groupName = groupName,
-            groupEmoji = emoji,
-            fromUserId = transfer.fromUserId,
-            toUserId = transfer.toUserId,
-            fromName = resolveMemberName(transfer.fromUserId, currentUserId, null, userNames),
-            toName = resolveMemberName(transfer.toUserId, currentUserId, null, userNames),
-            amountCents = transfer.amountCents,
-            currency = currency,
-            isFromCurrentUser = currentUserId != null && transfer.fromUserId == currentUserId,
-            isToCurrentUser = currentUserId != null && transfer.toUserId == currentUserId
-        )
-    }
     val memberNet = effectiveNetBalanceCents(
         expenses = expenses,
         settlements = settlements,
         currentUserId = currentUserId,
-        simplifyDebts = effectiveSimplify,
-        precomputedSimplifiedTransfers = simplification?.transfers
+        simplifyDebts = resolved.effectiveSimplify,
+        precomputedSimplifiedTransfers = resolved.simplifiedTransfers
     )
 
     return copy(
@@ -148,10 +122,11 @@ fun GroupDashboardState.withExpenses(
         balances = memberBalances(memberNet, userNames, currency),
         expenses = items,
         settlements = settlementItems,
-        simplificationPausedForFormerMembers = pausedForFormerMembers,
-        simplifiedTransfers = transferItems,
-        rawTransfersCount = rawTransfers.size,
-        savedVolumeCents = simplification?.savedVolumeCents ?: 0L
+        simplificationPausedForFormerMembers = resolved.pausedForFormerMembers,
+        simplificationChangesTransfers = resolved.changesTransfers,
+        simplifiedTransfers = resolved.transferItems,
+        rawTransfersCount = resolved.rawTransfersCount,
+        savedVolumeCents = resolved.savedVolumeCents
     )
 }
 
@@ -324,6 +299,72 @@ fun rawPairwiseTransfers(
                 .thenBy { it.fromUserId }
                 .thenBy { it.toUserId }
         )
+}
+
+/**
+ * Resolved transfer plan for a single group, shared by [GroupDashboardState.withExpenses]
+ * and [com.example.settlr.ui.viewmodels.SettlementsViewModel].
+ */
+data class ResolvedGroupTransfers(
+    val effectiveSimplify: Boolean,
+    val pausedForFormerMembers: Boolean,
+    val changesTransfers: Boolean,
+    val rawTransfersCount: Int,
+    val savedVolumeCents: Long,
+    val simplifiedTransfers: List<SimplifiedTransfer>?,
+    val transferItems: List<SimplifiedTransferItem>
+)
+
+/**
+ * Selects between simplified and direct pairwise transfers for this group (falling back to pairwise
+ * when a former member has a non-zero balance) and maps them to UI-ready [SimplifiedTransferItem]s.
+ */
+fun GroupDashboardState.resolveGroupTransfers(
+    expenses: List<ExpenseDto>,
+    completedSettlements: List<SettlementDto>,
+    currentUserId: String?,
+    userNames: Map<String, String>
+): ResolvedGroupTransfers {
+    val groupNet = if (simplifyDebts) groupNetBalancesCents(expenses, completedSettlements) else null
+    val effectiveSimplify = canSimplifyGroupDebts(
+        expenses = expenses,
+        settlements = completedSettlements,
+        simplifyDebts = simplifyDebts,
+        activeMemberIds = activeMemberIds,
+        precomputedGroupNet = groupNet
+    )
+    val pausedForFormerMembers = simplifyDebts && !effectiveSimplify
+    val simplification = if (effectiveSimplify) {
+        simplifyGroupDebts(expenses, completedSettlements, precomputedGroupNet = groupNet)
+    } else {
+        null
+    }
+    val rawTransfers = simplification?.rawTransfers ?: rawPairwiseTransfers(expenses, completedSettlements)
+    val effectiveTransfers = simplification?.transfers ?: rawTransfers
+    val transferItems = effectiveTransfers.map { transfer ->
+        SimplifiedTransferItem(
+            groupId = id,
+            groupName = groupName,
+            groupEmoji = emoji,
+            fromUserId = transfer.fromUserId,
+            toUserId = transfer.toUserId,
+            fromName = resolveMemberName(transfer.fromUserId, currentUserId, null, userNames),
+            toName = resolveMemberName(transfer.toUserId, currentUserId, null, userNames),
+            amountCents = transfer.amountCents,
+            currency = currency,
+            isFromCurrentUser = currentUserId != null && transfer.fromUserId == currentUserId,
+            isToCurrentUser = currentUserId != null && transfer.toUserId == currentUserId
+        )
+    }
+    return ResolvedGroupTransfers(
+        effectiveSimplify = effectiveSimplify,
+        pausedForFormerMembers = pausedForFormerMembers,
+        changesTransfers = simplification != null && simplification.transfers != rawTransfers,
+        rawTransfersCount = rawTransfers.size,
+        savedVolumeCents = simplification?.savedVolumeCents ?: 0L,
+        simplifiedTransfers = simplification?.transfers,
+        transferItems = transferItems
+    )
 }
 
 /**

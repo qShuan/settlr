@@ -25,6 +25,8 @@ data class GroupDashboardState(
     val simplifyDebts: Boolean = false,
     /** True when [simplifyDebts] is enabled but temporarily fell back to pairwise because a former member has an open balance. */
     val simplificationPausedForFormerMembers: Boolean = false,
+    /** True when active simplification produces different transfers than direct pairwise balances (even if count is equal). */
+    val simplificationChangesTransfers: Boolean = false,
     val simplifiedTransfers: List<SimplifiedTransferItem> = emptyList(),
     val rawTransfersCount: Int = 0,
     val savedVolumeCents: Long = 0L

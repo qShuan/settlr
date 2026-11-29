@@ -518,7 +518,7 @@ fun MainScreen(
                             simplifyDebts = simplifyDebts,
                             onSuccess = {
                                 managingGroupId = null
-                                settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                                settlementsViewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
                                 Toast.makeText(context, "Zapisano zmiany w grupie!", Toast.LENGTH_SHORT).show()
                             },
                             onError = { error ->

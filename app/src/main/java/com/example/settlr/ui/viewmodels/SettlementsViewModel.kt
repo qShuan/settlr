@@ -12,7 +12,6 @@ import com.example.settlr.data.model.SimplifiedTransferItem
 import com.example.settlr.data.model.activeMemberIds
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.payableGroups
-import com.example.settlr.data.model.resolveMemberName
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.isCompleted
@@ -22,11 +21,9 @@ import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
 import com.example.settlr.data.repository.canSimplifyGroupDebts
 import com.example.settlr.data.repository.effectiveNetBalanceCents
-import com.example.settlr.data.repository.groupNetBalancesCents
 import com.example.settlr.data.repository.paidCents
 import com.example.settlr.data.repository.payableToCreditorsCents
-import com.example.settlr.data.repository.rawPairwiseTransfers
-import com.example.settlr.data.repository.simplifyGroupDebts
+import com.example.settlr.data.repository.resolveGroupTransfers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,9 +84,10 @@ class SettlementsViewModel(
     fun loadSettlements(
         silent: Boolean = false,
         showRefreshing: Boolean = silent,
+        force: Boolean = false,
         onLoaded: ((Boolean) -> Unit)? = null
     ) {
-        if (silent && !showRefreshing && loadJob?.isActive == true) {
+        if (!force && silent && !showRefreshing && loadJob?.isActive == true) {
             return
         }
         loadJob?.cancel()
@@ -209,58 +207,28 @@ class SettlementsViewModel(
                         val groupSettled = groupAllSettlements
                             .filter { it.isCompleted }
 
-                        val groupNet = if (group.simplifyDebts) {
-                            groupNetBalancesCents(groupExpenses, groupSettled)
-                        } else {
-                            null
-                        }
-                        val activeMembers = group.activeMemberIds
-                        val effectiveSimplify = canSimplifyGroupDebts(
+                        val memberNamesById = group.members.associate { it.userId to it.name }
+                        val mergedNames = memberNamesById + displayNamesById
+                        val resolved = group.resolveGroupTransfers(
                             expenses = groupExpenses,
-                            settlements = groupSettled,
-                            simplifyDebts = group.simplifyDebts,
-                            activeMemberIds = activeMembers,
-                            precomputedGroupNet = groupNet
+                            completedSettlements = groupSettled,
+                            currentUserId = currentUserId,
+                            userNames = mergedNames
                         )
-                        val pausedForFormerMembers = group.simplifyDebts && !effectiveSimplify
-                        val simplification = if (effectiveSimplify) {
-                            simplifyGroupDebts(groupExpenses, groupSettled, precomputedGroupNet = groupNet)
-                        } else {
-                            null
-                        }
-                        val rawTransfers = simplification?.rawTransfers ?: rawPairwiseTransfers(groupExpenses, groupSettled)
-                        val effectiveTransfers = simplification?.transfers ?: rawTransfers
 
-                        if (effectiveTransfers.isNotEmpty()) {
-                            totalRawTransfersCount += rawTransfers.size
-                            totalSimplifiedTransfersCount += effectiveTransfers.size
-                            val memberNamesById = group.members.associate { it.userId to it.name }
-                            val mergedNames = memberNamesById + displayNamesById
-                            val transferItems = effectiveTransfers.map { transfer ->
-                                SimplifiedTransferItem(
-                                    groupId = group.id,
-                                    groupName = group.groupName,
-                                    groupEmoji = group.emoji,
-                                    fromUserId = transfer.fromUserId,
-                                    toUserId = transfer.toUserId,
-                                    fromName = resolveMemberName(transfer.fromUserId, currentUserId, null, mergedNames),
-                                    toName = resolveMemberName(transfer.toUserId, currentUserId, null, mergedNames),
-                                    amountCents = transfer.amountCents,
-                                    currency = group.currency,
-                                    isFromCurrentUser = transfer.fromUserId == currentUserId,
-                                    isToCurrentUser = transfer.toUserId == currentUserId
-                                )
-                            }
+                        if (resolved.transferItems.isNotEmpty()) {
+                            totalRawTransfersCount += resolved.rawTransfersCount
+                            totalSimplifiedTransfersCount += resolved.transferItems.size
                             simplifiedPlans += GroupSimplifiedPlan(
                                 groupId = group.id,
                                 groupName = group.groupName,
                                 groupEmoji = group.emoji,
                                 currency = group.currency,
                                 simplifyDebtsEnabled = group.simplifyDebts,
-                                simplificationPausedForFormerMembers = pausedForFormerMembers,
-                                rawTransfersCount = rawTransfers.size,
-                                transfers = transferItems,
-                                savedVolumeCents = simplification?.savedVolumeCents ?: 0L
+                                simplificationPausedForFormerMembers = resolved.pausedForFormerMembers,
+                                rawTransfersCount = resolved.rawTransfersCount,
+                                transfers = resolved.transferItems,
+                                savedVolumeCents = resolved.savedVolumeCents
                             )
                         }
 
@@ -268,14 +236,14 @@ class SettlementsViewModel(
                             expenses = groupExpenses,
                             settlements = groupSettled,
                             currentUserId = currentUserId,
-                            simplifyDebts = effectiveSimplify,
-                            precomputedSimplifiedTransfers = simplification?.transfers
+                            simplifyDebts = resolved.effectiveSimplify,
+                            precomputedSimplifiedTransfers = resolved.simplifiedTransfers
                         )
                         val payableMap = payableToCreditorsCents(
                             expenses = groupExpenses,
                             allSettlements = groupAllSettlements,
                             currentUserId = currentUserId,
-                            simplifyDebts = effectiveSimplify,
+                            simplifyDebts = resolved.effectiveSimplify,
                             precomputedOfficialNet = netMap
                         )
                         payableMap.forEach { (creditorId, payableCents) ->
