@@ -1,11 +1,16 @@
 package com.example.settlr.data.repository
 
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
+import com.example.settlr.data.model.ExpenseDebtTransfer
+import com.example.settlr.data.model.ExpensePayerDetail
+import com.example.settlr.data.model.ExpenseReceiptItemDetail
+import com.example.settlr.data.model.ExpenseShareDetail
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.GroupSettlementItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.ParticipantGroupStats
+import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
@@ -57,12 +62,52 @@ fun GroupDashboardState.withExpenses(
 
         val isPaidByUser = userPaidCents > 0L || (currentUserId != null && expense.paidBy == currentUserId)
         val expenseCurrency = expense.currency ?: currency
+        val paidMap = expense.paidCents()
+        val rawAmountCents = decimalToCents(expense.amount)
+        val payersList = paidMap.entries
+            .sortedByDescending { it.value }
+            .map { (userId, cents) ->
+                val name = resolveExpenseParticipantName(userId, currentUserId, userNames)
+                ExpensePayerDetail(
+                    userId = userId,
+                    name = name,
+                    initials = extractInitials(name),
+                    amountCents = cents,
+                    isCurrentUser = currentUserId != null && userId == currentUserId
+                )
+            }
+        val splitsList = expense.splits.orEmpty()
+        val sharesList = splitsList.map { split ->
+            val name = resolveExpenseParticipantName(split.userId, currentUserId, userNames)
+            ExpenseShareDetail(
+                userId = split.userId,
+                name = name,
+                initials = extractInitials(name),
+                amountCents = decimalToCents(split.shareAmount),
+                isCurrentUser = currentUserId != null && split.userId == currentUserId,
+                sharePercent = split.sharePercent,
+                shareWeight = split.shareWeight,
+                shareAdjustmentCents = split.shareAdjustment?.let(::decimalToCents)
+            )
+        }
+        val debtsList = computeExpenseDebts(
+            expense = expense,
+            currentUserId = currentUserId,
+            userNames = userNames
+        )
+        val receiptItemsList = expense.items.orEmpty().map { item ->
+            ExpenseReceiptItemDetail(
+                name = item.name,
+                amountCents = decimalToCents(item.amount),
+                participantNames = item.userIds.map { resolveExpenseParticipantName(it, currentUserId, userNames) }
+            )
+        }
 
         GroupExpenseItem(
             id = expense.id,
             title = expense.title,
             paidBy = payerLabel(expense, currentUserId, userNames),
-            amount = formatMoney(decimalToCents(expense.amount), expenseCurrency),
+            amount = formatMoney(rawAmountCents, expenseCurrency),
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,
             createdAt = expense.createdAt,
@@ -71,7 +116,13 @@ fun GroupDashboardState.withExpenses(
             userPaidCents = if (currentUserId != null) userPaidCents else null,
             userShareCents = if (currentUserId != null) userShareCents else null,
             isUserInvolved = if (currentUserId != null) hasUserInvolvement else true,
-            currency = expenseCurrency
+            currency = expenseCurrency,
+            description = expense.description?.trim().orEmpty(),
+            splitMethod = SplitMethod.fromApi(expense.splitMethod),
+            payers = payersList,
+            shares = sharesList,
+            debts = debtsList,
+            receiptItems = receiptItemsList
         )
     }
 
@@ -91,7 +142,8 @@ fun GroupDashboardState.withExpenses(
             createdAt = s.settledAt ?: s.createdAt,
             currency = sCurrency,
             isPaidByMe = currentUserId != null && s.fromUserId == currentUserId,
-            isReceivedByMe = currentUserId != null && s.toUserId == currentUserId
+            isReceivedByMe = currentUserId != null && s.toUserId == currentUserId,
+            note = s.note?.trim().orEmpty()
         )
     }
 
@@ -162,18 +214,11 @@ fun netBalanceCents(
     }
 
     for (expense in expenses) {
-        val total = decimalToCents(expense.amount)
-        if (total <= 0) continue
-        val paid = expense.paidCents()
-        for (split in expense.splits.orEmpty()) {
-            val share = decimalToCents(split.shareAmount)
-            for ((payer, payerCents) in paid) {
-                // Each share is owed to the payers in proportion to what they paid
-                val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
-                when {
-                    payer == currentUserId && split.userId != currentUserId -> add(split.userId, owed)
-                    split.userId == currentUserId && payer != currentUserId -> add(payer, -owed)
-                }
+        for ((pair, amountCents) in expensePairwiseDebtsCents(expense)) {
+            val (fromUserId, toUserId) = pair
+            when {
+                toUserId == currentUserId -> add(fromUserId, amountCents)
+                fromUserId == currentUserId -> add(toUserId, -amountCents)
             }
         }
     }
@@ -186,6 +231,45 @@ fun netBalanceCents(
         }
     }
     return net
+}
+
+/**
+ * Computes net directed obligations `(fromUserId to toUserId) -> cents` (> 0) for a single expense,
+ * allocating each split share proportionally across payers and netting opposite directions per pair.
+ * Shared by both [netBalanceCents] and [computeExpenseDebts] so group balances and expense details stay aligned.
+ */
+internal fun expensePairwiseDebtsCents(expense: ExpenseDto): Map<Pair<String, String>, Long> {
+    val total = decimalToCents(expense.amount)
+    if (total <= 0L) return emptyMap()
+    val paid = expense.paidCents()
+
+    // Track net cents per canonical unordered pair (a < b): positive means a owes b, negative means b owes a.
+    val pairNet = linkedMapOf<Pair<String, String>, Long>()
+    for (split in expense.splits.orEmpty()) {
+        val share = decimalToCents(split.shareAmount)
+        if (share <= 0L) continue
+        for ((payer, payerCents) in paid) {
+            if (payer == split.userId || payerCents <= 0L) continue
+            val owed = if (payerCents == total) share else proportionalCents(share, payerCents, total)
+            if (owed <= 0L) continue
+            if (split.userId < payer) {
+                val key = split.userId to payer
+                pairNet[key] = (pairNet[key] ?: 0L) + owed
+            } else {
+                val key = payer to split.userId
+                pairNet[key] = (pairNet[key] ?: 0L) - owed
+            }
+        }
+    }
+
+    val result = linkedMapOf<Pair<String, String>, Long>()
+    for ((pair, net) in pairNet) {
+        when {
+            net > 0L -> result[pair.first to pair.second] = net
+            net < 0L -> result[pair.second to pair.first] = -net
+        }
+    }
+    return result
 }
 
 /** Cents paid by each payer: [ExpenseDto.payers] when present, otherwise [ExpenseDto.paidBy] paid everything. */
@@ -203,10 +287,44 @@ private fun proportionalCents(share: Long, part: Long, total: Long): Long =
         .divide(java.math.BigDecimal.valueOf(total), 0, java.math.RoundingMode.HALF_UP)
         .longValueExact()
 
+private fun resolveExpenseParticipantName(
+    userId: String,
+    currentUserId: String?,
+    userNames: Map<String, String>
+): String = when {
+    currentUserId != null && userId == currentUserId -> "Ty"
+    else -> userNames[userId]?.takeIf { it.isNotBlank() } ?: "Użytkownik"
+}
+
+/** Maps pairwise obligations of a single expense to display transfers, largest first. */
+fun computeExpenseDebts(
+    expense: ExpenseDto,
+    currentUserId: String?,
+    userNames: Map<String, String>
+): List<ExpenseDebtTransfer> =
+    expensePairwiseDebtsCents(expense).entries
+        .sortedByDescending { it.value }
+        .map { (pair, amountCents) ->
+            val (fromUserId, toUserId) = pair
+            val fromName = resolveExpenseParticipantName(fromUserId, currentUserId, userNames)
+            val toName = resolveExpenseParticipantName(toUserId, currentUserId, userNames)
+            ExpenseDebtTransfer(
+                fromUserId = fromUserId,
+                fromName = fromName,
+                fromInitials = extractInitials(fromName),
+                toUserId = toUserId,
+                toName = toName,
+                toInitials = extractInitials(toName),
+                amountCents = amountCents,
+                isFromCurrentUser = currentUserId != null && fromUserId == currentUserId,
+                isToCurrentUser = currentUserId != null && toUserId == currentUserId
+            )
+        }
+
 /** "Ty", "Kasia", "Ty i Kasia" or "Tomek +2" – payers ordered by how much they paid. */
 private fun payerLabel(expense: ExpenseDto, currentUserId: String?, userNames: Map<String, String>): String {
     val names = expense.paidCents().entries.sortedByDescending { it.value }.map { (userId, _) ->
-        if (userId == currentUserId) "Ty" else userNames[userId] ?: "Użytkownik"
+        resolveExpenseParticipantName(userId, currentUserId, userNames)
     }
     return when (names.size) {
         1 -> names.single()

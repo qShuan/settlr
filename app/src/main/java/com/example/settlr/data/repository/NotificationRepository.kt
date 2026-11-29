@@ -9,6 +9,7 @@ import com.example.settlr.data.remote.SendBulkRemindersRpcRequest
 import com.example.settlr.data.remote.SendReminderRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 
 /**
  * Repository for reading notifications, marking them read, and sending debt reminders to other users.
@@ -29,6 +30,8 @@ class NotificationRepository(
                 val raw = response.errorBody()?.string().orEmpty()
                 Result.failure(Exception(extractMessage(raw, "Nie udało się pobrać powiadomień")))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -45,6 +48,8 @@ class NotificationRepository(
             } else {
                 Result.failure(Exception("Nie udało się oznaczyć powiadomienia jako przeczytane"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -64,6 +69,8 @@ class NotificationRepository(
             } else {
                 Result.failure(Exception("Nie udało się oznaczyć powiadomień jako przeczytane"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -88,6 +95,8 @@ class NotificationRepository(
                 val raw = response.errorBody()?.string().orEmpty()
                 Result.failure(Exception(extractMessage(raw, "Nie udało się wysłać przypomnienia")))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -105,6 +114,8 @@ class NotificationRepository(
                 val raw = response.errorBody()?.string().orEmpty()
                 Result.failure(Exception(extractMessage(raw, "Nie udało się wysłać przypomnień")))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

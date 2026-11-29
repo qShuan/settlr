@@ -80,8 +80,11 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseSignedAmountToCents
 import com.example.settlr.ui.components.ActivityDateRangePickerDialog
 import com.example.settlr.ui.components.ActivityFiltersBottomSheet
+import com.example.settlr.ui.components.ExpenseDetailBottomSheet
+import com.example.settlr.ui.components.MemberJoinedDetailBottomSheet
 import com.example.settlr.ui.components.NotificationBellButton
 import com.example.settlr.ui.components.SearchInputField
+import com.example.settlr.ui.components.SettlementDetailBottomSheet
 import com.example.settlr.ui.components.SkeletonBox
 import com.example.settlr.ui.components.rememberShimmerBrush
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -186,7 +189,10 @@ data class ActivityEvent(
     val displayDate: String = "",
     val epochDay: Long? = null,
     val emoji: String? = null,
-    val rawTimestamp: String? = null
+    val rawTimestamp: String? = null,
+    val expenseId: String? = null,
+    val settlementId: String? = null,
+    val memberUserId: String? = null
 )
 
 /**
@@ -233,7 +239,8 @@ fun ActivityScreen(
     profileSettings: UserProfileSettings? = null,
     isLoading: Boolean = false,
     isRefreshing: Boolean = false,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onNavigateToGroup: (String) -> Unit = {}
 ) {
     // Build timeline sections from group data
     val todayEpochDay = remember { currentEpochDay() }
@@ -249,6 +256,14 @@ fun ActivityScreen(
     var endEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDateRangeDialog by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
+    var selectedDetailType by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDetailGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDetailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val clearDetailSheet = {
+        selectedDetailType = null
+        selectedDetailGroupId = null
+        selectedDetailItemId = null
+    }
 
     val criteria = remember(
         searchQuery,
@@ -631,8 +646,33 @@ fun ActivityScreen(
 
                 // Individual event items for this date
                 items(section.events, key = { it.id }) { event ->
+                    val onEventClick: (() -> Unit)? = when {
+                        event.expenseId != null && event.groupId != null -> {
+                            {
+                                selectedDetailType = "expense"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.expenseId
+                            }
+                        }
+                        event.settlementId != null && event.groupId != null -> {
+                            {
+                                selectedDetailType = "settlement"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.settlementId
+                            }
+                        }
+                        event.memberUserId != null && event.groupId != null -> {
+                            {
+                                selectedDetailType = "member"
+                                selectedDetailGroupId = event.groupId
+                                selectedDetailItemId = event.memberUserId
+                            }
+                        }
+                        else -> null
+                    }
                     ActivityEventCard(
                         event = event,
+                        onClick = onEventClick,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
@@ -673,6 +713,41 @@ fun ActivityScreen(
             onResetAll = resetAllFilters,
             onDismiss = { showFiltersSheet = false }
         )
+    }
+
+    val detailGroup = selectedDetailGroupId?.let { id -> groups.find { it.id == id } }
+    val detailItemId = selectedDetailItemId
+    if (detailGroup != null && detailItemId != null) {
+        when (selectedDetailType) {
+            "expense" -> detailGroup.expenses.find { it.id == detailItemId }?.let { expense ->
+                ExpenseDetailBottomSheet(
+                    expense = expense,
+                    groupId = detailGroup.id,
+                    groupName = detailGroup.groupName,
+                    groupEmoji = detailGroup.emoji,
+                    groupBalances = detailGroup.balances,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+            "settlement" -> detailGroup.settlements.find { it.id == detailItemId }?.let { settlement ->
+                SettlementDetailBottomSheet(
+                    settlement = settlement,
+                    groupName = detailGroup.groupName,
+                    groupEmoji = detailGroup.emoji,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+            "member" -> detailGroup.members.find { it.userId == detailItemId }?.let { member ->
+                MemberJoinedDetailBottomSheet(
+                    group = detailGroup,
+                    joinedMember = member,
+                    onDismissRequest = clearDetailSheet,
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                )
+            }
+        }
     }
 }
 
@@ -972,10 +1047,16 @@ private fun SectionHeader(
 @Composable
 private fun ActivityEventCard(
     event: ActivityEvent,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) Modifier.clip(SettlrShapes.Card).clickable(onClick = onClick)
+                else Modifier
+            ),
         shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
     ) {
@@ -1701,7 +1782,8 @@ internal fun buildActivitySections(
                         displayDate = displayDate,
                         epochDay = eventEpochDay,
                         emoji = resolvedEmoji,
-                        rawTimestamp = rawTs
+                        rawTimestamp = rawTs,
+                        expenseId = expense.id
                     ),
                     sortTimestamp = sortTs,
                     dateLabel = dateLabel
@@ -1762,7 +1844,8 @@ internal fun buildActivitySections(
                         displayDate = displayDate,
                         epochDay = eventEpochDay,
                         emoji = "🤝",
-                        rawTimestamp = rawTs
+                        rawTimestamp = rawTs,
+                        settlementId = settlement.id
                     ),
                     sortTimestamp = sortTs,
                     dateLabel = dateLabel
@@ -1796,7 +1879,8 @@ internal fun buildActivitySections(
                             timestamp = dateLabel,
                             displayDate = displayDate,
                             epochDay = eventEpochDay,
-                            rawTimestamp = joinedAt
+                            rawTimestamp = joinedAt,
+                            memberUserId = member.userId
                         ),
                         sortTimestamp = sortTs,
                         dateLabel = dateLabel
