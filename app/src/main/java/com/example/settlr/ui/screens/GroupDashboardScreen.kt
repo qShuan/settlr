@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -1170,7 +1170,7 @@ private fun GroupSimplifiedTransfersCard(
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AltRoute,
+                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
                         contentDescription = null,
                         tint = ElectricEmerald,
                         modifier = Modifier.size(16.dp)

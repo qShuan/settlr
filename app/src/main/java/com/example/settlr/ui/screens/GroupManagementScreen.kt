@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -776,7 +776,7 @@ fun GroupManagementScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.AltRoute,
+                                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
                                         contentDescription = null,
                                         tint = ElectricEmerald,
                                         modifier = Modifier.size(20.dp)
@@ -803,7 +803,8 @@ fun GroupManagementScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
 
                                 val disablingChangesDebts = group.isSimplificationActive && (
-                                    group.rawTransfersCount > group.simplifiedTransfers.size ||
+                                    group.simplificationChangesTransfers ||
+                                        group.rawTransfersCount > group.simplifiedTransfers.size ||
                                         group.settlements.isNotEmpty()
                                     )
                                 Switch(
@@ -1260,10 +1261,13 @@ fun GroupManagementScreen(
     if (showDisableSimplifyConfirmDialog) {
         val hasSettledOrLoop = group.settlements.isNotEmpty() ||
             (group.rawTransfersCount > 0 && group.simplifiedTransfers.isEmpty())
-        val warningText = if (hasSettledOrLoop) {
-            "W tej grupie wykonano już rozliczenia lub istnieją wzajemne pętle zadłużeń. Wyłączenie upraszczania długów przywróci widok bezpośrednich długów 1-na-1 między parami — osoby, których saldo zostało wcześniej wyrównane uproszczonym przelewem, mogą ponownie zobaczyć wzajemne kwoty.\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
-        } else {
-            "Wyłączenie tej opcji przywróci widok bezpośrednich długów 1-na-1 między parami (liczba przelewów wzrośnie z ${group.simplifiedTransfers.size} do ${group.rawTransfersCount}).\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+        val warningText = when {
+            hasSettledOrLoop ->
+                "W tej grupie wykonano już rozliczenia lub istnieją wzajemne pętle zadłużeń. Wyłączenie upraszczania długów przywróci widok bezpośrednich długów 1-na-1 między parami — osoby, których saldo zostało wcześniej wyrównane uproszczonym przelewem, mogą ponownie zobaczyć wzajemne kwoty.\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+            group.rawTransfersCount > group.simplifiedTransfers.size ->
+                "Wyłączenie tej opcji przywróci widok bezpośrednich długów 1-na-1 między parami (liczba przelewów wzrośnie z ${group.simplifiedTransfers.size} do ${group.rawTransfersCount}).\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+            else ->
+                "Wyłączenie tej opcji przywróci widok bezpośrednich długów 1-na-1 między parami — zmienią się odbiorcy i kwoty przelewów w grupie.\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
         }
         AlertDialog(
             onDismissRequest = { showDisableSimplifyConfirmDialog = false },

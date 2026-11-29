@@ -1,12 +1,13 @@
 package com.example.settlr.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,10 +18,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,7 +115,7 @@ internal fun OptimalSettlementPlanBottomSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AltRoute,
+                            imageVector = Icons.AutoMirrored.Filled.AltRoute,
                             contentDescription = null,
                             tint = ElectricEmerald,
                             modifier = Modifier.size(20.dp)
@@ -249,17 +252,21 @@ internal fun OptimalSettlementPlanBottomSheet(
                                         )
                                     }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(if (canPay) ElectricEmerald else SurfaceContainerHighest)
-                                            .clickable(enabled = canPay) { onPayTransferClick(transfer) }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
+                                    Button(
+                                        onClick = { onPayTransferClick(transfer) },
+                                        enabled = canPay,
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ElectricEmerald,
+                                            contentColor = DarkButtonText,
+                                            disabledContainerColor = SurfaceContainerHighest,
+                                            disabledContentColor = OnSurfaceMuted
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 40.dp)
                                     ) {
                                         Text(
                                             text = if (canPay) "Ureguluj" else "Oczekuje",
-                                            color = if (canPay) DarkButtonText else OnSurfaceMuted,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             softWrap = false
