@@ -14,6 +14,12 @@ import retrofit2.Response
 class GroupRepositoryUpdateTest {
 
     @Test
+    fun toGroupDashboardState_missingSimplifyDebts_defaultsToFalse() {
+        val state = groupDto(id = "g1", memberIds = listOf("u1"), simplifyDebts = null).toGroupDashboardState()
+        assertFalse(state.simplifyDebts)
+    }
+
+    @Test
     fun updateGroup_sendsSimplifyDebtsAndMapsReturnedFlag() = runTest {
         val api = FakeGroupApiService()
         api.onUpdateGroup = { _, req ->
@@ -36,17 +42,17 @@ class GroupRepositoryUpdateTest {
             name = "🏔️ Tatry",
             currency = "PLN",
             description = "Wyjazd",
-            simplifyDebts = false
+            simplifyDebts = true
         )
 
         assertTrue(result.isSuccess)
-        assertFalse(result.getOrThrow().simplifyDebts)
+        assertTrue(result.getOrThrow().simplifyDebts)
         assertEquals(1, api.updateGroupRequests.size)
-        assertEquals(false, api.updateGroupRequests.single().second.simplifyDebts)
+        assertEquals(true, api.updateGroupRequests.single().second.simplifyDebts)
     }
 
     @Test
-    fun updateGroup_missingSimplifyColumnWhenEnablingDefault_fallsBackWithoutColumn() = runTest {
+    fun updateGroup_missingSimplifyColumnWhenKeepingDefaultFalse_fallsBackWithoutColumn() = runTest {
         val api = FakeGroupApiService()
         api.onUpdateGroup = { _, req ->
             if (req.simplifyDebts != null) {
@@ -62,18 +68,18 @@ class GroupRepositoryUpdateTest {
             name = "🏔️ Nowa",
             currency = "EUR",
             description = "",
-            simplifyDebts = true
+            simplifyDebts = false
         )
 
         assertTrue(result.isSuccess)
-        assertTrue(result.getOrThrow().simplifyDebts)
+        assertFalse(result.getOrThrow().simplifyDebts)
         assertEquals(2, api.updateGroupRequests.size)
-        assertEquals(true, api.updateGroupRequests[0].second.simplifyDebts)
+        assertEquals(false, api.updateGroupRequests[0].second.simplifyDebts)
         assertNull(api.updateGroupRequests[1].second.simplifyDebts)
     }
 
     @Test
-    fun updateGroup_missingSimplifyColumnWhenDisabling_failsInsteadOfSilentlyReverting() = runTest {
+    fun updateGroup_missingSimplifyColumnWhenEnabling_failsInsteadOfSilentlyReverting() = runTest {
         val api = FakeGroupApiService()
         api.onUpdateGroup = { _, _ ->
             jsonError(400, """{"code":"PGRST204","message":"Could not find the 'simplify_debts' column of 'groups' in the schema cache"}""")
@@ -85,7 +91,7 @@ class GroupRepositoryUpdateTest {
             name = "🏔️ Tatry",
             currency = "PLN",
             description = "",
-            simplifyDebts = false
+            simplifyDebts = true
         )
 
         assertTrue(result.isFailure)

@@ -621,7 +621,7 @@ class SettlementsViewModelTest {
 
     @Test
     fun loadSettlements_simplifiesDebtCycleInGroup_jaAdrianZosiaExample() = runTest(dispatcher) {
-        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("ja", "adrian", "zosia"))
+        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("ja", "adrian", "zosia"), simplifyDebts = true)
         groupApi.groups = { Response.success(listOf(group)) }
         groupApi.users = {
             Response.success(
@@ -816,7 +816,7 @@ class SettlementsViewModelTest {
     @Test
     fun pendingToB_whenNewExpenseShiftsPlanToC_blocksDoublePayEverywhereAndKeepsBVisible() = runTest(dispatcher) {
         // A owes B 30 zł and submits pending 30 zł to B; then C pays 30 zł for B -> simplified plan shifts to A -> C 30 zł.
-        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("a", "b", "c"))
+        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("a", "b", "c"), simplifyDebts = true)
         groupApi.groups = { Response.success(listOf(group)) }
         groupApi.users = {
             Response.success(
@@ -902,6 +902,54 @@ class SettlementsViewModelTest {
         val ready = lookupPartial as GroupSettleUpLookup.Ready
         assertEquals(listOf("c"), ready.creditors.map { it.userId })
         assertEquals(-2000L, ready.creditors.single().payableGroups().single().amountCents)
+    }
+
+    @Test
+    fun formerMemberWithOpenBalance_fallsBackToPairwiseInLoadSettlementsAndGroupSettleUp() = runTest(dispatcher) {
+        // A owes B 30 zł, B owes C 30 zł, and C left the group (active members: a, b).
+        val group = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("a", "b"), simplifyDebts = true)
+        groupApi.groups = { Response.success(listOf(group)) }
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "a", displayName = "Ala"),
+                    UserSearchResultDto(id = "b", displayName = "Bartek"),
+                    UserSearchResultDto(id = "c", displayName = "Celina")
+                )
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "b", "a" to "30.00"),
+                    expense("e2", "g1", paidBy = "c", "b" to "30.00")
+                )
+            )
+        }
+
+        SessionManager.setSession("token", "a")
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("b"), state.mustPayList.map { it.userId })
+        assertEquals(-3000L, state.mustPayList.single().totalBalanceCents)
+        assertTrue(state.simplifiedPlans.single().simplificationPausedForFormerMembers)
+        assertFalse(state.simplifiedPlans.single().isSimplificationActive)
+
+        val dashboardGroup = com.example.settlr.data.model.GroupDashboardState(
+            id = "g1",
+            groupName = "Ekipa",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("a", "b")
+        )
+        var lookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(dashboardGroup) { lookup = it }
+        advanceUntilIdle()
+        val ready = lookup as GroupSettleUpLookup.Ready
+        assertEquals(listOf("b"), ready.creditors.map { it.userId })
+        assertEquals(-3000L, ready.creditors.single().payableGroups().single().amountCents)
     }
 
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {

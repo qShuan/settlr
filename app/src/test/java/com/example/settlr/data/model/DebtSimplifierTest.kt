@@ -11,6 +11,7 @@ import com.example.settlr.data.repository.simplifyGroupDebts
 import com.example.settlr.data.repository.withExpenses
 import com.example.settlr.ui.components.formatTransfersLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
@@ -335,5 +336,57 @@ class DebtSimplifierTest {
 
         assertEquals(mapOf("c" to -3000L, "b" to 0L), effectiveNetBalanceCents(expenses, settlements, "a", simplifyDebts = true))
         assertTrue(payableToCreditorsCents(expenses, settlements, "a", simplifyDebts = true).isEmpty())
+    }
+
+    @Test
+    fun withExpenses_formerMemberWithOpenBalance_fallsBackToPairwiseSoDebtDoesNotShiftToNonMember() {
+        // A owes B 30 zł, B owes C 30 zł, and C has already left the group (active members: A, B)
+        val expenses = listOf(
+            expense("e1", paidBy = "b", amount = "30.00", splits = mapOf("a" to "30.00")),
+            expense("e2", paidBy = "c", amount = "30.00", splits = mapOf("b" to "30.00"))
+        )
+        val names = mapOf("b" to "Bartek", "c" to "Celina")
+        val today = epochDayOf(2026, 11, 29)
+
+        val result = GroupDashboardState(
+            id = "g1",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("a", "b")
+        ).withExpenses(expenses, "a", names, today)
+
+        assertTrue(result.simplificationPausedForFormerMembers)
+        assertFalse(result.isSimplificationActive)
+        assertEquals(0, result.savedTransfersCount)
+        assertEquals(0L, result.savedVolumeCents)
+        // A still owes active member B 30 zł (pairwise), NOT former member C
+        assertEquals(listOf("b" to "-30,00 zł"), result.balances.map { it.id to it.amountText })
+    }
+
+    @Test
+    fun withExpenses_formerMemberWithZeroBalance_keepsSimplificationActive() {
+        // Former member "ex" settled to 0 before leaving; cycle among active {ja, adrian, zosia} still simplifies
+        val expenses = listOf(
+            expense("e0", paidBy = "ja", amount = "20.00", splits = mapOf("ex" to "20.00")),
+            expense("e1", paidBy = "adrian", amount = "30.00", splits = mapOf("ja" to "30.00")),
+            expense("e2", paidBy = "zosia", amount = "20.00", splits = mapOf("adrian" to "20.00")),
+            expense("e3", paidBy = "ja", amount = "30.00", splits = mapOf("zosia" to "30.00"))
+        )
+        val settlements = listOf(settlement(from = "ex", to = "ja", amount = "20.00", status = "settled"))
+        val names = mapOf("adrian" to "Adrian", "zosia" to "Zosia", "ex" to "Były")
+        val today = epochDayOf(2026, 11, 29)
+
+        val result = GroupDashboardState(
+            id = "g1",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("ja", "adrian", "zosia")
+        ).withExpenses(expenses, "ja", names, today, settlements = settlements)
+
+        assertFalse(result.simplificationPausedForFormerMembers)
+        assertTrue(result.isSimplificationActive)
+        assertEquals(1, result.simplifiedTransfers.size)
+        assertEquals("zosia", result.simplifiedTransfers.single().fromUserId)
+        assertEquals("adrian", result.simplifiedTransfers.single().toUserId)
     }
 }
