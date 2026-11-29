@@ -123,4 +123,23 @@ class GroupRepositoryUpdateTest {
         val message = result.exceptionOrNull()?.message.orEmpty()
         assertFalse(message.contains("upraszczania długów", ignoreCase = true))
     }
+
+    @Test
+    fun updateGroup_empty200ResponseFromRls_returnsFailure() = runTest {
+        val api = FakeGroupApiService()
+        api.onUpdateGroup = { _, _ -> Response.success(emptyList()) }
+        val repo = GroupRepository(api)
+
+        val result = repo.updateGroup(
+            groupId = "g1",
+            name = "🏔️ Tatry",
+            currency = "PLN",
+            description = "Wyjazd",
+            simplifyDebts = true
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(1, api.updateGroupRequests.size)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("Brak uprawnień", ignoreCase = true))
+    }
 }

@@ -859,6 +859,7 @@ class SettlementsViewModelTest {
         assertTrue("A must not be able to pay C while 30 zł to B is pending", cItem.payableGroups().isEmpty())
         assertEquals(0L, bItem.totalBalanceCents)
         assertEquals(listOf("s_ab"), bItem.outgoingPendingSettlements.map { it.id })
+        assertEquals(1, state.creditorsCount)
         assertEquals(3000L, state.totalToPayCents)
 
         // 2. Optimal settlement plan: transfer A -> C is NOT payable
@@ -993,6 +994,47 @@ class SettlementsViewModelTest {
 
         assertTrue(viewModel.uiState.value.simplifiedPlans.single().simplifyDebtsEnabled)
         assertNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun resolvePayableCreditorsForGroup_usesFreshGroupStateWhenMemberLeft() = runTest(dispatcher) {
+        // Server already reflects that C left the group (active members: a, b),
+        // while the caller still holds a stale GroupDashboardState that includes C.
+        val freshServerGroup = groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("a", "b"), simplifyDebts = true)
+        groupApi.groups = { Response.success(listOf(freshServerGroup)) }
+        groupApi.users = {
+            Response.success(
+                listOf(
+                    UserSearchResultDto(id = "a", displayName = "Ala"),
+                    UserSearchResultDto(id = "b", displayName = "Bartek"),
+                    UserSearchResultDto(id = "c", displayName = "Celina")
+                )
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(
+                listOf(
+                    expense("e1", "g1", paidBy = "b", "a" to "30.00"),
+                    expense("e2", "g1", paidBy = "c", "b" to "30.00")
+                )
+            )
+        }
+
+        SessionManager.setSession("token", "a")
+        val staleUiGroup = com.example.settlr.data.model.GroupDashboardState(
+            id = "g1",
+            groupName = "Ekipa",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("a", "b", "c")
+        )
+        var lookup: GroupSettleUpLookup? = null
+        viewModel.resolvePayableCreditorsForGroup(staleUiGroup) { lookup = it }
+        advanceUntilIdle()
+
+        val ready = lookup as GroupSettleUpLookup.Ready
+        assertEquals(listOf("b"), ready.creditors.map { it.userId })
+        assertEquals(-3000L, ready.creditors.single().payableGroups().single().amountCents)
     }
 
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {

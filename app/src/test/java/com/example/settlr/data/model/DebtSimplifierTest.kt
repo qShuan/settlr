@@ -413,4 +413,43 @@ class DebtSimplifierTest {
         assertEquals("zosia", result.simplifiedTransfers.single().fromUserId)
         assertEquals("adrian", result.simplifiedTransfers.single().toUserId)
     }
+
+    @Test
+    fun rawPairwiseTransfers_multiPayerFractionalShares_matchGroupNetBalancesExactly() {
+        // 3 payers each paid 1.00 zł (3.00 total), 3 consumers each owe 1.00 zł.
+        // Per-pair HALF_UP rounding would lose 1 gr per consumer; exact 2D distribution keeps 0 gr drift.
+        val expenses = listOf(
+            expense(
+                id = "e1",
+                paidBy = "a",
+                amount = "3.00",
+                payers = mapOf("a" to "1.00", "b" to "1.00", "c" to "1.00"),
+                splits = mapOf("d" to "1.00", "e" to "1.00", "f" to "1.00")
+            )
+        )
+
+        val groupNet = groupNetBalancesCents(expenses, emptyList())
+        val raw = com.example.settlr.data.repository.rawPairwiseTransfers(expenses, emptyList())
+
+        val pairwiseNet = mutableMapOf<String, Long>()
+        for (t in raw) {
+            pairwiseNet[t.fromUserId] = (pairwiseNet[t.fromUserId] ?: 0L) - t.amountCents
+            pairwiseNet[t.toUserId] = (pairwiseNet[t.toUserId] ?: 0L) + t.amountCents
+        }
+        assertEquals(groupNet, pairwiseNet)
+    }
+
+    @Test
+    fun withExpenses_expenseWithoutSplits_keepsUserBalanceConsistentWithGroupNet() {
+        val expenses = listOf(
+            expense("e1", paidBy = "me", amount = "50.00", splits = emptyMap())
+        )
+        val result = GroupDashboardState(id = "g1", currency = "PLN", simplifyDebts = true)
+            .withExpenses(expenses, "me", emptyMap(), epochDayOf(2026, 11, 29))
+
+        assertEquals(50.0, result.totalGroupExpenses, 0.001)
+        assertEquals(50.0, result.userContributions, 0.001)
+        assertEquals(0.0, result.userBalance, 0.001)
+        assertTrue(result.simplifiedTransfers.isEmpty())
+    }
 }
