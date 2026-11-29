@@ -143,7 +143,6 @@ data class GroupExpenseItem(
     val currency: String? = null,
     val description: String = "",
     val splitMethod: SplitMethod? = null,
-    val rawAmountCents: Long = 0L,
     val payers: List<ExpensePayerDetail> = emptyList(),
     val shares: List<ExpenseShareDetail> = emptyList(),
     val debts: List<ExpenseDebtTransfer> = emptyList(),
@@ -166,8 +165,7 @@ data class GroupSettlementItem(
     val currency: String = "PLN",
     val isPaidByMe: Boolean = false,
     val isReceivedByMe: Boolean = false,
-    val note: String = "",
-    val status: String? = null
+    val note: String = ""
 )
 
 /**

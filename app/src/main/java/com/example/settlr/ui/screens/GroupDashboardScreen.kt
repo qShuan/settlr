@@ -399,6 +399,7 @@ fun GroupSectionWidget(
             groupId = state.id,
             groupName = state.groupName,
             groupEmoji = state.emoji,
+            groupBalances = state.balances,
             onDismissRequest = { selectedExpenseId = null }
         )
     }

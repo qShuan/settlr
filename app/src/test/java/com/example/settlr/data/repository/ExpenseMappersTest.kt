@@ -166,7 +166,6 @@ class ExpenseMappersTest {
         val item = result.expenses.single()
         assertEquals("Włoska knajpa na Krupówkach", item.description)
         assertEquals(SplitMethod.PERCENT, item.splitMethod)
-        assertEquals(12000L, item.rawAmountCents)
         assertEquals(1, item.payers.size)
         assertEquals("Ty", item.payers.single().name)
         assertEquals(12000L, item.payers.single().amountCents)
@@ -184,7 +183,7 @@ class ExpenseMappersTest {
     }
 
     @Test
-    fun multiPayerExpense_computesMinimalExactDebts() {
+    fun multiPayerExpense_debtsMatchGroupBalancesProportionally() {
         val dto = ExpenseDto(
             id = "e2",
             groupId = "g1",
@@ -211,14 +210,22 @@ class ExpenseMappersTest {
         )
         val item = result.expenses.single()
         assertEquals(2, item.payers.size)
-        assertEquals(5000L, item.debts.sumOf { it.amountCents })
-        // Net credits: Ania +3500, Bartek +1500; Net debts: Celina -2500, Ty -2500
-        val receivedByAnia = item.debts.filter { it.toUserId == "a" }.sumOf { it.amountCents }
-        val receivedByBartek = item.debts.filter { it.toUserId == "b" }.sumOf { it.amountCents }
-        val paidByMe = item.debts.filter { it.fromUserId == "me" }.sumOf { it.amountCents }
-        assertEquals(3500L, receivedByAnia)
-        assertEquals(1500L, receivedByBartek)
-        assertEquals(2500L, paidByMe)
+
+        val debtsByPair = item.debts.associate { (it.fromUserId to it.toUserId) to it.amountCents }
+        assertEquals(
+            mapOf(
+                ("me" to "a") to 1500L,
+                ("me" to "b") to 1000L,
+                ("b" to "a") to 500L,
+                ("c" to "a") to 1500L,
+                ("c" to "b") to 1000L
+            ),
+            debtsByPair
+        )
+
+        // Group balances for "me" must match the expense transfers identically
+        val net = netBalanceCents(listOf(dto), emptyList(), "me")
+        assertEquals(mapOf("a" to -1500L, "b" to -1000L), net)
     }
 
     @Test
@@ -263,6 +270,5 @@ class ExpenseMappersTest {
 
         val mappedSettlement = result.settlements.single()
         assertEquals("Płatność BLIK", mappedSettlement.note)
-        assertEquals("settled", mappedSettlement.status)
     }
 }

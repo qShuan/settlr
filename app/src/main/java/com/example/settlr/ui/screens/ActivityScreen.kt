@@ -725,6 +725,7 @@ fun ActivityScreen(
                     groupId = detailGroup.id,
                     groupName = detailGroup.groupName,
                     groupEmoji = detailGroup.emoji,
+                    groupBalances = detailGroup.balances,
                     onDismissRequest = clearDetailSheet,
                     onGoToGroup = { onNavigateToGroup(detailGroup.id) }
                 )
