@@ -343,7 +343,7 @@ class SettlementsViewModel(
                             totalToReceiveCents = totalToReceive,
                             totalToPayCents = totalToPay,
                             debtorsCount = waitingForReturn.size,
-                            creditorsCount = mustPay.size,
+                            creditorsCount = mustPay.count { it.totalBalanceCents < 0L },
                             mustPayList = mustPay,
                             waitingForReturnList = waitingForReturn,
                             allGroups = groups,
@@ -393,6 +393,9 @@ class SettlementsViewModel(
 
         viewModelScope.launch {
             val groupIds = listOf(group.id)
+            val freshGroup = groupRepository.getGroups().getOrNull()
+                ?.firstOrNull { it.id == group.id }
+                ?: group
             val expensesResult = expenseRepository.getExpenses(groupIds)
             val settlementsResult = expenseRepository.getAllSettlements(groupIds)
             val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
@@ -411,8 +414,8 @@ class SettlementsViewModel(
             val effectiveSimplify = canSimplifyGroupDebts(
                 expenses = expenses,
                 settlements = completed,
-                simplifyDebts = group.simplifyDebts,
-                activeMemberIds = group.activeMemberIds
+                simplifyDebts = freshGroup.simplifyDebts,
+                activeMemberIds = freshGroup.activeMemberIds
             )
             val netMap = effectiveNetBalanceCents(expenses, completed, currentUserId, effectiveSimplify)
             val creditorIds = netMap.filterValues { it < 0L }.keys.toList()
@@ -429,7 +432,7 @@ class SettlementsViewModel(
                 precomputedOfficialNet = netMap
             )
             val profilesMap = groupRepository.getUsersByIdsMap(creditorIds)
-            val memberNamesById = group.members.associate { it.userId to it.name }
+            val memberNamesById = freshGroup.members.associate { it.userId to it.name }
             val pendingOutgoing = allSettlements.filter { it.isPending && it.fromUserId == currentUserId }
 
             val items = creditorIds.map { userId ->
@@ -444,13 +447,13 @@ class SettlementsViewModel(
                     initials = extractInitials(name),
                     avatarUrl = profile?.avatarUrl,
                     totalBalanceCents = cents,
-                    currency = group.currency,
+                    currency = freshGroup.currency,
                     groupBreakdowns = listOf(
                         GroupDebtBreakdown(
-                            groupId = group.id,
-                            groupName = group.groupName,
-                            emoji = group.emoji,
-                            currency = group.currency,
+                            groupId = freshGroup.id,
+                            groupName = freshGroup.groupName,
+                            emoji = freshGroup.emoji,
+                            currency = freshGroup.currency,
                             amountCents = cents,
                             payableCents = payableMap[userId] ?: 0L
                         )

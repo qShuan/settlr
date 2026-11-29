@@ -146,17 +146,9 @@ class GroupRepository(
                 if (!dtos.isNullOrEmpty()) {
                     Result.success(dtos.first().toGroupDashboardState())
                 } else {
-                    val (emoji, cleanName) = extractEmojiAndName(name)
-                    Result.success(
-                        GroupDashboardState(
-                            id = groupId,
-                            groupName = cleanName,
-                            emoji = emoji,
-                            currency = currency,
-                            description = description ?: "",
-                            simplifyDebts = simplifyDebts ?: false
-                        )
-                    )
+                    // With Prefer: return=representation, PostgREST returns 200 [] when RLS blocks
+                    // the UPDATE (0 rows affected) or the group no longer exists.
+                    Result.failure(Exception("Brak uprawnień do edycji tej grupy lub grupa już nie istnieje"))
                 }
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Błąd aktualizacji grupy (kod ${response.code()})"
