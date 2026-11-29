@@ -18,6 +18,7 @@ import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.SettlementDto
 import com.example.settlr.data.remote.extractInitials
 import com.example.settlr.data.remote.isCompleted
+import com.example.settlr.data.remote.isPending
 
 /**
  * Fills the dashboard totals, expense list and per-member balances of a group from its [expenses]
@@ -354,6 +355,85 @@ fun effectiveNetBalanceCents(
         }
     }
     return merged
+}
+
+/**
+ * Computes how much [currentUserId] can still pay each creditor in a group (creditorId -> cents > 0)
+ * after counting [currentUserId]'s own outgoing pending settlements in that group as already applied.
+ *
+ * Including outgoing pending payments in the group's net balances before running [DebtSimplifier]
+ * prevents paying the same debt twice when a new expense or another member's settlement shifts the
+ * simplified recipient (e.g. from B to C) while a pending payment to B is still awaiting approval.
+ */
+fun payableToCreditorsCents(
+    expenses: List<ExpenseDto>,
+    allSettlements: List<SettlementDto>,
+    currentUserId: String?,
+    simplifyDebts: Boolean,
+    precomputedOfficialNet: Map<String, Long>? = null
+): Map<String, Long> {
+    if (currentUserId == null) return emptyMap()
+    val completed = allSettlements.filter { it.isCompleted }
+    val officialNet = precomputedOfficialNet
+        ?: effectiveNetBalanceCents(expenses, completed, currentUserId, simplifyDebts)
+    val officialCreditors = officialNet
+        .filterValues { it < 0L }
+        .mapValues { (_, cents) -> -cents }
+    if (officialCreditors.isEmpty()) return emptyMap()
+
+    val myOutgoingPending = allSettlements.filter {
+        it.isPending && it.fromUserId == currentUserId && it.toUserId != currentUserId
+    }
+    if (myOutgoingPending.isEmpty()) return officialCreditors
+
+    val settledAndMyPending = completed + myOutgoingPending.map { it.copy(status = "settled") }
+
+    if (!simplifyDebts) {
+        return netBalanceCents(expenses, settledAndMyPending, currentUserId)
+            .filterValues { it < 0L }
+            .mapValues { (_, cents) -> -cents }
+    }
+
+    val groupNetAfterPending = groupNetBalancesCents(expenses, settledAndMyPending)
+    val remainingMyDebt = -(groupNetAfterPending[currentUserId] ?: 0L)
+    if (remainingMyDebt <= 0L) return emptyMap()
+
+    val simplifiedAfterPending = DebtSimplifier.simplify(groupNetAfterPending)
+    val directPayable = DebtSimplifier.balancesForUser(simplifiedAfterPending, currentUserId)
+        .filterValues { it < 0L }
+        .mapValues { (_, cents) -> -cents }
+
+    val result = linkedMapOf<String, Long>()
+    for ((creditorId, officialDebt) in officialCreditors) {
+        val afterPending = directPayable[creditorId] ?: 0L
+        if (afterPending > 0L) {
+            result[creditorId] = minOf(officialDebt, afterPending)
+        }
+    }
+
+    // Rare tie-break fallback: if remainingMyDebt > 0 but simplification shifted part of it onto a
+    // creditor not present in officialCreditors, allocate only up to remainingMyDebt across official
+    // creditors (minus direct pending payments to each) so the user is never deadlocked and can never overpay.
+    var leftover = remainingMyDebt - result.values.sum()
+    if (leftover > 0L) {
+        val directPendingByCreditor = myOutgoingPending
+            .groupBy { it.toUserId }
+            .mapValues { (_, list) -> list.sumOf { decimalToCents(it.amount) } }
+        for (creditorId in officialCreditors.keys.sorted()) {
+            if (leftover <= 0L) break
+            val officialDebt = officialCreditors.getValue(creditorId)
+            val alreadyDirectPending = directPendingByCreditor[creditorId] ?: 0L
+            val alreadyAllocated = result[creditorId] ?: 0L
+            val capacity = (officialDebt - alreadyDirectPending - alreadyAllocated).coerceAtLeast(0L)
+            val add = minOf(capacity, leftover)
+            if (add > 0L) {
+                result[creditorId] = alreadyAllocated + add
+                leftover -= add
+            }
+        }
+    }
+
+    return result.filterValues { it > 0L }
 }
 
 /** Cents paid by each payer: [ExpenseDto.payers] when present, otherwise [ExpenseDto.paidBy] paid everything. */

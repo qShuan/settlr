@@ -10,8 +10,14 @@ data class GroupDebtBreakdown(
     val groupName: String,
     val emoji: String = "👥",
     val currency: String = "PLN",
-    /** Negative if current user owes them, positive if they owe current user. */
-    val amountCents: Long = 0L
+    /** Negative if current user owes them, positive if they owe current user (completed settlements only). */
+    val amountCents: Long = 0L,
+    /**
+     * Remaining payable debt in cents (>= 0) after applying all of the current user's outgoing
+     * pending settlements in this group (including payments to another member before debt
+     * simplification shifted recipients). Null falls back to subtracting [SettlementPersonItem.outgoingPendingSettlements] by group.
+     */
+    val payableCents: Long? = null
 )
 
 /**
@@ -49,8 +55,13 @@ fun SettlementPersonItem.payableGroups(): List<GroupDebtBreakdown> {
     return groupBreakdowns
         .filter { it.amountCents < 0L }
         .mapNotNull { group ->
-            val remainingCents = -group.amountCents - (pendingByGroup[group.groupId] ?: 0L)
-            if (remainingCents > 0L) group.copy(amountCents = -remainingCents) else null
+            val remainingCents = group.payableCents
+                ?: (-group.amountCents - (pendingByGroup[group.groupId] ?: 0L))
+            if (remainingCents > 0L) {
+                group.copy(amountCents = -remainingCents, payableCents = remainingCents)
+            } else {
+                null
+            }
         }
 }
 
@@ -89,6 +100,11 @@ data class SettlementsDashboardState(
     val processingSettlementIds: Set<String> = emptySet(),
     /** Outgoing pending settlements sent by the current user in [selectedCurrency] (including zero-net peers). */
     val outgoingPendingSettlements: List<SettlementDto> = emptyList(),
+    /**
+     * Remaining payable cents (> 0) per (groupId, creditorUserId) after counting the current user's
+     * own outgoing pending settlements in each group's net balances.
+     */
+    val payableCentsByGroupAndCreditor: Map<Pair<String, String>, Long> = emptyMap(),
     /** Per-group simplified transfer plans for groups in [selectedCurrency]. */
     val simplifiedPlans: List<GroupSimplifiedPlan> = emptyList(),
     /** Total number of direct pairwise transfers before simplification in [selectedCurrency]. */

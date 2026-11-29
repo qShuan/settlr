@@ -116,10 +116,11 @@ internal fun CreditorPersonCard(
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        val subtitle = if (person.groupBreakdowns.size > 1) {
-                            "${person.groupBreakdowns.size} grupy z zaległościami"
-                        } else {
-                            person.groupBreakdowns.firstOrNull()?.groupName ?: "Grupowe"
+                        val subtitle = when {
+                            person.groupBreakdowns.size > 1 -> "${person.groupBreakdowns.size} grupy z zaległościami"
+                            person.groupBreakdowns.size == 1 -> person.groupBreakdowns.first().groupName
+                            person.outgoingPendingCents > 0L -> "Oczekuje na zatwierdzenie"
+                            else -> "Grupowe"
                         }
                         Text(
                             text = subtitle,
@@ -131,14 +132,15 @@ internal fun CreditorPersonCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(horizontalAlignment = Alignment.End) {
+                        val isPendingOnlyZero = person.totalBalanceCents == 0L && person.outgoingPendingCents > 0L
                         Text(
                             text = formatMoney(person.totalBalanceCents, person.currency),
-                            color = ExpenseRed,
+                            color = if (isPendingOnlyZero) OnSurfaceVariant else ExpenseRed,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "grupowe",
+                            text = if (isPendingOnlyZero) "oczekuje" else "grupowe",
                             color = OnSurfaceMuted,
                             fontSize = 11.sp
                         )
@@ -165,10 +167,21 @@ internal fun CreditorPersonCard(
 
             // Payments the user already sent to this person; they do not change the balance until approved
             val outgoingPendingCents = person.outgoingPendingCents
+            val canSettle = person.payableGroups().isNotEmpty()
+            val coveredByOtherGroupPending = !canSettle &&
+                outgoingPendingCents == 0L &&
+                person.groupBreakdowns.any { it.amountCents < 0L }
             if (outgoingPendingCents > 0L) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
+                    color = OnSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            } else if (coveredByOtherGroupPending) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "W grupie czeka już Twoja spłata na zatwierdzenie",
                     color = OnSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -188,62 +201,63 @@ internal fun CreditorPersonCard(
                 ) {
                     HorizontalDivider(color = DividerDark, thickness = 1.dp)
 
-                    Text(
-                        text = "Z jakich grup masz dług:",
-                        color = OnSurfaceVariant,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    )
+                    if (person.groupBreakdowns.isNotEmpty()) {
+                        Text(
+                            text = "Z jakich grup masz dług:",
+                            color = OnSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
 
-                    person.groupBreakdowns.forEach { breakdown ->
-                        val isPositive = breakdown.amountCents > 0L
-                        val isNegative = breakdown.amountCents < 0L
-                        val amountColor = when {
-                            isPositive -> ElectricEmerald
-                            isNegative -> ExpenseRed
-                            else -> OnSurface
-                        }
-                        val amountText = when {
-                            isPositive -> "+${formatMoney(breakdown.amountCents, breakdown.currency)}"
-                            else -> formatMoney(breakdown.amountCents, breakdown.currency)
-                        }
+                        person.groupBreakdowns.forEach { breakdown ->
+                            val isPositive = breakdown.amountCents > 0L
+                            val isNegative = breakdown.amountCents < 0L
+                            val amountColor = when {
+                                isPositive -> ElectricEmerald
+                                isNegative -> ExpenseRed
+                                else -> OnSurface
+                            }
+                            val amountText = when {
+                                isPositive -> "+${formatMoney(breakdown.amountCents, breakdown.currency)}"
+                                else -> formatMoney(breakdown.amountCents, breakdown.currency)
+                            }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SurfaceContainerHigh)
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceContainerHigh)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = breakdown.emoji, fontSize = 14.sp)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = breakdown.emoji, fontSize = 14.sp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = breakdown.groupName,
+                                        color = OnSurface,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                                 Text(
-                                    text = breakdown.groupName,
-                                    color = OnSurface,
+                                    text = amountText,
+                                    color = amountColor,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text(
-                                text = amountText,
-                                color = amountColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
+
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
                     // Single action button; disabled when pending payments already cover the whole debt
-                    val canSettle = person.payableGroups().isNotEmpty()
                     Button(
                         onClick = onSettleClick,
                         enabled = canSettle,
@@ -389,6 +403,17 @@ internal fun DebtorPersonCard(
                 onApproveSettlement = onApproveSettlement,
                 onRejectSettlement = onRejectSettlement
             )
+
+            // Outgoing payments the user sent to this person (e.g. from another group) remain visible
+            val outgoingPendingCents = person.outgoingPendingCents
+            if (outgoingPendingCents > 0L) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
+                    color = OnSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
 
             // Expandable section with groups breakdown
             AnimatedVisibility(

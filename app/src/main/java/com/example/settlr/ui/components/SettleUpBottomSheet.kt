@@ -149,6 +149,12 @@ internal fun SettleUpBottomSheet(
     val maxDebtCents = remember(debtGroups) {
         debtGroups.sumOf { Math.abs(it.amountCents) }
     }
+    val rawDebtCents = remember(person) {
+        person.groupBreakdowns.filter { it.amountCents < 0L }.sumOf { Math.abs(it.amountCents) }
+    }
+    val pendingDeductionCents = remember(rawDebtCents, maxDebtCents, person.outgoingPendingCents) {
+        (rawDebtCents - maxDebtCents).coerceAtLeast(person.outgoingPendingCents)
+    }
     val maxDebtText = centsToDecimal(maxDebtCents).toPlainString()
 
     // Load recipient settings to get phone number (for BLIK) and bank account (IBAN for transfer)
@@ -373,9 +379,9 @@ internal fun SettleUpBottomSheet(
                             color = OnSurfaceVariant,
                             fontSize = 11.sp
                         )
-                        if (person.outgoingPendingCents > 0L) {
+                        if (pendingDeductionCents > 0L) {
                             Text(
-                                text = "Bez spłat czekających na zatwierdzenie (${formatMoney(person.outgoingPendingCents, person.currency)})",
+                                text = "Bez spłat czekających na zatwierdzenie (${formatMoney(pendingDeductionCents, person.currency)})",
                                 color = OnSurfaceMuted,
                                 fontSize = 11.sp
                             )
@@ -692,7 +698,10 @@ internal fun SelectSettleCreditorBottomSheet(
 
             creditors.forEach { creditor ->
                 val remainingCents = creditor.payableGroups().sumOf { Math.abs(it.amountCents) }
-                val pendingCents = creditor.outgoingPendingCents
+                val rawGroupDebtCents = creditor.groupBreakdowns
+                    .filter { it.amountCents < 0L }
+                    .sumOf { Math.abs(it.amountCents) }
+                val pendingCents = (rawGroupDebtCents - remainingCents).coerceAtLeast(creditor.outgoingPendingCents)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
