@@ -122,8 +122,8 @@ class GroupRepository(
                             "Missing groups.simplify_debts column in Supabase; run supabase/simplify_debts.sql: $errBody"
                         )
                     }
-                    // Never silently discard an explicit request to disable simplify_debts (non-default);
-                    if (!simplifyDebts) {
+                    // Never silently discard an explicit request to enable simplify_debts (non-default);
+                    if (simplifyDebts) {
                         return Result.failure(
                             Exception("Nie udało się zmienić ustawienia upraszczania długów. Spróbuj ponownie później.")
                         )
@@ -155,7 +155,7 @@ class GroupRepository(
                             emoji = emoji,
                             currency = currency,
                             description = description ?: "",
-                            simplifyDebts = simplifyDebts ?: true
+                            simplifyDebts = simplifyDebts ?: false
                         )
                     )
                 }
@@ -776,7 +776,7 @@ fun GroupDto.toGroupDashboardState(displayNames: Map<String, String> = emptyMap(
         rawInviteCode = inviteCode,
         currentUserRole = resolvedRole,
         members = memberItems,
-        simplifyDebts = simplifyDebts ?: true
+        simplifyDebts = simplifyDebts ?: false
     )
 }
 
