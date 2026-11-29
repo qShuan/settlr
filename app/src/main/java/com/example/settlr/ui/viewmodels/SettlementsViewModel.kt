@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
+import com.example.settlr.data.model.GroupSimplifiedPlan
 import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.SettlementsDashboardState
+import com.example.settlr.data.model.SimplifiedTransferItem
+import com.example.settlr.data.model.activeMemberIds
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.remote.SessionManager
@@ -16,8 +19,11 @@ import com.example.settlr.data.remote.isPending
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
-import com.example.settlr.data.repository.netBalanceCents
+import com.example.settlr.data.repository.canSimplifyGroupDebts
+import com.example.settlr.data.repository.effectiveNetBalanceCents
 import com.example.settlr.data.repository.paidCents
+import com.example.settlr.data.repository.payableToCreditorsCents
+import com.example.settlr.data.repository.resolveGroupTransfers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,9 +84,10 @@ class SettlementsViewModel(
     fun loadSettlements(
         silent: Boolean = false,
         showRefreshing: Boolean = silent,
+        force: Boolean = false,
         onLoaded: ((Boolean) -> Unit)? = null
     ) {
-        if (silent && !showRefreshing && loadJob?.isActive == true) {
+        if (!force && silent && !showRefreshing && loadJob?.isActive == true) {
             return
         }
         loadJob?.cancel()
@@ -124,7 +131,12 @@ class SettlementsViewModel(
                                 waitingForReturnList = emptyList(),
                                 allGroups = emptyList(),
                                 selectedCurrency = "PLN",
-                                availableCurrencies = listOf("PLN")
+                                availableCurrencies = listOf("PLN"),
+                                outgoingPendingSettlements = emptyList(),
+                                payableCentsByGroupAndCreditor = emptyMap(),
+                                simplifiedPlans = emptyList(),
+                                totalRawTransfersCount = 0,
+                                totalSimplifiedTransfersCount = 0
                             )
                         }
                         onLoaded?.invoke(true)
@@ -183,13 +195,60 @@ class SettlementsViewModel(
                     val activeGroups = groups.filter { it.currency.trim().equals(effectiveCurrency, ignoreCase = true) }
                     val activeGroupIds = activeGroups.map { it.id }.toSet()
                     val breakdownsByUser = mutableMapOf<String, MutableList<GroupDebtBreakdown>>()
+                    val payableCentsByGroupAndCreditor = mutableMapOf<Pair<String, String>, Long>()
+                    val displayNamesById = profilesMap.mapValues { it.value.bestName }
+                    val simplifiedPlans = mutableListOf<GroupSimplifiedPlan>()
+                    var totalRawTransfersCount = 0
+                    var totalSimplifiedTransfersCount = 0
 
                     activeGroups.forEach { group ->
                         val groupExpenses = expensesByGroup[group.id].orEmpty()
-                        val groupSettled = settlementsByGroup[group.id].orEmpty()
+                        val groupAllSettlements = settlementsByGroup[group.id].orEmpty()
+                        val groupSettled = groupAllSettlements
                             .filter { it.isCompleted }
 
-                        val netMap = netBalanceCents(groupExpenses, groupSettled, currentUserId)
+                        val memberNamesById = group.members.associate { it.userId to it.name }
+                        val mergedNames = memberNamesById + displayNamesById
+                        val resolved = group.resolveGroupTransfers(
+                            expenses = groupExpenses,
+                            completedSettlements = groupSettled,
+                            currentUserId = currentUserId,
+                            userNames = mergedNames
+                        )
+
+                        if (resolved.transferItems.isNotEmpty()) {
+                            totalRawTransfersCount += resolved.rawTransfersCount
+                            totalSimplifiedTransfersCount += resolved.transferItems.size
+                            simplifiedPlans += GroupSimplifiedPlan(
+                                groupId = group.id,
+                                groupName = group.groupName,
+                                groupEmoji = group.emoji,
+                                currency = group.currency,
+                                simplifyDebtsEnabled = group.simplifyDebts,
+                                simplificationPausedForFormerMembers = resolved.pausedForFormerMembers,
+                                rawTransfersCount = resolved.rawTransfersCount,
+                                transfers = resolved.transferItems,
+                                savedVolumeCents = resolved.savedVolumeCents
+                            )
+                        }
+
+                        val netMap = effectiveNetBalanceCents(
+                            expenses = groupExpenses,
+                            settlements = groupSettled,
+                            currentUserId = currentUserId,
+                            simplifyDebts = resolved.effectiveSimplify,
+                            precomputedSimplifiedTransfers = resolved.simplifiedTransfers
+                        )
+                        val payableMap = payableToCreditorsCents(
+                            expenses = groupExpenses,
+                            allSettlements = groupAllSettlements,
+                            currentUserId = currentUserId,
+                            simplifyDebts = resolved.effectiveSimplify,
+                            precomputedOfficialNet = netMap
+                        )
+                        payableMap.forEach { (creditorId, payableCents) ->
+                            payableCentsByGroupAndCreditor[group.id to creditorId] = payableCents
+                        }
                         netMap.forEach { (otherId, cents) ->
                             if (cents != 0L) {
                                 val list = breakdownsByUser.getOrPut(otherId) { mutableListOf() }
@@ -199,7 +258,8 @@ class SettlementsViewModel(
                                         groupName = group.groupName,
                                         emoji = group.emoji,
                                         currency = group.currency,
-                                        amountCents = cents
+                                        amountCents = cents,
+                                        payableCents = if (cents < 0L) (payableMap[otherId] ?: 0L) else null
                                     )
                                 )
                             }
@@ -212,11 +272,16 @@ class SettlementsViewModel(
                     val pendingSettlementsByFromUser = activePending
                         .filter { it.toUserId == currentUserId }
                         .groupBy { it.fromUserId }
-                    val outgoingPendingByToUser = activePending
+                    val outgoingPendingList = activePending
                         .filter { it.fromUserId == currentUserId }
+                    val outgoingPendingByToUser = outgoingPendingList
                         .groupBy { it.toUserId }
 
-                    val allCandidateUserIds = (breakdownsByUser.keys + pendingSettlementsByFromUser.keys).distinct()
+                    val allCandidateUserIds = (
+                        breakdownsByUser.keys +
+                            pendingSettlementsByFromUser.keys +
+                            outgoingPendingByToUser.keys
+                        ).distinct()
 
                     val mustPay = mutableListOf<SettlementPersonItem>()
                     val waitingForReturn = mutableListOf<SettlementPersonItem>()
@@ -225,6 +290,7 @@ class SettlementsViewModel(
                         val breakdowns = breakdownsByUser[userId].orEmpty()
                         val totalCents = breakdowns.sumOf { it.amountCents }
                         val userPendingList = pendingSettlementsByFromUser[userId].orEmpty()
+                        val userOutgoingPendingList = outgoingPendingByToUser[userId].orEmpty()
 
                         val profile = profilesMap[userId]
                         val name = profile?.bestName ?: "Użytkownik"
@@ -240,7 +306,7 @@ class SettlementsViewModel(
                             currency = effectiveCurrency,
                             groupBreakdowns = breakdowns,
                             pendingSettlements = userPendingList,
-                            outgoingPendingSettlements = outgoingPendingByToUser[userId].orEmpty(),
+                            outgoingPendingSettlements = userOutgoingPendingList,
                             isReminded = remindedUserIds.contains(userId)
                         )
 
@@ -248,13 +314,16 @@ class SettlementsViewModel(
                             mustPay.add(item)
                         } else if (totalCents > 0L || userPendingList.isNotEmpty()) {
                             waitingForReturn.add(item)
+                        } else if (userOutgoingPendingList.isNotEmpty()) {
+                            mustPay.add(item)
                         }
                     }
 
-                    // Sort mustPay: payments to approve first, then largest debt first (most negative)
+                    // Sort mustPay: payments to approve first, then largest debt first (most negative), then pending outgoing
                     mustPay.sortWith(
                         compareByDescending<SettlementPersonItem> { it.pendingSettlements.isNotEmpty() }
                             .thenBy { it.totalBalanceCents }
+                            .thenByDescending { it.outgoingPendingSettlements.isNotEmpty() }
                     )
                     // Sort waitingForReturn: pending confirmations first, then largest credit first
                     waitingForReturn.sortWith(
@@ -262,7 +331,7 @@ class SettlementsViewModel(
                             .thenByDescending { it.totalBalanceCents }
                     )
 
-                    val totalToPay = mustPay.sumOf { Math.abs(it.totalBalanceCents) }
+                    val totalToPay = mustPay.sumOf { if (it.totalBalanceCents < 0L) Math.abs(it.totalBalanceCents) else 0L }
                     val totalToReceive = waitingForReturn.sumOf { if (it.totalBalanceCents > 0L) it.totalBalanceCents else 0L }
                     val totalBalance = totalToReceive - totalToPay
 
@@ -274,12 +343,17 @@ class SettlementsViewModel(
                             totalToReceiveCents = totalToReceive,
                             totalToPayCents = totalToPay,
                             debtorsCount = waitingForReturn.size,
-                            creditorsCount = mustPay.size,
+                            creditorsCount = mustPay.count { it.totalBalanceCents < 0L },
                             mustPayList = mustPay,
                             waitingForReturnList = waitingForReturn,
                             allGroups = groups,
                             selectedCurrency = effectiveCurrency,
-                            availableCurrencies = availableCurrencies
+                            availableCurrencies = availableCurrencies,
+                            outgoingPendingSettlements = outgoingPendingList,
+                            payableCentsByGroupAndCreditor = payableCentsByGroupAndCreditor,
+                            simplifiedPlans = simplifiedPlans,
+                            totalRawTransfersCount = totalRawTransfersCount,
+                            totalSimplifiedTransfersCount = totalSimplifiedTransfersCount
                         )
                     }
                     onLoaded?.invoke(true)
@@ -319,6 +393,9 @@ class SettlementsViewModel(
 
         viewModelScope.launch {
             val groupIds = listOf(group.id)
+            val freshGroup = groupRepository.getGroups().getOrNull()
+                ?.firstOrNull { it.id == group.id }
+                ?: group
             val expensesResult = expenseRepository.getExpenses(groupIds)
             val settlementsResult = expenseRepository.getAllSettlements(groupIds)
             val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
@@ -334,15 +411,28 @@ class SettlementsViewModel(
             val expenses = expensesResult.getOrThrow()
             val allSettlements = settlementsResult.getOrThrow()
             val completed = allSettlements.filter { it.isCompleted }
-            val netMap = netBalanceCents(expenses, completed, currentUserId)
+            val effectiveSimplify = canSimplifyGroupDebts(
+                expenses = expenses,
+                settlements = completed,
+                simplifyDebts = freshGroup.simplifyDebts,
+                activeMemberIds = freshGroup.activeMemberIds
+            )
+            val netMap = effectiveNetBalanceCents(expenses, completed, currentUserId, effectiveSimplify)
             val creditorIds = netMap.filterValues { it < 0L }.keys.toList()
             if (creditorIds.isEmpty()) {
                 onResult(GroupSettleUpLookup.NoDebts)
                 return@launch
             }
 
+            val payableMap = payableToCreditorsCents(
+                expenses = expenses,
+                allSettlements = allSettlements,
+                currentUserId = currentUserId,
+                simplifyDebts = effectiveSimplify,
+                precomputedOfficialNet = netMap
+            )
             val profilesMap = groupRepository.getUsersByIdsMap(creditorIds)
-            val memberNamesById = group.members.associate { it.userId to it.name }
+            val memberNamesById = freshGroup.members.associate { it.userId to it.name }
             val pendingOutgoing = allSettlements.filter { it.isPending && it.fromUserId == currentUserId }
 
             val items = creditorIds.map { userId ->
@@ -357,14 +447,15 @@ class SettlementsViewModel(
                     initials = extractInitials(name),
                     avatarUrl = profile?.avatarUrl,
                     totalBalanceCents = cents,
-                    currency = group.currency,
+                    currency = freshGroup.currency,
                     groupBreakdowns = listOf(
                         GroupDebtBreakdown(
-                            groupId = group.id,
-                            groupName = group.groupName,
-                            emoji = group.emoji,
-                            currency = group.currency,
-                            amountCents = cents
+                            groupId = freshGroup.id,
+                            groupName = freshGroup.groupName,
+                            emoji = freshGroup.emoji,
+                            currency = freshGroup.currency,
+                            amountCents = cents,
+                            payableCents = payableMap[userId] ?: 0L
                         )
                     ),
                     outgoingPendingSettlements = pendingOutgoing.filter { it.toUserId == userId }
@@ -520,6 +611,41 @@ class SettlementsViewModel(
 
     private fun finishProcessing(settlementId: String) {
         _uiState.update { it.copy(processingSettlementIds = it.processingSettlementIds - settlementId) }
+    }
+
+    /**
+     * Builds a single-group [SettlementPersonItem] for a transfer where the current user is the payer,
+     * preserving any outgoing pending settlements in that group so the user cannot double-pay.
+     */
+    fun buildSettlePersonForTransfer(transfer: SimplifiedTransferItem): SettlementPersonItem? {
+        if (!transfer.isFromCurrentUser || transfer.amountCents <= 0L) return null
+        val state = _uiState.value
+        val payableCents = state.payableCentsByGroupAndCreditor[transfer.groupId to transfer.toUserId] ?: 0L
+        if (payableCents <= 0L) return null
+        val existing = state.mustPayList.find { it.userId == transfer.toUserId }
+            ?: state.waitingForReturnList.find { it.userId == transfer.toUserId }
+        val outgoingInGroup = state.outgoingPendingSettlements
+            .filter { it.groupId == transfer.groupId && it.toUserId == transfer.toUserId }
+        val person = SettlementPersonItem(
+            userId = transfer.toUserId,
+            name = existing?.name ?: transfer.toName,
+            initials = existing?.initials ?: extractInitials(transfer.toName),
+            avatarUrl = existing?.avatarUrl,
+            totalBalanceCents = -transfer.amountCents,
+            currency = transfer.currency,
+            groupBreakdowns = listOf(
+                GroupDebtBreakdown(
+                    groupId = transfer.groupId,
+                    groupName = transfer.groupName,
+                    emoji = transfer.groupEmoji,
+                    currency = transfer.currency,
+                    amountCents = -transfer.amountCents,
+                    payableCents = payableCents
+                )
+            ),
+            outgoingPendingSettlements = outgoingInGroup
+        )
+        return person.takeIf { it.payableGroups().isNotEmpty() }
     }
 
     /**

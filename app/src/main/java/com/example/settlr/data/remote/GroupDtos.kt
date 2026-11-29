@@ -19,7 +19,9 @@ data class CreateGroupRequest(
 data class UpdateGroupRequest(
     val name: String? = null,
     val description: String? = null,
-    val currency: String? = null
+    val currency: String? = null,
+    @SerializedName("simplify_debts")
+    val simplifyDebts: Boolean? = null
 )
 
 /**
@@ -169,6 +171,8 @@ data class GroupDto(
     val updatedAt: String?,
     @SerializedName("invite_code")
     val inviteCode: String? = null,
+    @SerializedName("simplify_debts")
+    val simplifyDebts: Boolean? = null,
     @SerializedName("group_members")
     val members: List<GroupMemberDto>? = null
 )

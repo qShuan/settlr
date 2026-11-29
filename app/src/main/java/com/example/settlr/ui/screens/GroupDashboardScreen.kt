@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -78,8 +79,13 @@ import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.isCurrentUserViewer
 import com.example.settlr.data.model.formatCurrencySymbol
+import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
+import com.example.settlr.data.model.SimplifiedTransferItem
+import com.example.settlr.data.model.isSimplificationActive
+import com.example.settlr.data.model.savedTransfersCount
+import com.example.settlr.ui.components.SimplifiedTransferRow
 import com.example.settlr.ui.theme.SurfaceBase
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -320,7 +326,32 @@ fun GroupSectionWidget(
 
                 // List of member balances or group expenses
                 if (selectedTab == DashboardSubTab.BALANCES) {
-                    if (state.balances.isEmpty()) {
+                    val showSimplifiedCard = state.isSimplificationActive && state.simplifiedTransfers.isNotEmpty()
+                    if (showSimplifiedCard) {
+                        GroupSimplifiedTransfersCard(
+                            transfers = state.simplifiedTransfers,
+                            rawTransfersCount = state.rawTransfersCount,
+                            savedTransfersCount = state.savedTransfersCount,
+                            savedVolumeCents = state.savedVolumeCents,
+                            currency = state.currency
+                        )
+                    } else if (state.simplificationPausedForFormerMembers) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SurfaceContainer)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "Upraszczanie długów zostało tymczasowo przełączone na widok par, ponieważ były członek grupy ma nierozliczone saldo.",
+                                color = OnSurfaceVariant,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                    if (state.balances.isEmpty() && !showSimplifiedCard) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1122,6 +1153,86 @@ private fun MemberBalanceCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupSimplifiedTransfersCard(
+    transfers: List<SimplifiedTransferItem>,
+    rawTransfersCount: Int,
+    savedTransfersCount: Int,
+    savedVolumeCents: Long,
+    currency: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = SettlrShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                        contentDescription = null,
+                        tint = ElectricEmerald,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Uproszczony plan spłat",
+                        color = OnSurface,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(AccentGreenContainer)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (savedTransfersCount > 0) {
+                            "z $rawTransfersCount → ${transfers.size}"
+                        } else {
+                            "Optymalny"
+                        },
+                        color = ElectricEmerald,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        softWrap = false
+                    )
+                }
+            }
+
+            if (savedVolumeCents > 0L) {
+                Text(
+                    text = "Mniej zbędnych przepływów o ${formatMoney(savedVolumeCents, currency)}",
+                    color = OnSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+
+            transfers.forEach { transfer ->
+                SimplifiedTransferRow(transfer = transfer)
             }
         }
     }

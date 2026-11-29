@@ -193,6 +193,7 @@ class GroupViewModel(
         emoji: String = "🏔️",
         currency: String = "PLN",
         description: String? = null,
+        simplifyDebts: Boolean? = null,
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
@@ -212,7 +213,8 @@ class GroupViewModel(
                 groupId = groupId,
                 name = fullName,
                 currency = currency,
-                description = description
+                description = description,
+                simplifyDebts = simplifyDebts
             )
 
             result.fold(

@@ -97,32 +97,58 @@ class GroupRepository(
         groupId: String,
         name: String,
         currency: String,
-        description: String? = null
+        description: String? = null,
+        simplifyDebts: Boolean? = null
     ): Result<GroupDashboardState> {
         return try {
-            val response = apiService.updateGroup(
+            var response = apiService.updateGroup(
                 idFilter = "eq.$groupId",
                 request = UpdateGroupRequest(
                     name = name,
                     currency = currency,
-                    description = description
+                    description = description,
+                    simplifyDebts = simplifyDebts
                 )
             )
+            // Fallback when supabase/simplify_debts.sql has not been applied yet on the backend
+            if (!response.isSuccessful && simplifyDebts != null) {
+                val errBody = response.errorBody()?.string().orEmpty()
+                val missingSimplifyColumn = errBody.contains("simplify_debts", ignoreCase = true)
+                if (missingSimplifyColumn) {
+                    runCatching {
+                        android.util.Log.w(
+                            "GroupRepository",
+                            "Missing groups.simplify_debts column in Supabase; run supabase/simplify_debts.sql: $errBody"
+                        )
+                    }
+                    // Never silently discard an explicit request to enable simplify_debts (non-default).
+                    if (simplifyDebts) {
+                        return Result.failure(
+                            Exception("Nie udało się zmienić ustawienia upraszczania długów. Spróbuj ponownie później.")
+                        )
+                    }
+                    response = apiService.updateGroup(
+                        idFilter = "eq.$groupId",
+                        request = UpdateGroupRequest(
+                            name = name,
+                            currency = currency,
+                            description = description,
+                            simplifyDebts = null
+                        )
+                    )
+                } else {
+                    val errorMsg = errBody.ifBlank { "Błąd aktualizacji grupy (kod ${response.code()})" }
+                    return Result.failure(Exception(formatErrorMessage(errorMsg)))
+                }
+            }
             if (response.isSuccessful) {
                 val dtos = response.body()
                 if (!dtos.isNullOrEmpty()) {
                     Result.success(dtos.first().toGroupDashboardState())
                 } else {
-                    val (emoji, cleanName) = extractEmojiAndName(name)
-                    Result.success(
-                        GroupDashboardState(
-                            id = groupId,
-                            groupName = cleanName,
-                            emoji = emoji,
-                            currency = currency,
-                            description = description ?: ""
-                        )
-                    )
+                    // With Prefer: return=representation, PostgREST returns 200 [] when RLS blocks
+                    // the UPDATE (0 rows affected) or the group no longer exists.
+                    Result.failure(Exception("Brak uprawnień do edycji tej grupy lub grupa już nie istnieje"))
                 }
             } else {
                 val errorMsg = response.errorBody()?.string() ?: "Błąd aktualizacji grupy (kod ${response.code()})"
@@ -740,7 +766,8 @@ fun GroupDto.toGroupDashboardState(displayNames: Map<String, String> = emptyMap(
         createdBy = createdBy,
         rawInviteCode = inviteCode,
         currentUserRole = resolvedRole,
-        members = memberItems
+        members = memberItems,
+        simplifyDebts = simplifyDebts ?: false
     )
 }
 

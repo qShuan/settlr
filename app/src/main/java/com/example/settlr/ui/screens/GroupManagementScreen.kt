@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -95,10 +95,12 @@ import com.example.settlr.data.model.canAddParticipants
 import com.example.settlr.data.model.canManageGroup
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.inviteCode
+import com.example.settlr.data.model.isSimplificationActive
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer
+import com.example.settlr.ui.theme.AmberAccent
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceContainer
@@ -148,7 +150,7 @@ fun GroupManagementScreen(
     isLeaving: Boolean = false,
     groupRepository: GroupRepository = remember { GroupRepository() },
     onBackClick: () -> Unit,
-    onSaveGroup: (name: String, description: String, emoji: String, currency: String) -> Unit,
+    onSaveGroup: (name: String, description: String, emoji: String, currency: String, simplifyDebts: Boolean) -> Unit,
     onDeleteGroup: (groupId: String) -> Unit,
     onLeaveGroup: (groupId: String) -> Unit = {},
     onAddParticipantClick: () -> Unit = {},
@@ -164,12 +166,13 @@ fun GroupManagementScreen(
     var currentInviteCode by remember(group.inviteCode) { mutableStateOf(group.inviteCode) }
     var isUpdatingInviteCode by remember { mutableStateOf(false) }
     var selectedCurrency by rememberSaveable(group.currency) { mutableStateOf(group.currency.ifBlank { "PLN" }) }
-    var simplifyDebts by rememberSaveable { mutableStateOf(true) }
+    var simplifyDebts by rememberSaveable(group.id, group.simplifyDebts) { mutableStateOf(group.simplifyDebts) }
 
     var showEmojiDialog by remember { mutableStateOf(false) }
     var showCurrencyDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showLeaveConfirmDialog by remember { mutableStateOf(false) }
+    var showDisableSimplifyConfirmDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
 
     var membersList by remember { mutableStateOf<List<GroupMemberItem>>(emptyList()) }
@@ -246,7 +249,8 @@ fun GroupManagementScreen(
                                             groupName.trim(),
                                             groupDescription.trim(),
                                             selectedEmoji,
-                                            selectedCurrency
+                                            selectedCurrency,
+                                            simplifyDebts
                                         )
                                     }
                                 }
@@ -773,7 +777,7 @@ fun GroupManagementScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.AltRoute,
+                                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
                                         contentDescription = null,
                                         tint = ElectricEmerald,
                                         modifier = Modifier.size(20.dp)
@@ -795,13 +799,34 @@ fun GroupManagementScreen(
                                         fontSize = 12.sp,
                                         lineHeight = 16.sp
                                     )
+                                    if (group.simplificationPausedForFormerMembers) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Tymczasowo wstrzymane (widok par) — były członek grupy ma nierozliczone saldo.",
+                                            color = AmberAccent,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
+                                val disablingChangesDebts = group.isSimplificationActive && (
+                                    group.simplificationChangesTransfers ||
+                                        group.rawTransfersCount > group.simplifiedTransfers.size ||
+                                        group.settlements.isNotEmpty()
+                                    )
                                 Switch(
                                     checked = simplifyDebts,
-                                    onCheckedChange = { simplifyDebts = it },
+                                    onCheckedChange = { checked ->
+                                        if (!checked && disablingChangesDebts) {
+                                            showDisableSimplifyConfirmDialog = true
+                                        } else {
+                                            simplifyDebts = checked
+                                        }
+                                    },
+                                    enabled = group.canManageGroup,
                                     colors = SwitchDefaults.colors(
                                         checkedThumbColor = Color.White,
                                         checkedTrackColor = ElectricEmerald,
@@ -1236,6 +1261,78 @@ fun GroupManagementScreen(
             confirmButton = {
                 TextButton(onClick = { showCurrencyDialog = false }) {
                     Text(text = "Zamknij", color = ElectricEmerald)
+                }
+            },
+            containerColor = SurfaceContainer
+        )
+    }
+
+    // Warning dialog when disabling Simplify Debts in a group with existing settlements or loops
+    if (showDisableSimplifyConfirmDialog) {
+        val hasSettledOrLoop = group.settlements.isNotEmpty() ||
+            (group.rawTransfersCount > 0 && group.simplifiedTransfers.isEmpty())
+        val warningText = when {
+            hasSettledOrLoop ->
+                "W tej grupie wykonano już rozliczenia lub istnieją wzajemne pętle zadłużeń. Wyłączenie upraszczania długów przywróci widok bezpośrednich długów 1-na-1 między parami — osoby, których saldo zostało wcześniej wyrównane uproszczonym przelewem, mogą ponownie zobaczyć wzajemne kwoty.\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+            group.rawTransfersCount > group.simplifiedTransfers.size ->
+                "Wyłączenie tej opcji przywróci widok bezpośrednich długów 1-na-1 między parami (liczba przelewów wzrośnie z ${group.simplifiedTransfers.size} do ${group.rawTransfersCount}).\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+            else ->
+                "Wyłączenie tej opcji przywróci widok bezpośrednich długów 1-na-1 między parami — zmienią się odbiorcy i kwoty przelewów w grupie.\n\nZawsze możesz ponownie włączyć tę opcję w ustawieniach grupy."
+        }
+        AlertDialog(
+            onDismissRequest = { showDisableSimplifyConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Wyłączyć upraszczanie długów?",
+                    color = OnSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = warningText,
+                    color = OnSurfaceVariant,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { showDisableSimplifyConfirmDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Zostaw włączone",
+                            color = DarkButtonText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            simplifyDebts = false
+                            showDisableSimplifyConfirmDialog = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceContainerHighest),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Wyłącz mimo to",
+                            color = OnSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             },
             containerColor = SurfaceContainer

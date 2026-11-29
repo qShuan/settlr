@@ -53,7 +53,6 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupDebtBreakdown
 import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
-import com.example.settlr.data.model.outgoingPendingCents
 import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatCurrencySymbol
@@ -148,6 +147,12 @@ internal fun SettleUpBottomSheet(
 
     val maxDebtCents = remember(debtGroups) {
         debtGroups.sumOf { Math.abs(it.amountCents) }
+    }
+    val rawDebtCents = remember(person) {
+        person.groupBreakdowns.filter { it.amountCents < 0L }.sumOf { Math.abs(it.amountCents) }
+    }
+    val pendingDeductionCents = remember(rawDebtCents, maxDebtCents) {
+        (rawDebtCents - maxDebtCents).coerceAtLeast(0L)
     }
     val maxDebtText = centsToDecimal(maxDebtCents).toPlainString()
 
@@ -373,9 +378,9 @@ internal fun SettleUpBottomSheet(
                             color = OnSurfaceVariant,
                             fontSize = 11.sp
                         )
-                        if (person.outgoingPendingCents > 0L) {
+                        if (pendingDeductionCents > 0L) {
                             Text(
-                                text = "Bez spłat czekających na zatwierdzenie (${formatMoney(person.outgoingPendingCents, person.currency)})",
+                                text = "Bez spłat czekających na zatwierdzenie (${formatMoney(pendingDeductionCents, person.currency)})",
                                 color = OnSurfaceMuted,
                                 fontSize = 11.sp
                             )
@@ -692,7 +697,10 @@ internal fun SelectSettleCreditorBottomSheet(
 
             creditors.forEach { creditor ->
                 val remainingCents = creditor.payableGroups().sumOf { Math.abs(it.amountCents) }
-                val pendingCents = creditor.outgoingPendingCents
+                val rawGroupDebtCents = creditor.groupBreakdowns
+                    .filter { it.amountCents < 0L }
+                    .sumOf { Math.abs(it.amountCents) }
+                val pendingCents = (rawGroupDebtCents - remainingCents).coerceAtLeast(0L)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
