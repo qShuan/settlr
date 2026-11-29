@@ -8,10 +8,12 @@ import com.example.settlr.data.remote.SendBulkRemindersRpcRequest
 import com.example.settlr.data.remote.SendReminderRpcRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.fakes.jsonError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -118,6 +120,25 @@ class NotificationRepositoryTest {
 
         assertTrue(repository.markAllAsRead().isSuccess)
         assertEquals("eq.user-1", markedAllRecipient)
+    }
+
+    @Test
+    fun sendReminder_and_sendBulkReminders_rethrowCancellationException() = runTest {
+        api.onSendReminder = { throw CancellationException("cancelled") }
+        try {
+            repository.sendReminder(recipientId = "u2", groupId = "g1", amountText = "10,00 zł")
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // expected
+        }
+
+        api.onSendBulk = { throw CancellationException("cancelled") }
+        try {
+            repository.sendBulkReminders(listOf(SendBulkReminderItem(recipientId = "u2", groupId = "g1", amountText = "10,00 zł")))
+            fail("Expected CancellationException to be rethrown")
+        } catch (_: CancellationException) {
+            // expected
+        }
     }
 
     private class FakeNotificationApiService : NotificationApiService {

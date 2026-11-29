@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -393,6 +394,23 @@ fun MainScreen(
     var expandedGroupIds by rememberSaveable {
         mutableStateOf(listOf(groupsList.firstOrNull()?.id ?: "1"))
     }
+    var pendingScrollToGroupId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selected, pendingScrollToGroupId, groupsList) {
+        val targetId = pendingScrollToGroupId ?: return@LaunchedEffect
+        if (selected != NavDestination.GROUPS) {
+            pendingScrollToGroupId = null
+            return@LaunchedEffect
+        }
+        val index = groupsList.indexOfFirst { it.id == targetId }
+        if (index >= 0) {
+            withFrameNanos { }
+            groupsListState.animateScrollToItem(index)
+            pendingScrollToGroupId = null
+        } else if (groupsList.isNotEmpty()) {
+            pendingScrollToGroupId = null
+        }
+    }
 
     // On successful group creation, close sheet + show toast
     LaunchedEffect(groupUiState.groupCreatedSuccessfully) {
@@ -766,6 +784,11 @@ fun MainScreen(
                                         isRefreshing = groupUiState.isRefreshing,
                                         onRefresh = {
                                             groupViewModel.loadGroups(silent = true, showRefreshing = true)
+                                        },
+                                        onNavigateToGroup = { groupId ->
+                                            expandedGroupIds = listOf(groupId)
+                                            pendingScrollToGroupId = groupId
+                                            selected = NavDestination.GROUPS
                                         }
                                     )
                                 }

@@ -94,6 +94,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.example.settlr.data.repository.NotificationRepository
+import com.example.settlr.ui.components.ExpenseDetailBottomSheet
 import com.example.settlr.ui.components.GlowCard
 import com.example.settlr.ui.components.NotificationBellButton
 import kotlinx.coroutines.launch
@@ -261,6 +262,8 @@ fun GroupSectionWidget(
     val remindScope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
     var selectedTab by rememberSaveable(state.id) { mutableStateOf(DashboardSubTab.BALANCES) }
+    var selectedExpenseId by rememberSaveable(state.id) { mutableStateOf<String?>(null) }
+    val selectedExpense = selectedExpenseId?.let { id -> state.expenses.find { it.id == id } }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -410,12 +413,26 @@ fun GroupSectionWidget(
                         }
                     } else {
                         state.expenses.forEach { expense ->
-                            GroupExpenseCard(expense = expense)
+                            GroupExpenseCard(
+                                expense = expense,
+                                onClick = { selectedExpenseId = expense.id }
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    selectedExpense?.let { expense ->
+        ExpenseDetailBottomSheet(
+            expense = expense,
+            groupId = state.id,
+            groupName = state.groupName,
+            groupEmoji = state.emoji,
+            groupBalances = state.balances,
+            onDismissRequest = { selectedExpenseId = null }
+        )
     }
 }
 
@@ -1222,8 +1239,12 @@ private fun GroupSimplifiedTransfersCard(
 }
 
 @Composable
-private fun GroupExpenseCard(expense: GroupExpenseItem) {
+private fun GroupExpenseCard(
+    expense: GroupExpenseItem,
+    onClick: () -> Unit = {}
+) {
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = SettlrShapes.Card,
         colors = CardDefaults.cardColors(containerColor = SurfaceContainer)
@@ -1235,7 +1256,10 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -1253,21 +1277,37 @@ private fun GroupExpenseCard(expense: GroupExpenseItem) {
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = expense.title,
                         color = OnSurface,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Opłacił: ${expense.paidBy} • ${expense.date}",
                         color = OnSurfaceVariant,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (expense.description.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = expense.description,
+                            color = OnSurfaceMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.width(8.dp))
 
             Text(
                 text = expense.amount,
