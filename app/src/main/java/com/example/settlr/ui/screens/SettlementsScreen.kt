@@ -347,9 +347,12 @@ fun SettlementsScreen(
             val activeCurrencyGroups = uiState.allGroups.filter {
                 it.currency.trim().equals(uiState.selectedCurrency, ignoreCase = true)
             }
+            val pausedGroupIds = uiState.simplifiedPlans
+                .filter { it.simplificationPausedForFormerMembers }
+                .mapTo(HashSet()) { it.groupId }
             DebtOptimizationCard(
                 plans = uiState.simplifiedPlans,
-                enabledGroupsCount = activeCurrencyGroups.count { it.simplifyDebts },
+                enabledGroupsCount = activeCurrencyGroups.count { it.simplifyDebts && it.id !in pausedGroupIds },
                 totalGroupsCount = activeCurrencyGroups.size,
                 currency = uiState.selectedCurrency,
                 onOpenPlanClick = { showOptimalPlanSheet = true }

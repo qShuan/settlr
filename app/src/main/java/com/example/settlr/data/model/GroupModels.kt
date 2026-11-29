@@ -22,14 +22,25 @@ data class GroupDashboardState(
     val rawInviteCode: String? = null,
     val currentUserRole: String = "member",
     val members: List<GroupMemberItem> = emptyList(),
-    val simplifyDebts: Boolean = true,
+    val simplifyDebts: Boolean = false,
+    /** True when [simplifyDebts] is enabled but temporarily fell back to pairwise because a former member has an open balance. */
+    val simplificationPausedForFormerMembers: Boolean = false,
     val simplifiedTransfers: List<SimplifiedTransferItem> = emptyList(),
     val rawTransfersCount: Int = 0,
     val savedVolumeCents: Long = 0L
 )
 
+/** Active members who can legally participate in `record_settlement` (matches `public.is_user_in_group`). */
+val GroupDashboardState.activeMemberIds: Set<String>
+    get() = (memberUserIds + members.map { it.userId } + listOfNotNull(createdBy))
+        .filter { it.isNotBlank() }
+        .toSet()
+
+val GroupDashboardState.isSimplificationActive: Boolean
+    get() = simplifyDebts && !simplificationPausedForFormerMembers
+
 val GroupDashboardState.savedTransfersCount: Int
-    get() = if (simplifyDebts) (rawTransfersCount - simplifiedTransfers.size).coerceAtLeast(0) else 0
+    get() = if (isSimplificationActive) (rawTransfersCount - simplifiedTransfers.size).coerceAtLeast(0) else 0
 
 val GroupDashboardState.isCurrentUserOwner: Boolean
     get() = currentUserRole.equals("owner", ignoreCase = true)

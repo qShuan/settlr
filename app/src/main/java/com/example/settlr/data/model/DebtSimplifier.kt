@@ -57,12 +57,16 @@ data class GroupSimplifiedPlan(
     val groupEmoji: String,
     val currency: String,
     val simplifyDebtsEnabled: Boolean,
+    val simplificationPausedForFormerMembers: Boolean = false,
     val rawTransfersCount: Int,
     val transfers: List<SimplifiedTransferItem>,
     val savedVolumeCents: Long = 0L
 ) {
+    val isSimplificationActive: Boolean
+        get() = simplifyDebtsEnabled && !simplificationPausedForFormerMembers
+
     val savedTransfersCount: Int
-        get() = if (simplifyDebtsEnabled) {
+        get() = if (isSimplificationActive) {
             (rawTransfersCount - transfers.size).coerceAtLeast(0)
         } else {
             0

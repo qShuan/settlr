@@ -9,6 +9,7 @@ import com.example.settlr.data.model.RecipientPaymentDetails
 import com.example.settlr.data.model.SettlementPersonItem
 import com.example.settlr.data.model.SettlementsDashboardState
 import com.example.settlr.data.model.SimplifiedTransferItem
+import com.example.settlr.data.model.activeMemberIds
 import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.payableGroups
 import com.example.settlr.data.model.resolveMemberName
@@ -19,7 +20,9 @@ import com.example.settlr.data.remote.isPending
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.ProfileRepository
+import com.example.settlr.data.repository.canSimplifyGroupDebts
 import com.example.settlr.data.repository.effectiveNetBalanceCents
+import com.example.settlr.data.repository.groupNetBalancesCents
 import com.example.settlr.data.repository.paidCents
 import com.example.settlr.data.repository.payableToCreditorsCents
 import com.example.settlr.data.repository.rawPairwiseTransfers
@@ -206,8 +209,22 @@ class SettlementsViewModel(
                         val groupSettled = groupAllSettlements
                             .filter { it.isCompleted }
 
-                        val simplification = if (group.simplifyDebts) {
-                            simplifyGroupDebts(groupExpenses, groupSettled)
+                        val groupNet = if (group.simplifyDebts) {
+                            groupNetBalancesCents(groupExpenses, groupSettled)
+                        } else {
+                            null
+                        }
+                        val activeMembers = group.activeMemberIds
+                        val effectiveSimplify = canSimplifyGroupDebts(
+                            expenses = groupExpenses,
+                            settlements = groupSettled,
+                            simplifyDebts = group.simplifyDebts,
+                            activeMemberIds = activeMembers,
+                            precomputedGroupNet = groupNet
+                        )
+                        val pausedForFormerMembers = group.simplifyDebts && !effectiveSimplify
+                        val simplification = if (effectiveSimplify) {
+                            simplifyGroupDebts(groupExpenses, groupSettled, precomputedGroupNet = groupNet)
                         } else {
                             null
                         }
@@ -240,6 +257,7 @@ class SettlementsViewModel(
                                 groupEmoji = group.emoji,
                                 currency = group.currency,
                                 simplifyDebtsEnabled = group.simplifyDebts,
+                                simplificationPausedForFormerMembers = pausedForFormerMembers,
                                 rawTransfersCount = rawTransfers.size,
                                 transfers = transferItems,
                                 savedVolumeCents = simplification?.savedVolumeCents ?: 0L
@@ -250,14 +268,14 @@ class SettlementsViewModel(
                             expenses = groupExpenses,
                             settlements = groupSettled,
                             currentUserId = currentUserId,
-                            simplifyDebts = group.simplifyDebts,
+                            simplifyDebts = effectiveSimplify,
                             precomputedSimplifiedTransfers = simplification?.transfers
                         )
                         val payableMap = payableToCreditorsCents(
                             expenses = groupExpenses,
                             allSettlements = groupAllSettlements,
                             currentUserId = currentUserId,
-                            simplifyDebts = group.simplifyDebts,
+                            simplifyDebts = effectiveSimplify,
                             precomputedOfficialNet = netMap
                         )
                         payableMap.forEach { (creditorId, payableCents) ->
@@ -422,7 +440,13 @@ class SettlementsViewModel(
             val expenses = expensesResult.getOrThrow()
             val allSettlements = settlementsResult.getOrThrow()
             val completed = allSettlements.filter { it.isCompleted }
-            val netMap = effectiveNetBalanceCents(expenses, completed, currentUserId, group.simplifyDebts)
+            val effectiveSimplify = canSimplifyGroupDebts(
+                expenses = expenses,
+                settlements = completed,
+                simplifyDebts = group.simplifyDebts,
+                activeMemberIds = group.activeMemberIds
+            )
+            val netMap = effectiveNetBalanceCents(expenses, completed, currentUserId, effectiveSimplify)
             val creditorIds = netMap.filterValues { it < 0L }.keys.toList()
             if (creditorIds.isEmpty()) {
                 onResult(GroupSettleUpLookup.NoDebts)
@@ -433,7 +457,7 @@ class SettlementsViewModel(
                 expenses = expenses,
                 allSettlements = allSettlements,
                 currentUserId = currentUserId,
-                simplifyDebts = group.simplifyDebts,
+                simplifyDebts = effectiveSimplify,
                 precomputedOfficialNet = netMap
             )
             val profilesMap = groupRepository.getUsersByIdsMap(creditorIds)

@@ -10,6 +10,7 @@ import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.ParticipantGroupStats
 import com.example.settlr.data.model.SimplifiedTransfer
 import com.example.settlr.data.model.SimplifiedTransferItem
+import com.example.settlr.data.model.activeMemberIds
 import com.example.settlr.data.model.decimalToCents
 import com.example.settlr.data.model.formatExpenseDate
 import com.example.settlr.data.model.formatMoney
@@ -100,7 +101,21 @@ fun GroupDashboardState.withExpenses(
         )
     }
 
-    val simplification = if (simplifyDebts) simplifyGroupDebts(expenses, settlements) else null
+    val groupNet = if (simplifyDebts) groupNetBalancesCents(expenses, settlements) else null
+    val activeMembers = activeMemberIds
+    val effectiveSimplify = canSimplifyGroupDebts(
+        expenses = expenses,
+        settlements = settlements,
+        simplifyDebts = simplifyDebts,
+        activeMemberIds = activeMembers,
+        precomputedGroupNet = groupNet
+    )
+    val pausedForFormerMembers = simplifyDebts && !effectiveSimplify
+    val simplification = if (effectiveSimplify) {
+        simplifyGroupDebts(expenses, settlements, precomputedGroupNet = groupNet)
+    } else {
+        null
+    }
     val rawTransfers = simplification?.rawTransfers ?: rawPairwiseTransfers(expenses, settlements)
     val effectiveTransfers = simplification?.transfers ?: rawTransfers
     val transferItems = effectiveTransfers.map { transfer ->
@@ -122,7 +137,7 @@ fun GroupDashboardState.withExpenses(
         expenses = expenses,
         settlements = settlements,
         currentUserId = currentUserId,
-        simplifyDebts = simplifyDebts,
+        simplifyDebts = effectiveSimplify,
         precomputedSimplifiedTransfers = simplification?.transfers
     )
 
@@ -133,6 +148,7 @@ fun GroupDashboardState.withExpenses(
         balances = memberBalances(memberNet, userNames, currency),
         expenses = items,
         settlements = settlementItems,
+        simplificationPausedForFormerMembers = pausedForFormerMembers,
         simplifiedTransfers = transferItems,
         rawTransfersCount = rawTransfers.size,
         savedVolumeCents = simplification?.savedVolumeCents ?: 0L
@@ -311,14 +327,35 @@ fun rawPairwiseTransfers(
 }
 
 /**
+ * Returns true when debt simplification can safely run for a group: [simplifyDebts] is enabled
+ * and every participant with a non-zero net balance is still in [activeMemberIds] (when provided).
+ * If a former member still has an unsettled balance, falls back to pairwise balances so
+ * simplification never redirects a debt between active members onto a former member whom
+ * `record_settlement` would reject.
+ */
+fun canSimplifyGroupDebts(
+    expenses: List<ExpenseDto>,
+    settlements: List<SettlementDto>,
+    simplifyDebts: Boolean,
+    activeMemberIds: Set<String> = emptySet(),
+    precomputedGroupNet: Map<String, Long>? = null
+): Boolean {
+    if (!simplifyDebts) return false
+    if (activeMemberIds.isEmpty()) return true
+    val net = precomputedGroupNet ?: groupNetBalancesCents(expenses, settlements)
+    return net.none { (userId, balance) -> balance != 0L && userId !in activeMemberIds }
+}
+
+/**
  * Simplifies all debts inside a group into the minimal list of transfers and compares with raw pairwise edges.
  */
 fun simplifyGroupDebts(
     expenses: List<ExpenseDto>,
-    settlements: List<SettlementDto>
+    settlements: List<SettlementDto>,
+    precomputedGroupNet: Map<String, Long>? = null
 ): GroupDebtSimplification {
     val raw = rawPairwiseTransfers(expenses, settlements)
-    val simplified = DebtSimplifier.simplify(groupNetBalancesCents(expenses, settlements))
+    val simplified = DebtSimplifier.simplify(precomputedGroupNet ?: groupNetBalancesCents(expenses, settlements))
     return GroupDebtSimplification(
         transfers = simplified,
         rawTransfers = raw,
@@ -330,7 +367,7 @@ fun simplifyGroupDebts(
 
 /**
  * Per-member balances for [currentUserId] inside a group: uses [DebtSimplifier] when [simplifyDebts]
- * is enabled, or direct pairwise [netBalanceCents] when disabled.
+ * is enabled (and no former member holds a non-zero balance), or direct pairwise [netBalanceCents] otherwise.
  * Keeps zero entries for direct peers who are now settled so group dashboards can show them as settled.
  */
 fun effectiveNetBalanceCents(
@@ -338,14 +375,25 @@ fun effectiveNetBalanceCents(
     settlements: List<SettlementDto>,
     currentUserId: String?,
     simplifyDebts: Boolean,
+    activeMemberIds: Set<String> = emptySet(),
     precomputedSimplifiedTransfers: List<SimplifiedTransfer>? = null
 ): Map<String, Long> {
     if (currentUserId == null) return emptyMap()
     val rawForUser = netBalanceCents(expenses, settlements, currentUserId)
-    if (!simplifyDebts) return rawForUser
+    val groupNet = if (simplifyDebts && precomputedSimplifiedTransfers == null) {
+        groupNetBalancesCents(expenses, settlements)
+    } else {
+        null
+    }
+    val effectiveSimplify = if (precomputedSimplifiedTransfers != null) {
+        simplifyDebts
+    } else {
+        canSimplifyGroupDebts(expenses, settlements, simplifyDebts, activeMemberIds, groupNet)
+    }
+    if (!effectiveSimplify) return rawForUser
 
     val simplified = precomputedSimplifiedTransfers
-        ?: DebtSimplifier.simplify(groupNetBalancesCents(expenses, settlements))
+        ?: DebtSimplifier.simplify(groupNet ?: groupNetBalancesCents(expenses, settlements))
     val projected = DebtSimplifier.balancesForUser(simplified, currentUserId)
     val merged = linkedMapOf<String, Long>()
     projected.forEach { (userId, cents) -> merged[userId] = cents }
@@ -370,12 +418,14 @@ fun payableToCreditorsCents(
     allSettlements: List<SettlementDto>,
     currentUserId: String?,
     simplifyDebts: Boolean,
+    activeMemberIds: Set<String> = emptySet(),
     precomputedOfficialNet: Map<String, Long>? = null
 ): Map<String, Long> {
     if (currentUserId == null) return emptyMap()
     val completed = allSettlements.filter { it.isCompleted }
+    val effectiveSimplify = canSimplifyGroupDebts(expenses, completed, simplifyDebts, activeMemberIds)
     val officialNet = precomputedOfficialNet
-        ?: effectiveNetBalanceCents(expenses, completed, currentUserId, simplifyDebts)
+        ?: effectiveNetBalanceCents(expenses, completed, currentUserId, effectiveSimplify)
     val officialCreditors = officialNet
         .filterValues { it < 0L }
         .mapValues { (_, cents) -> -cents }
@@ -388,7 +438,7 @@ fun payableToCreditorsCents(
 
     val settledAndMyPending = completed + myOutgoingPending.map { it.copy(status = "settled") }
 
-    if (!simplifyDebts) {
+    if (!effectiveSimplify) {
         return netBalanceCents(expenses, settledAndMyPending, currentUserId)
             .filterValues { it < 0L }
             .mapValues { (_, cents) -> -cents }

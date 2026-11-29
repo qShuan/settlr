@@ -271,7 +271,7 @@ internal fun OptimalSettlementPlanBottomSheet(
 
                         HorizontalDivider(color = DividerDark, thickness = 1.dp)
                     } else {
-                        val anyReduced = plans.any { it.simplifyDebtsEnabled && (it.savedTransfersCount > 0 || it.savedVolumeCents > 0L) }
+                        val anyReduced = plans.any { it.isSimplificationActive && (it.savedTransfersCount > 0 || it.savedVolumeCents > 0L) }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -327,18 +327,19 @@ internal fun OptimalSettlementPlanBottomSheet(
                                 )
                                 val badgeText = when {
                                     !plan.simplifyDebtsEnabled -> "Bez uproszczenia"
+                                    plan.simplificationPausedForFormerMembers -> "Tryb par (były członek)"
                                     plan.savedTransfersCount > 0 -> "z ${plan.rawTransfersCount} → ${plan.transfers.size}"
                                     else -> "Optymalny"
                                 }
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (plan.simplifyDebtsEnabled) AccentGreenContainer else SurfaceContainerHighest)
+                                        .background(if (plan.isSimplificationActive) AccentGreenContainer else SurfaceContainerHighest)
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         text = badgeText,
-                                        color = if (plan.simplifyDebtsEnabled) ElectricEmerald else OnSurfaceVariant,
+                                        color = if (plan.isSimplificationActive) ElectricEmerald else OnSurfaceVariant,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         softWrap = false
@@ -346,7 +347,7 @@ internal fun OptimalSettlementPlanBottomSheet(
                                 }
                             }
 
-                            if (plan.simplifyDebtsEnabled && plan.savedVolumeCents > 0L) {
+                            if (plan.isSimplificationActive && plan.savedVolumeCents > 0L) {
                                 Text(
                                     text = "Mniej zbędnych przepływów o ${formatMoney(plan.savedVolumeCents, plan.currency)}",
                                     color = OnSurfaceVariant,

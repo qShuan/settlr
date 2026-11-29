@@ -499,7 +499,7 @@ internal fun DebtOptimizationCard(
     currency: String,
     onOpenPlanClick: () -> Unit
 ) {
-    val enabledPlans = plans.filter { it.simplifyDebtsEnabled }
+    val enabledPlans = plans.filter { it.isSimplificationActive }
     val enabledRawCount = enabledPlans.sumOf { it.rawTransfersCount }
     val enabledSimplifiedCount = enabledPlans.sumOf { it.transfers.size }
     val savedCount = (enabledRawCount - enabledSimplifiedCount).coerceAtLeast(0)

@@ -83,6 +83,7 @@ import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.MemberBalanceItem
 import com.example.settlr.data.model.SimplifiedTransferItem
+import com.example.settlr.data.model.isSimplificationActive
 import com.example.settlr.data.model.savedTransfersCount
 import com.example.settlr.ui.components.SimplifiedTransferRow
 import com.example.settlr.ui.theme.SurfaceBase
@@ -322,7 +323,7 @@ fun GroupSectionWidget(
 
                 // List of member balances or group expenses
                 if (selectedTab == DashboardSubTab.BALANCES) {
-                    val showSimplifiedCard = state.simplifyDebts && state.simplifiedTransfers.isNotEmpty()
+                    val showSimplifiedCard = state.isSimplificationActive && state.simplifiedTransfers.isNotEmpty()
                     if (showSimplifiedCard) {
                         GroupSimplifiedTransfersCard(
                             transfers = state.simplifiedTransfers,
@@ -331,6 +332,21 @@ fun GroupSectionWidget(
                             savedVolumeCents = state.savedVolumeCents,
                             currency = state.currency
                         )
+                    } else if (state.simplificationPausedForFormerMembers) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SurfaceContainer)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "Upraszczanie długów zostało tymczasowo przełączone na widok par, ponieważ były członek grupy ma nierozliczone saldo.",
+                                color = OnSurfaceVariant,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
                     }
                     if (state.balances.isEmpty() && !showSimplifiedCard) {
                         Box(

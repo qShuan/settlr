@@ -95,6 +95,7 @@ import com.example.settlr.data.model.canAddParticipants
 import com.example.settlr.data.model.canManageGroup
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.inviteCode
+import com.example.settlr.data.model.isSimplificationActive
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.ui.components.GroupQrCodeDialog
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -801,7 +802,7 @@ fun GroupManagementScreen(
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
-                                val disablingChangesDebts = group.simplifyDebts && (
+                                val disablingChangesDebts = group.isSimplificationActive && (
                                     group.rawTransfersCount > group.simplifiedTransfers.size ||
                                         group.settlements.isNotEmpty()
                                     )
