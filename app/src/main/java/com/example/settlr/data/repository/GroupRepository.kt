@@ -113,8 +113,7 @@ class GroupRepository(
             // Fallback when supabase/simplify_debts.sql has not been applied yet on the backend
             if (!response.isSuccessful && simplifyDebts != null) {
                 val errBody = response.errorBody()?.string().orEmpty()
-                val missingSimplifyColumn = errBody.contains("simplify_debts", ignoreCase = true) ||
-                    errBody.contains("PGRST204")
+                val missingSimplifyColumn = errBody.contains("simplify_debts", ignoreCase = true)
                 if (missingSimplifyColumn) {
                     runCatching {
                         android.util.Log.w(
@@ -122,7 +121,7 @@ class GroupRepository(
                             "Missing groups.simplify_debts column in Supabase; run supabase/simplify_debts.sql: $errBody"
                         )
                     }
-                    // Never silently discard an explicit request to enable simplify_debts (non-default);
+                    // Never silently discard an explicit request to enable simplify_debts (non-default).
                     if (simplifyDebts) {
                         return Result.failure(
                             Exception("Nie udało się zmienić ustawienia upraszczania długów. Spróbuj ponownie później.")
