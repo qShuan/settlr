@@ -101,4 +101,26 @@ class GroupRepositoryUpdateTest {
         assertFalse(message.contains("sql", ignoreCase = true))
         assertFalse(message.contains("PGRST", ignoreCase = true))
     }
+
+    @Test
+    fun updateGroup_pgrst204ForAnotherColumn_doesNotTriggerSimplifyDebtsFallback() = runTest {
+        val api = FakeGroupApiService()
+        api.onUpdateGroup = { _, _ ->
+            jsonError(400, """{"code":"PGRST204","message":"Could not find the 'description' column of 'groups' in the schema cache"}""")
+        }
+        val repo = GroupRepository(api)
+
+        val result = repo.updateGroup(
+            groupId = "g1",
+            name = "🏔️ Tatry",
+            currency = "PLN",
+            description = "Wyjazd",
+            simplifyDebts = false
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(1, api.updateGroupRequests.size)
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        assertFalse(message.contains("upraszczania długów", ignoreCase = true))
+    }
 }

@@ -952,6 +952,49 @@ class SettlementsViewModelTest {
         assertEquals(-3000L, ready.creditors.single().payableGroups().single().amountCents)
     }
 
+    @Test
+    fun loadSettlements_silentWithoutRefresh_skipsUnlessForcedAfterSettingsChange() = runTest(dispatcher) {
+        var simplifyEnabled = false
+        groupApi.groups = {
+            Response.success(
+                listOf(groupDto("g1", name = "🏔️ Ekipa", currency = "PLN", memberIds = listOf("me", "u1"), simplifyDebts = simplifyEnabled))
+            )
+        }
+        expenseApi.getResult = {
+            Response.success(listOf(expense("e1", "g1", paidBy = "u1", "me" to "30.00")))
+        }
+
+        // First load starts with simplifyDebts = false and pauses waiting for expenses
+        val gate = CompletableDeferred<Unit>()
+        expenseApi.getGate = gate
+        viewModel.loadSettlements(silent = true, showRefreshing = false)
+        runCurrent()
+
+        // Backend now has simplifyDebts = true
+        simplifyEnabled = true
+
+        // Without force = true, a silent non-refresh call while a load is active is ignored
+        viewModel.loadSettlements(silent = true, showRefreshing = false)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.simplifiedPlans.single().simplifyDebtsEnabled)
+
+        // Start another slow load with stale simplifyDebts = false, then force reload after saving true
+        simplifyEnabled = false
+        val secondGate = CompletableDeferred<Unit>()
+        expenseApi.getGate = secondGate
+        viewModel.loadSettlements(silent = true, showRefreshing = false)
+        runCurrent()
+
+        simplifyEnabled = true
+        expenseApi.getGate = null
+        viewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.simplifiedPlans.single().simplifyDebtsEnabled)
+        assertNull(viewModel.uiState.value.errorMessage)
+    }
+
     private fun expense(id: String, groupId: String, paidBy: String, vararg shares: Pair<String, String>): ExpenseDto {
         val splits = shares.map { (userId, amount) -> ExpenseSplitDto(expenseId = id, userId = userId, shareAmount = BigDecimal(amount)) }
         return ExpenseDto(

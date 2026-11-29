@@ -281,6 +281,30 @@ class DebtSimplifierTest {
         assertEquals(10000L, result.rawTotalVolumeCents)
         assertEquals(7000L, result.simplifiedTotalVolumeCents)
         assertEquals(3000L, result.savedVolumeCents)
+
+        val names = mapOf("u1" to "Ania", "u2" to "Bartek")
+        val today = epochDayOf(2026, 11, 29)
+        val dashboard = GroupDashboardState(
+            id = "g1",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("me", "u1", "u2")
+        ).withExpenses(expenses, "me", names, today)
+        assertEquals(0, dashboard.savedTransfersCount)
+        assertTrue(dashboard.simplificationChangesTransfers)
+
+        val unchanged = GroupDashboardState(
+            id = "g2",
+            currency = "PLN",
+            simplifyDebts = true,
+            memberUserIds = listOf("me", "u1")
+        ).withExpenses(
+            listOf(expense("e3", paidBy = "u1", amount = "50.00", splits = mapOf("me" to "50.00"))),
+            "me",
+            names,
+            today
+        )
+        assertFalse(unchanged.simplificationChangesTransfers)
     }
 
     @Test
