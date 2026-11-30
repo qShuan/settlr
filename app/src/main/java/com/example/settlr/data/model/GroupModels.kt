@@ -166,6 +166,7 @@ data class GroupExpenseItem(
     val amount: String,
     val date: String,
     val category: String = "Inne",
+    /** When the expense happened: the add timestamp, or just the chosen day when it was back-dated. */
     val createdAt: String? = null,
     val isPaidByUser: Boolean = false,
     val userNetCents: Long? = null,
@@ -183,7 +184,9 @@ data class GroupExpenseItem(
     val paidById: String? = null,
     /** Who added the expense; they (and group owners) may edit or delete it. */
     val createdBy: String? = null,
-    val amountCents: Long = 0L
+    val amountCents: Long = 0L,
+    /** Calendar day the expense happened ("yyyy-MM-dd"), set in the form; null for old rows. */
+    val expenseDate: String? = null
 )
 
 /**

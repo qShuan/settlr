@@ -737,9 +737,7 @@ fun MainScreen(
                                             }
                                         },
                                         onSettleUpClick = { group ->
-                                            if (!group.canAddExpenses) {
-                                                Toast.makeText(context, "Rola obserwatora nie pozwala na rozliczanie", Toast.LENGTH_SHORT).show()
-                                            } else if (!isResolvingSettleUp) {
+                                            if (!isResolvingSettleUp) {
                                                 isResolvingSettleUp = true
                                                 settlementsViewModel.resolvePayableCreditorsForGroup(group) { lookup ->
                                                     isResolvingSettleUp = false

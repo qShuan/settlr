@@ -7,6 +7,9 @@ import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.canManageExpense
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.epochDayOf
+import com.example.settlr.data.model.isoDateOfEpochDay
 import com.example.settlr.data.model.isCurrencyLocked
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -160,5 +164,49 @@ class AddExpenseEditModeTest {
     fun currencyLocked_onceGroupHasExpenses() {
         assertFalse(group.isCurrencyLocked)
         assertTrue(group.copy(expenses = listOf(percentExpense)).isCurrencyLocked)
+    }
+
+    @Test
+    fun startEdit_keepsStoredDate_andSendsItOnlyWhenChanged() = runTest(dispatcher) {
+        val backDated = percentExpense.copy(expenseDate = "2026-11-02", createdAt = "2026-11-02")
+        viewModel.startEdit(group, backDated)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(epochDayOf(2026, 11, 2), state.expenseEpochDay)
+
+        viewModel.submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(expenseApi.updateRequests.last().expenseDate)
+
+        viewModel.startEdit(group, backDated)
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onExpenseDateChange(epochDayOf(2026, 10, 30))
+        viewModel.submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("2026-10-30", expenseApi.updateRequests.last().expenseDate)
+    }
+
+    @Test
+    fun newExpense_sendsDateOnlyWhenNotToday_andIgnoresFutureDays() = runTest(dispatcher) {
+        val today = currentEpochDay()
+        viewModel.start(group)
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onTitleChange("Bilety")
+        viewModel.onAmountChange("40")
+
+        viewModel.onExpenseDateChange(today + 1)
+        assertEquals(today, state.expenseEpochDay)
+
+        viewModel.submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(expenseApi.createRequests.last().expenseDate)
+
+        viewModel.start(group)
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onTitleChange("Bilety")
+        viewModel.onAmountChange("40")
+        viewModel.onExpenseDateChange(today - 3)
+        viewModel.submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(isoDateOfEpochDay(today - 3), expenseApi.createRequests.last().expenseDate)
     }
 }

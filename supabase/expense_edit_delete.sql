@@ -5,7 +5,7 @@
 -- validated copy, moves the copy's splits/payers onto the original row, updates
 -- the original columns and drops the copy, all in one transaction. The expense
 -- keeps its id, created_by and created_at; the group and currency never change.
--- Requires supabase/advanced_split_rules.sql (11-argument create_expense) and
+-- Requires supabase/advanced_split_rules.sql (create_expense with p_expense_date) and
 -- public.is_group_owner from supabase/simplify_debts.sql.
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
@@ -47,7 +47,9 @@ $$;
 revoke execute on function public.delete_expense(uuid) from public, anon;
 grant execute on function public.delete_expense(uuid) to authenticated;
 
--- 3. Update (same arguments as create_expense, minus group and currency)
+-- 3. Update (same arguments as create_expense, minus group and currency).
+--    p_expense_date null keeps the stored date. The version without it is dropped.
+drop function if exists public.update_expense(uuid, text, numeric, uuid, text, jsonb, text, text, jsonb, jsonb);
 create or replace function public.update_expense(
   p_expense_id uuid,
   p_title text,
@@ -58,7 +60,8 @@ create or replace function public.update_expense(
   p_description text default '',
   p_category text default 'Inne',
   p_payers jsonb default null,
-  p_items jsonb default null
+  p_items jsonb default null,
+  p_expense_date date default null
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
@@ -82,7 +85,8 @@ begin
   -- Validates everything exactly like a new expense in the same group and currency
   v_copy_id := public.create_expense(
     v_original.group_id, p_title, p_amount, v_original.currency, p_paid_by,
-    p_split_method, p_splits, p_description, p_category, p_payers, p_items
+    p_split_method, p_splits, p_description, p_category, p_payers, p_items,
+    coalesce(p_expense_date, v_original.expense_date)
   );
   select * into v_copy from public.expenses where id = v_copy_id;
 
@@ -98,15 +102,16 @@ begin
       paid_by = v_copy.paid_by,
       split_method = v_copy.split_method,
       category = v_copy.category,
-      items = v_copy.items
+      items = v_copy.items,
+      expense_date = v_copy.expense_date
   where id = p_expense_id;
 
   delete from public.expenses where id = v_copy_id;
   return p_expense_id;
 end;
 $$;
-revoke execute on function public.update_expense(uuid, text, numeric, uuid, text, jsonb, text, text, jsonb, jsonb) from public, anon;
-grant execute on function public.update_expense(uuid, text, numeric, uuid, text, jsonb, text, text, jsonb, jsonb) to authenticated;
+revoke execute on function public.update_expense(uuid, text, numeric, uuid, text, jsonb, text, text, jsonb, jsonb, date) from public, anon;
+grant execute on function public.update_expense(uuid, text, numeric, uuid, text, jsonb, text, text, jsonb, jsonb, date) to authenticated;
 
 -- 4. Let PostgREST pick up the new functions immediately
 notify pgrst, 'reload schema';

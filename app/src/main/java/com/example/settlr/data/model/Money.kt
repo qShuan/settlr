@@ -58,6 +58,37 @@ fun epochDayOf(year: Int, month: Int, day: Int): Long {
     return era * 146097 + dayOfEra - 719468
 }
 
+/**
+ * Converts an epoch day (days since 1970-01-01) back into (year, month 1..12, day 1..31) without java.time (minSdk 24).
+ */
+fun civilDateFromEpochDay(epochDay: Long): Triple<Int, Int, Int> {
+    val z = epochDay + 719468L
+    val era = Math.floorDiv(z, 146097L)
+    val doe = z - era * 146097L
+    val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+    val y = yoe + era * 400L
+    val doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+    val mp = (5L * doy + 2L) / 153L
+    val d = (doy - (153L * mp + 2L) / 5L + 1L).toInt()
+    val m = (mp + if (mp < 10L) 3L else -9L).toInt()
+    val year = (y + if (m <= 2) 1L else 0L).toInt()
+    return Triple(year, m, d)
+}
+
+/** "yyyy-MM-dd" for [epochDay], the format of SQL `date` values. */
+fun isoDateOfEpochDay(epochDay: Long): String {
+    val (year, month, day) = civilDateFromEpochDay(epochDay)
+    return "%04d-%02d-%02d".format(java.util.Locale.US, year, month, day)
+}
+
+/** Epoch day of an ISO date or timestamp ("2026-11-20", "2026-11-20T10:00:00Z"); null when invalid. */
+fun epochDayOfIsoDate(value: String?): Long? {
+    val match = value?.let { ISO_DATE_PREFIX.find(it) } ?: return null
+    val (y, m, d) = match.destructured
+    if (m.toInt() !in 1..12 || d.toInt() !in 1..31) return null
+    return epochDayOf(y.toInt(), m.toInt(), d.toInt())
+}
+
 /** Today's epoch day in the device time zone. */
 fun currentEpochDay(nowMillis: Long = System.currentTimeMillis()): Long {
     val offset = TimeZone.getDefault().getOffset(nowMillis)

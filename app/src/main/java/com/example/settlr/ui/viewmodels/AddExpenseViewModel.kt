@@ -2,6 +2,9 @@ package com.example.settlr.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.epochDayOfIsoDate
+import com.example.settlr.data.model.isoDateOfEpochDay
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
 import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.ExpenseItem
@@ -83,6 +86,10 @@ data class AddExpenseUiState(
     val isSaving: Boolean = false,
     /** Id of the expense being edited; null when adding a new one. */
     val editingExpenseId: String? = null,
+    /** Day the expense happened (epoch day, device time zone); today unless the user picks another. */
+    val expenseEpochDay: Long = currentEpochDay(),
+    /** Edit mode: the expense's stored day, so an unchanged date is not sent again. */
+    val originalExpenseEpochDay: Long? = null,
     val errorMessage: String? = null,
     /** One-shot event: the expense was saved. Reset with [AddExpenseViewModel.consumeSaved]. */
     val isSaved: Boolean = false
@@ -198,9 +205,12 @@ class AddExpenseViewModel(
                 )
             }
             val missing = expense.shares.count { it.userId !in members.map { m -> m.userId } }
+            val expenseDay = epochDayOfIsoDate(expense.expenseDate ?: expense.createdAt) ?: currentEpochDay()
             updateForm { state ->
                 state.copy(
                     isLoadingMembers = false,
+                    expenseEpochDay = expenseDay,
+                    originalExpenseEpochDay = expenseDay,
                     title = expense.title,
                     amountText = centsToInput(expense.amountCents),
                     description = expense.description,
@@ -226,6 +236,12 @@ class AddExpenseViewModel(
     fun onAmountChange(value: String) = updateForm { it.copy(amountText = value) }
 
     fun onDescriptionChange(value: String) = updateForm { it.copy(description = value) }
+
+    /** Sets the day the expense happened; future days are ignored (the picker doesn't offer them). */
+    fun onExpenseDateChange(epochDay: Long) {
+        if (epochDay > currentEpochDay()) return
+        updateForm { it.copy(expenseEpochDay = epochDay) }
+    }
 
     fun onCategorySelected(category: String) {
         if (category in EXPENSE_CATEGORIES) updateForm { it.copy(category = category) }
@@ -325,7 +341,10 @@ class AddExpenseViewModel(
             splitMethod = state.splitMethod,
             shares = state.preview,
             payers = payers,
-            items = if (state.splitMethod == SplitMethod.ITEMIZED) parseItems(state).getOrNull().orEmpty() else emptyList()
+            items = if (state.splitMethod == SplitMethod.ITEMIZED) parseItems(state).getOrNull().orEmpty() else emptyList(),
+            // Only a date that differs from the default (today / the stored one) is sent
+            expenseDate = isoDateOfEpochDay(state.expenseEpochDay)
+                .takeIf { state.expenseEpochDay != (state.originalExpenseEpochDay ?: currentEpochDay()) }
         )
         val ruleToSave = if (state.saveAsGroupDefault) state.toGroupRule() else null
 

@@ -46,6 +46,15 @@ alter table public.expenses
 alter table public.expense_splits
   add column if not exists share_adjustment numeric;
 
+-- Day the expense happened (can be earlier than created_at, e.g. added after a trip).
+-- Existing rows get the day they were added.
+alter table public.expenses
+  add column if not exists expense_date date;
+update public.expenses set expense_date = created_at::date where expense_date is null;
+alter table public.expenses
+  alter column expense_date set default current_date,
+  alter column expense_date set not null;
+
 -- 3. Default split per group
 create table if not exists public.group_split_rules (
   group_id uuid primary key references public.groups(id) on delete cascade,
@@ -73,9 +82,10 @@ on public.group_split_rules for update to authenticated
 using (public.is_member_of_group(group_id))
 with check (public.is_member_of_group(group_id));
 
--- 4. create_expense with payers and items. The old signature is dropped so PostgREST
---    does not see two overloads.
+-- 4. create_expense with payers, items and the expense date. Older signatures are dropped so
+--    PostgREST does not see two overloads.
 drop function if exists public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text);
+drop function if exists public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb);
 
 create or replace function public.create_expense(
   p_group_id uuid,
@@ -88,7 +98,8 @@ create or replace function public.create_expense(
   p_description text default '',
   p_category text default 'Inne',
   p_payers jsonb default null,
-  p_items jsonb default null
+  p_items jsonb default null,
+  p_expense_date date default null
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
@@ -127,6 +138,11 @@ begin
 
   if p_amount is null or p_amount <= 0 or round(p_amount, 2) <> p_amount then
     raise exception 'Kwota musi być większa od zera i mieć najwyżej 2 miejsca po przecinku';
+  end if;
+
+  -- One day of slack: the user's "today" can be ahead of the server's (UTC)
+  if p_expense_date is not null and p_expense_date > current_date + 1 then
+    raise exception 'Data wydatku nie może być z przyszłości';
   end if;
 
   if p_currency not in ('PLN', 'USD', 'EUR') then
@@ -228,10 +244,11 @@ begin
     raise exception 'Pozycje są dozwolone tylko przy podziale na pozycje';
   end if;
 
-  insert into public.expenses (group_id, paid_by, created_by, title, description, amount, currency, split_method, category, items)
+  insert into public.expenses (group_id, paid_by, created_by, title, description, amount, currency, split_method, category, items, expense_date)
   values (
     p_group_id, p_paid_by, v_user_id, trim(p_title), coalesce(trim(p_description), ''),
-    p_amount, p_currency, p_split_method, coalesce(nullif(trim(p_category), ''), 'Inne'), p_items
+    p_amount, p_currency, p_split_method, coalesce(nullif(trim(p_category), ''), 'Inne'), p_items,
+    coalesce(p_expense_date, current_date)
   )
   returning id into v_expense_id;
 
@@ -250,8 +267,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb) from public, anon;
-grant execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb) to authenticated;
+revoke execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb, date) from public, anon;
+grant execute on function public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb, date) to authenticated;
 
 -- 5. Let PostgREST pick up the new tables, columns and function immediately
 notify pgrst, 'reload schema';

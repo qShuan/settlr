@@ -302,7 +302,7 @@ fun GroupManagementScreen(
             if (!group.canManageGroup) {
                 item {
                     val roleInfoText = if (group.currentUserRole.equals("viewer", ignoreCase = true)) {
-                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
+                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki oraz spłacać swoje długi. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
                     } else {
                         "Twoja rola: Pełny uczestnik — możesz dodawać wydatki i zapraszać osoby. Edycja ustawień, zmiana ról i usunięcie grupy wymagają roli Administratora."
                     }

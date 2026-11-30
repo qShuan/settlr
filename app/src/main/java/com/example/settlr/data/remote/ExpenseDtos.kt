@@ -20,7 +20,9 @@ data class CreateExpenseRpcRequest(
     /** Every payer with the amount they paid; null when [paidBy] paid everything. */
     @SerializedName("p_payers") val payers: List<CreateExpensePayerParam>? = null,
     /** Receipt positions of an itemized split; null for other methods. */
-    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null
+    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null,
+    /** "yyyy-MM-dd" when the expense happened; null means today (omitted from the JSON). */
+    @SerializedName("p_expense_date") val expenseDate: String? = null
 )
 
 /**
@@ -37,7 +39,9 @@ data class UpdateExpenseRpcRequest(
     @SerializedName("p_category") val category: String,
     @SerializedName("p_splits") val splits: List<CreateExpenseSplitParam>,
     @SerializedName("p_payers") val payers: List<CreateExpensePayerParam>? = null,
-    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null
+    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null,
+    /** New "yyyy-MM-dd" date of the expense; null keeps the current one. */
+    @SerializedName("p_expense_date") val expenseDate: String? = null
 )
 
 /** Body of RPC POST /rest/v1/rpc/delete_expense. */
@@ -110,6 +114,8 @@ data class ExpenseDto(
     val category: String? = null,
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
+    /** Calendar day the expense happened ("yyyy-MM-dd"); can be earlier than [createdAt]. */
+    @SerializedName("expense_date") val expenseDate: String? = null,
     @SerializedName("expense_splits") val splits: List<ExpenseSplitDto>? = null,
     @SerializedName("expense_payers") val payers: List<ExpensePayerDto>? = null,
     val items: List<ExpenseItemDto>? = null

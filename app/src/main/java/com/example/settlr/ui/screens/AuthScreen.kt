@@ -62,7 +62,6 @@ import com.example.settlr.ui.components.InputField
 import com.example.settlr.ui.components.PasswordResetSheet
 import com.example.settlr.ui.components.LogoBadge
 import com.example.settlr.ui.components.PrimaryButton
-import com.example.settlr.ui.components.SecurityBanner
 import com.example.settlr.ui.components.SegmentedTab
 import com.example.settlr.ui.theme.AppTheme
 import com.example.settlr.ui.theme.SurfaceBase
@@ -129,12 +128,11 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Supabase connection status indicator
-            if (uiState.isServerConnected != null) {
-                val isConnected = uiState.isServerConnected == true
-                val statusText = if (isConnected) "Supabase REST API: Połączono" else "Supabase: Brak połączenia"
-                val pillBg = if (isConnected) AccentGreenContainer else BadgeRedBg
-                val pillBorder = if (isConnected) ElectricEmerald else ExpenseRed
+            // Shown only when the server can't be reached, so a failed login has a visible reason
+            if (uiState.isServerConnected == false) {
+                val statusText = "Brak połączenia z serwerem. Sprawdź internet."
+                val pillBg = BadgeRedBg
+                val pillBorder = ExpenseRed
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -293,11 +291,6 @@ fun AuthScreen(
                     }
                 }
             )
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // 9. Information banner
-            SecurityBanner()
 
             Spacer(modifier = Modifier.height(16.dp))
         }

@@ -66,59 +66,6 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun SettlrApp() {
     val context = LocalContext.current
-    val startupPermissionsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            results[Manifest.permission.POST_NOTIFICATIONS] == true
-        ) {
-            NotificationHelper.ensureChannel(context)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        val prefs = context.getSharedPreferences("app_startup_prefs", Context.MODE_PRIVATE)
-        val permissionsToRequest = mutableListOf<String>()
-
-        val contactsPrompted = prefs.getBoolean("contacts_permission_prompted", false)
-        val hasContactsPermission = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_CONTACTS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!contactsPrompted && !hasContactsPermission) {
-            permissionsToRequest.add(Manifest.permission.READ_CONTACTS)
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val notificationsPrompted = prefs.getBoolean("notifications_permission_prompted", false)
-            val hasNotificationsPermission = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!notificationsPrompted && !hasNotificationsPermission) {
-                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        if (permissionsToRequest.isNotEmpty()) {
-            prefs.edit().apply {
-                if (Manifest.permission.READ_CONTACTS in permissionsToRequest) {
-                    putBoolean("contacts_permission_prompted", true)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    Manifest.permission.POST_NOTIFICATIONS in permissionsToRequest
-                ) {
-                    putBoolean("notifications_permission_prompted", true)
-                }
-            }.apply()
-            try {
-                startupPermissionsLauncher.launch(permissionsToRequest.toTypedArray())
-            } catch (_: Exception) {
-                // Ignored if system permission dialog is unavailable on the device
-            }
-        }
-    }
-
     val viewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.provideFactory(context.applicationContext)
     )
@@ -138,6 +85,29 @@ fun SettlrApp() {
 
     // The login screen shows errors itself; signed-in users only see a broken reset link this way
     val isLoggedIn = uiState.authenticatedUser != null
+
+    // Notifications are asked for once, after signing in, when they make sense. Contacts are asked
+    // for only when the user picks someone from contacts (AddParticipantScreen).
+    val notificationsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) NotificationHelper.ensureChannel(context)
+    }
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("app_startup_prefs", Context.MODE_PRIVATE)
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission || prefs.getBoolean("notifications_permission_prompted", false)) return@LaunchedEffect
+        prefs.edit().putBoolean("notifications_permission_prompted", true).apply()
+        try {
+            notificationsPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } catch (_: Exception) {
+            // Ignored if the system permission dialog is unavailable on the device
+        }
+    }
     LaunchedEffect(uiState.errorMessage, isLoggedIn) {
         val message = uiState.errorMessage
         if (isLoggedIn && message != null) {

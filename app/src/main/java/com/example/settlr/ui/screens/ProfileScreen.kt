@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
@@ -89,7 +88,6 @@ import com.example.settlr.ui.components.EditAccountNameBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
 import com.example.settlr.ui.theme.ElectricEmerald
-import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.SurfaceContainer
@@ -354,7 +352,7 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Display name + verified checkmark
+                    // Display name
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -367,40 +365,6 @@ fun ProfileScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Zweryfikowany",
-                            tint = ElectricEmerald,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Verified status pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreenContainer)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(ElectricEmerald)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "KONTO ZWERYFIKOWANE",
-                                color = ElectricEmerald,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))

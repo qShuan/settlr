@@ -34,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ internal fun CreditorPersonCard(
     onSettleClick: () -> Unit,
     onApproveSettlement: (String) -> Unit,
     onRejectSettlement: (String) -> Unit,
+    onCancelSettlement: (String) -> Unit,
     groupsById: Map<String, GroupDashboardState> = emptyMap()
 ) {
     Card(
@@ -174,12 +176,7 @@ internal fun CreditorPersonCard(
                 outgoingPendingCents == 0L &&
                 person.groupBreakdowns.any { it.amountCents < 0L }
             if (outgoingPendingCents > 0L) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
-                    color = OnSurfaceVariant,
-                    fontSize = 12.sp
-                )
+                OutgoingPendingNotices(person, processingSettlementIds, onCancelSettlement)
             } else if (coveredByOtherGroupPending) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -344,7 +341,8 @@ internal fun DebtorPersonCard(
     onToggleExpand: () -> Unit,
     onRemindClick: () -> Unit,
     onApproveSettlement: (String) -> Unit,
-    onRejectSettlement: (String) -> Unit
+    onRejectSettlement: (String) -> Unit,
+    onCancelSettlement: (String) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -457,15 +455,7 @@ internal fun DebtorPersonCard(
             )
 
             // Outgoing payments the user sent to this person (e.g. from another group) remain visible
-            val outgoingPendingCents = person.outgoingPendingCents
-            if (outgoingPendingCents > 0L) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Czeka na zatwierdzenie przez ${person.name}: ${formatMoney(outgoingPendingCents, person.currency)}",
-                    color = OnSurfaceVariant,
-                    fontSize = 12.sp
-                )
-            }
+            OutgoingPendingNotices(person, processingSettlementIds, onCancelSettlement)
 
             // Expandable section with groups breakdown
             AnimatedVisibility(
@@ -691,6 +681,40 @@ private fun PendingApprovalBanners(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Payments the current user sent to this person that still wait for approval. They don't change the
+ * balance yet, so the user can withdraw one (e.g. a wrong amount) instead of waiting for a rejection.
+ */
+@Composable
+private fun OutgoingPendingNotices(
+    person: SettlementPersonItem,
+    processingSettlementIds: Set<String>,
+    onCancelSettlement: (String) -> Unit
+) {
+    person.outgoingPendingSettlements.forEach { pending ->
+        val pendingCurrency = pending.currency ?: person.currency
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Czeka na zatwierdzenie przez ${person.name}: " +
+                    formatMoney(decimalToCents(pending.amount), pendingCurrency),
+                color = OnSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = { onCancelSettlement(pending.id) },
+                enabled = !processingSettlementIds.contains(pending.id)
+            ) {
+                Text("Wycofaj", color = ExpenseRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

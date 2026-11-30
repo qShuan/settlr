@@ -241,7 +241,12 @@ data class NewExpense(
     val splitMethod: SplitMethod,
     val shares: List<ExpenseShare>,
     val payers: List<PayerShare> = emptyList(),
-    val items: List<ExpenseItem> = emptyList()
+    val items: List<ExpenseItem> = emptyList(),
+    /**
+     * "yyyy-MM-dd" when the expense happened. Null leaves it to the server: today for a new
+     * expense, unchanged when editing (so the app works before supabase/expense_date.sql is run).
+     */
+    val expenseDate: String? = null
 )
 
 /**

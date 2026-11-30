@@ -293,7 +293,8 @@ private fun NewExpense.toRpcRequest() = CreateExpenseRpcRequest(
         )
     },
     payers = payers.takeIf { it.isNotEmpty() }?.map { CreateExpensePayerParam(it.userId, centsToDecimal(it.amountCents)) },
-    items = items.takeIf { it.isNotEmpty() }?.map { CreateExpenseItemParam(it.name, centsToDecimal(it.amountCents), it.userIds) }
+    items = items.takeIf { it.isNotEmpty() }?.map { CreateExpenseItemParam(it.name, centsToDecimal(it.amountCents), it.userIds) },
+    expenseDate = expenseDate
 )
 
 private fun NewExpense.toUpdateRpcRequest(expenseId: String) = toRpcRequest().let {
@@ -307,6 +308,7 @@ private fun NewExpense.toUpdateRpcRequest(expenseId: String) = toRpcRequest().le
         category = it.category,
         splits = it.splits,
         payers = it.payers,
-        items = it.items
+        items = it.items,
+        expenseDate = it.expenseDate
     )
 }

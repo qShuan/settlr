@@ -336,6 +336,7 @@ internal fun TotalBalanceHeroCard(
 @Composable
 internal fun QuickActionsSection(
     totalSimplifiedTransfersCount: Int,
+    payableTransfersCount: Int,
     onOptimalSettleClick: () -> Unit,
     onRemindAllClick: () -> Unit
 ) {
@@ -352,13 +353,15 @@ internal fun QuickActionsSection(
             letterSpacing = 0.8.sp
         )
 
-        // Settle optimally button
-        val hasTransfers = totalSimplifiedTransfersCount > 0
+        // Settle optimally button: highlighted only while the user still has a transfer to make
+        // (a payment waiting for approval or other members' transfers only open the plan)
+        val canPayAny = payableTransfersCount > 0
+        val contentColor = if (canPayAny) DarkButtonText else OnSurface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (hasTransfers) ElectricEmerald else ElectricEmerald.copy(alpha = 0.35f))
+                .background(if (canPayAny) ElectricEmerald else SurfaceContainerHighest)
                 .clickable(onClick = onOptimalSettleClick)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
         ) {
@@ -374,13 +377,13 @@ internal fun QuickActionsSection(
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = null,
-                        tint = DarkButtonText,
+                        tint = contentColor,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Ureguluj wszystko optymalnie",
-                        color = DarkButtonText,
+                        text = if (canPayAny) "Ureguluj wszystko optymalnie" else "Plan spłat",
+                        color = contentColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -388,10 +391,10 @@ internal fun QuickActionsSection(
                     )
                 }
 
-                val pillText = if (hasTransfers) {
-                    formatTransfersLabel(totalSimplifiedTransfersCount)
-                } else {
-                    "Rozliczone"
+                val pillText = when {
+                    canPayAny -> formatTransfersLabel(payableTransfersCount)
+                    totalSimplifiedTransfersCount > 0 -> formatTransfersLabel(totalSimplifiedTransfersCount)
+                    else -> "Rozliczone"
                 }
                 Box(
                     modifier = Modifier

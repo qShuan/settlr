@@ -1,5 +1,15 @@
 package com.example.settlr.ui.screens
 
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.formatExpenseDate
+import com.example.settlr.data.model.isoDateOfEpochDay
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -90,6 +101,7 @@ import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.MintText
+import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.SurfaceBase
@@ -123,6 +135,7 @@ data class AddExpenseActions(
     val onTitleChange: (String) -> Unit = {},
     val onAmountChange: (String) -> Unit = {},
     val onDescriptionChange: (String) -> Unit = {},
+    val onExpenseDateChange: (epochDay: Long) -> Unit = {},
     val onCategorySelected: (String) -> Unit = {},
     val onPayerSelected: (String) -> Unit = {},
     val onMultiplePayersToggled: () -> Unit = {},
@@ -195,6 +208,7 @@ fun AddExpenseRoute(
             onTitleChange = viewModel::onTitleChange,
             onAmountChange = viewModel::onAmountChange,
             onDescriptionChange = viewModel::onDescriptionChange,
+            onExpenseDateChange = viewModel::onExpenseDateChange,
             onCategorySelected = viewModel::onCategorySelected,
             onPayerSelected = viewModel::onPayerSelected,
             onMultiplePayersToggled = viewModel::onMultiplePayersToggled,
@@ -260,8 +274,10 @@ fun AddExpenseScreen(
                 isEnabled = state.canSubmit,
                 title = if (state.editingExpenseId != null) "Zapisz zmiany" else "Zatwierdź wydatek",
                 onClick = actions.onSubmit,
+                // edge-to-edge: adjustResize alone doesn't move the bar, so lift it above the keyboard
                 modifier = Modifier
                     .navigationBarsPadding()
+                    .imePadding()
                     .adaptiveContentWidth(MaxFormWidth)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
@@ -286,6 +302,9 @@ fun AddExpenseScreen(
                 onCategorySelected = actions.onCategorySelected
             )
         }
+        val dateCard: @Composable () -> Unit = {
+            DateCard(epochDay = state.expenseEpochDay, onDateChange = actions.onExpenseDateChange)
+        }
         val payerCard: @Composable () -> Unit = { PayerCard(state = state, currency = currency, actions = actions) }
         val splitCard: @Composable () -> Unit = {
             SplitCard(state = state, currency = currency, amountCents = amountCents, actions = actions)
@@ -303,7 +322,7 @@ fun AddExpenseScreen(
                     .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                FormPane(Modifier.weight(1f), listOf(groupLabel, amountCard, titleCard, payerCard, noteCard))
+                FormPane(Modifier.weight(1f), listOf(groupLabel, amountCard, titleCard, dateCard, payerCard, noteCard))
                 FormPane(Modifier.weight(1f), listOf(splitCard))
             }
         } else {
@@ -312,7 +331,7 @@ fun AddExpenseScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .adaptiveContentWidth(MaxFormWidth),
-                sections = listOf(groupLabel, amountCard, titleCard, payerCard, splitCard, noteCard)
+                sections = listOf(groupLabel, amountCard, titleCard, dateCard, payerCard, splitCard, noteCard)
             )
         }
     }
@@ -999,6 +1018,83 @@ private fun ErrorText(text: String) {
 private fun HintText(text: String) {
     Text(text, color = OnSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
 }
+
+/** Day the expense happened; a past day can be chosen for expenses added later (e.g. after a trip). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateCard(epochDay: Long, onDateChange: (Long) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
+    val today = currentEpochDay()
+    val fullDate = formatEpochDayShort(epochDay)
+    val relative = formatExpenseDate(isoDateOfEpochDay(epochDay), today)
+    SectionCard(verticalSpacing = 8.dp) {
+        SectionLabel("DATA")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceContainerHigh)
+                .clickable(role = Role.Button, onClickLabel = "Zmień datę") { showPicker = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = if (relative == fullDate) fullDate else "$relative · $fullDate",
+                color = OnSurface,
+                fontSize = 16.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text("Zmień", color = MintText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = epochDay * MILLIS_PER_DAY,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= today
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            colors = DatePickerDefaults.colors(containerColor = SurfaceContainer),
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { onDateChange(Math.floorDiv(it, MILLIS_PER_DAY)) }
+                    showPicker = false
+                }) { Text("Wybierz", color = MintText, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Anuluj", color = OnSurfaceVariant) }
+            }
+        ) {
+            DatePicker(
+                state = pickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = SurfaceContainer,
+                    titleContentColor = OnSurfaceVariant,
+                    headlineContentColor = OnSurface,
+                    weekdayContentColor = OnSurfaceVariant,
+                    subheadContentColor = OnSurfaceVariant,
+                    navigationContentColor = OnSurface,
+                    yearContentColor = OnSurface,
+                    currentYearContentColor = MintText,
+                    selectedYearContentColor = DarkButtonText,
+                    selectedYearContainerColor = MintText,
+                    dayContentColor = OnSurface,
+                    disabledDayContentColor = OnSurfaceVariant.copy(alpha = 0.4f),
+                    selectedDayContentColor = DarkButtonText,
+                    selectedDayContainerColor = MintText,
+                    todayContentColor = MintText,
+                    todayDateBorderColor = MintText
+                )
+            )
+        }
+    }
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L
 
 @Composable
 private fun NoteCard(description: String, onDescriptionChange: (String) -> Unit) {

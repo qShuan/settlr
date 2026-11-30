@@ -55,7 +55,9 @@ fun GroupDashboardState.withExpenses(
     val settledToMe = settlements.filter { currentUserId != null && it.toUserId == currentUserId && it.isCompleted }
         .sumOf { decimalToCents(it.amount) }
 
-    val items = expenses.sortedByDescending { it.createdAt.orEmpty() }.map { expense ->
+    val items = expenses.sortedWith(
+        compareByDescending<ExpenseDto> { it.occurredAt.take(10) }.thenByDescending { it.createdAt.orEmpty() }
+    ).map { expense ->
         val userPaidCents = if (currentUserId == null) 0L else (expense.paidCents()[currentUserId] ?: 0L)
         val userSplits = expense.splits.orEmpty().filter { currentUserId != null && it.userId == currentUserId }
         val hasUserSplit = userSplits.isNotEmpty()
@@ -120,9 +122,10 @@ fun GroupDashboardState.withExpenses(
             createdBy = expense.createdBy,
             amountCents = rawAmountCents,
             amount = formatMoney(rawAmountCents, expenseCurrency),
-            date = formatExpenseDate(expense.createdAt, todayEpochDay),
+            date = formatExpenseDate(expense.occurredAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,
-            createdAt = expense.createdAt,
+            createdAt = expense.occurredAt,
+            expenseDate = expense.expenseDate,
             isPaidByUser = isPaidByUser,
             userNetCents = userNet,
             userPaidCents = if (currentUserId != null) userPaidCents else null,
@@ -784,3 +787,14 @@ fun memberBalances(
                 canRemind = cents > 0
             )
         }
+
+/**
+ * When the expense happened, for display and ordering: the add timestamp (with its time) when it was
+ * added on the day it happened, otherwise only the chosen day ("yyyy-MM-dd", shown without a time).
+ */
+internal val ExpenseDto.occurredAt: String
+    get() {
+        val added = createdAt.orEmpty()
+        val day = expenseDate?.takeIf { it.isNotBlank() } ?: return added
+        return if (added.startsWith(day)) added else day
+    }

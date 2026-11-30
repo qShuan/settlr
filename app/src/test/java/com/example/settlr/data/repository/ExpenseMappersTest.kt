@@ -271,4 +271,23 @@ class ExpenseMappersTest {
         val mappedSettlement = result.settlements.single()
         assertEquals("Płatność BLIK", mappedSettlement.note)
     }
+
+    @Test
+    fun backDatedExpense_isLabelledAndOrderedByItsDay() {
+        val addedToday = expense("today", "me", "10.00", mapOf("me" to "10.00"))
+            .copy(expenseDate = "2026-11-06")
+        val addedTodayForLastWeek = expense("trip", "me", "20.00", mapOf("me" to "20.00"), createdAt = "2026-11-06T12:00:00+00:00")
+            .copy(expenseDate = "2026-10-30")
+        val addedYesterday = expense("old", "me", "30.00", mapOf("me" to "30.00"), createdAt = "2026-11-05T09:00:00+00:00")
+
+        val items = group.withExpenses(listOf(addedTodayForLastWeek, addedYesterday, addedToday), "me", emptyMap(), today).expenses
+
+        assertEquals(listOf("today", "old", "trip"), items.map { it.id })
+        val trip = items.last()
+        assertEquals("30.10.2026", trip.date)
+        assertEquals("2026-10-30", trip.createdAt)
+        assertEquals("2026-10-30", trip.expenseDate)
+        // Added on the day it happened: keeps the real timestamp (and its time in the details)
+        assertEquals("2026-11-06T10:00:00+00:00", items.first().createdAt)
+    }
 }

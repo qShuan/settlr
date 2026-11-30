@@ -308,15 +308,17 @@ fun GroupSectionWidget(
                     currency = state.currency
                 )
 
-                // Quick action buttons (hidden for read-only viewer role)
-                if (state.canAddExpenses) {
+                // Quick actions. A viewer can't add expenses, but can still pay debts from before
+                // the role change (record_settlement allows it), so "Ureguluj" stays when they owe.
+                if (state.canAddExpenses || state.userBalance < 0.0) {
                     QuickActionsBar(
-                        onAddExpenseClick = onAddExpenseClick,
+                        onAddExpenseClick = onAddExpenseClick.takeIf { state.canAddExpenses },
                         onSettleUpClick = onSettleUpClick
                     )
-                } else if (state.isCurrentUserViewer) {
+                }
+                if (state.isCurrentUserViewer) {
                     Text(
-                        text = "Tryb obserwatora — tylko podgląd sald i wydatków",
+                        text = "Tryb obserwatora — możesz przeglądać grupę i spłacać swoje długi",
                         color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -900,15 +902,15 @@ private fun MainBalanceCard(
 
 @Composable
 private fun QuickActionsBar(
-    onAddExpenseClick: () -> Unit,
+    onAddExpenseClick: (() -> Unit)?,
     onSettleUpClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // + Expense (Primary Button Full Pill)
-        Button(
+        // + Expense (Primary Button Full Pill), absent for viewers
+        if (onAddExpenseClick != null) Button(
             onClick = onAddExpenseClick,
             colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
             shape = RoundedCornerShape(999.dp),
