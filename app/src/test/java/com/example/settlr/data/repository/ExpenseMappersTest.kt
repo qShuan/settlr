@@ -284,7 +284,7 @@ class ExpenseMappersTest {
 
         assertEquals(listOf("today", "old", "trip"), items.map { it.id })
         val trip = items.last()
-        assertEquals("30.10.2026", trip.date)
+        assertEquals("30 października", trip.date)
         assertEquals("2026-10-30", trip.createdAt)
         assertEquals("2026-10-30", trip.expenseDate)
         // Added on the day it happened: keeps the real timestamp (and its time in the details)

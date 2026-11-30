@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
@@ -73,7 +73,7 @@ internal fun SettlementsHeader(
         ) {
             // Same title style as the other tabs' top bars
             Text(
-                text = "Centrum Rozliczeń",
+                text = "Centrum rozliczeń",
                 color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -126,7 +126,7 @@ internal fun SettlementsHeader(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.History,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Odśwież rozliczenia",
                             tint = OnSurfaceVariant,
                             modifier = Modifier.size(20.dp)

@@ -2,6 +2,9 @@ package com.example.settlr.ui.screens
 
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.model.canManageExpense
+import com.example.settlr.data.model.POLISH_MONTH_GENITIVE
+import com.example.settlr.data.model.POLISH_WEEKDAY_NAMES
+import com.example.settlr.data.model.weekdayIndexOfEpochDay
 import java.util.Calendar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1465,16 +1468,9 @@ private val POLISH_MONTH_NAMES_CAPITALIZED = listOf(
     "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
     "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"
 )
-private val POLISH_MONTH_GENITIVE = listOf(
-    "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
-    "lipca", "sierpnia", "września", "października", "listopada", "grudnia"
-)
 private val POLISH_MONTH_SHORT = listOf(
     "sty", "lut", "mar", "kwi", "maj", "cze",
     "lip", "sie", "wrz", "paź", "lis", "gru"
-)
-private val POLISH_WEEKDAY_NAMES = listOf(
-    "Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"
 )
 
 private val ISO_DATE_TIME_REGEX = Regex(
@@ -1597,7 +1593,7 @@ internal fun computeEventDateLabel(
             0L -> "Dzisiaj · $fullCalendarDate"
             1L -> "Wczoraj · $fullCalendarDate"
             in 2L..6L -> {
-                val weekdayIndex = Math.floorMod(parts.epochDay + 3L, 7L).toInt()
+                val weekdayIndex = weekdayIndexOfEpochDay(parts.epochDay)
                 "${POLISH_WEEKDAY_NAMES[weekdayIndex]}, $fullCalendarDate"
             }
             else -> fullCalendarDate

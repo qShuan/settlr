@@ -64,7 +64,8 @@ import com.example.settlr.ui.theme.PillBorder
 import com.example.settlr.ui.theme.OnSurfaceMuted
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.OnSurface
-import java.util.Locale
+import com.example.settlr.data.model.formatMoney
+import com.example.settlr.data.model.parseAmountToCents
 import com.example.settlr.ui.components.mintGlow
 import com.example.settlr.ui.theme.MaxFormWidth
 import com.example.settlr.ui.theme.SettlrShapes
@@ -87,9 +88,8 @@ fun QuickExpenseScreen(
     var splitHalf by rememberSaveable { mutableStateOf(true) }
 
     val currency = profileSettings.defaultCurrency.ifBlank { "PLN" }
-    val parsedAmount = amountInput.replace(',', '.').toDoubleOrNull() ?: 0.0
-    val owedAmount = if (splitHalf) parsedAmount / 2.0 else parsedAmount
-    val formattedOwed = String.format(Locale("pl", "PL"), "%.2f", owedAmount)
+    val parsedCents = parseAmountToCents(amountInput) ?: 0L
+    val formattedOwed = formatMoney(if (splitHalf) parsedCents / 2 else parsedCents, currency)
 
     val rawIban = profileSettings.iban.trim()
     val rawPhone = profileSettings.phoneNumber.trim()
@@ -295,13 +295,13 @@ fun QuickExpenseScreen(
                             .padding(14.dp)
                     ) {
                         val summaryText = when {
-                            parsedAmount <= 0.0 -> "Wpisz kwotę, aby obliczyć rozliczenie"
-                            paidByMe -> "${person.name} oddaje Ci $formattedOwed $currency"
-                            else -> "Oddajesz ${person.name}: $formattedOwed $currency"
+                            parsedCents <= 0L -> "Wpisz kwotę, aby obliczyć rozliczenie"
+                            paidByMe -> "${person.name} oddaje Ci $formattedOwed"
+                            else -> "Oddajesz ${person.name}: $formattedOwed"
                         }
                         Text(
                             text = summaryText,
-                            color = if (parsedAmount > 0.0) ElectricEmerald else OnSurfaceMuted,
+                            color = if (parsedCents > 0L) ElectricEmerald else OnSurfaceMuted,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
                         )

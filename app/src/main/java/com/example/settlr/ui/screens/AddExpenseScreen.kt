@@ -36,6 +36,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,7 +50,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
@@ -269,7 +271,7 @@ fun AddExpenseScreen(
         },
         bottomBar = {
             SubmitButton(
-                amountText = amountCents?.let { formatMoney(it, currency).replace(formatCurrencySymbol(currency), currency) },
+                amountText = amountCents?.let { formatMoney(it, currency) },
                 isSaving = state.isSaving,
                 isEnabled = state.canSubmit,
                 title = if (state.editingExpenseId != null) "Zapisz zmiany" else "Zatwierdź wydatek",
@@ -291,6 +293,7 @@ fun AddExpenseScreen(
                 amountText = state.amountText,
                 currency = currency,
                 amountError = state.amountError,
+                splitSummary = splitSummary(state.splitMethod, state.participants.count { it.isSelected }),
                 onAmountChange = actions.onAmountChange
             )
         }
@@ -374,6 +377,7 @@ private fun AmountCard(
     amountText: String,
     currency: String,
     amountError: String?,
+    splitSummary: String,
     onAmountChange: (String) -> Unit
 ) {
     GlowCard(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -438,10 +442,10 @@ private fun AmountCard(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
+                Icon(Icons.Filled.Group, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Auto-przeliczenie aktywne",
+                    splitSummary,
                     color = OnSurfaceVariant,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -799,47 +803,81 @@ private fun ItemsSection(state: AddExpenseUiState, currency: String, amountCents
     }
 }
 
+/** All split methods at once, in a 3×2 grid, so none is hidden off-screen. */
 @Composable
 private fun SplitMethodSelector(selected: SplitMethod, onSelected: (SplitMethod) -> Unit) {
-    LazyRow(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(SurfaceContainerHigh),
-        contentPadding = PaddingValues(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .selectableGroup()
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceContainerHigh)
+            .padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        items(SplitMethod.entries) { method ->
-            val isSelected = method == selected
-            val color = if (isSelected) DarkButtonText else OnSurfaceVariant
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (isSelected) ElectricEmerald else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelected(method) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                when (method) {
-                    SplitMethod.EQUAL -> Icon(Icons.Filled.DragHandle, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-                    SplitMethod.EXACT -> Text("123", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.PERCENT -> Text("%", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.SHARES -> Icon(Icons.Filled.Balance, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-                    SplitMethod.ADJUSTMENT -> Text("±", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.ITEMIZED -> Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        SplitMethod.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { method ->
+                    SplitMethodTab(
+                        method = method,
+                        isSelected = method == selected,
+                        onClick = { onSelected(method) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    method.label,
-                    color = color,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.44.sp,
-                    maxLines = 1
-                )
             }
         }
     }
+}
+
+@Composable
+private fun SplitMethodTab(method: SplitMethod, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val color = if (isSelected) DarkButtonText else OnSurfaceVariant
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (isSelected) ElectricEmerald else Color.Transparent)
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        when (method) {
+            SplitMethod.EQUAL -> Icon(Icons.Filled.DragHandle, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+            SplitMethod.EXACT -> Text("123", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.PERCENT -> Text("%", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.SHARES -> Icon(Icons.Filled.Balance, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+            SplitMethod.ADJUSTMENT -> Text("±", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.ITEMIZED -> Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            method.label,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** "Równo na 2 osoby", "Procentowo na 5 osób": what the amount above will be split into. */
+internal fun splitSummary(method: SplitMethod, people: Int): String {
+    val how = when (method) {
+        SplitMethod.EQUAL -> "Równo"
+        SplitMethod.EXACT -> "Kwotami"
+        SplitMethod.PERCENT -> "Procentowo"
+        SplitMethod.SHARES -> "Wagami"
+        SplitMethod.ADJUSTMENT -> "Z korektami"
+        SplitMethod.ITEMIZED -> "Według pozycji"
+    }
+    val noun = when {
+        people == 1 -> "osobę"
+        people % 10 in 2..4 && people % 100 !in 12..14 -> "osoby"
+        else -> "osób"
+    }
+    return "$how na $people $noun"
 }
 
 private val SplitMethod.label: String
@@ -1041,7 +1079,7 @@ private fun DateCard(epochDay: Long, onDateChange: (Long) -> Unit) {
             Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
             Text(
-                text = if (relative == fullDate) fullDate else "$relative · $fullDate",
+                text = if (today - epochDay in 0L..6L) "$relative · $fullDate" else fullDate,
                 color = OnSurface,
                 fontSize = 16.sp,
                 modifier = Modifier.weight(1f)
@@ -1122,9 +1160,7 @@ private fun SubmitButton(
 ) {
     // On short screens (small phones, landscape) the pinned button must leave room for the form
     val compact = currentWindowHeight() == WindowHeight.Compact
-    val titleSize = if (compact) 17.sp else 22.sp
-    val amountSize = if (compact) 14.sp else 22.sp
-    val lineHeight = if (compact) 20.sp else 28.sp
+    val textSize = if (compact) 16.sp else 18.sp
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1141,11 +1177,25 @@ private fun SubmitButton(
             Icon(Icons.Filled.Payments, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = DarkButtonText, fontSize = titleSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
-            if (amountText != null) {
-                Text("($amountText)", color = DarkButtonText, fontSize = amountSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
-            }
+        // One line: the title gives way (ellipsis) before the amount does
+        Text(
+            title,
+            color = DarkButtonText,
+            fontSize = textSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (amountText != null) {
+            Text(
+                " · $amountText",
+                color = DarkButtonText,
+                fontSize = textSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

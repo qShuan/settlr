@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.categoryEmoji
 import com.example.settlr.data.model.BalanceState
 import com.example.settlr.data.model.balanceState
 import com.example.settlr.data.model.formatAmount
@@ -424,6 +425,7 @@ fun GroupSectionWidget(
                         state.expenses.forEach { expense ->
                             GroupExpenseCard(
                                 expense = expense,
+                                share = resolveEventAmountDisplay(expense, state),
                                 onClick = { selectedExpenseId = expense.id }
                             )
                         }
@@ -1253,6 +1255,7 @@ private fun GroupSimplifiedTransfersCard(
 @Composable
 private fun GroupExpenseCard(
     expense: GroupExpenseItem,
+    share: EventAmountDisplay,
     onClick: () -> Unit = {}
 ) {
     Card(
@@ -1279,12 +1282,7 @@ private fun GroupExpenseCard(
                         .background(SurfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        tint = ElectricEmerald,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Text(text = categoryEmoji(expense.category), fontSize = 20.sp)
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1321,12 +1319,31 @@ private fun GroupExpenseCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Text(
-                text = expense.amount,
-                color = OnSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = expense.amount,
+                    color = OnSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                val shareText = when {
+                    share.isPositive || share.isNegative -> "${share.amountText} ${share.amountSubtext}"
+                    else -> share.amountSubtext
+                }
+                if (shareText != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = shareText,
+                        color = when {
+                            share.isPositive -> ElectricEmerald
+                            share.isNegative -> ExpenseRed
+                            else -> OnSurfaceMuted
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
     }
 }

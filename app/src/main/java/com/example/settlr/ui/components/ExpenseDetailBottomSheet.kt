@@ -393,12 +393,12 @@ fun ExpenseDetailBottomSheet(
                 }
             }
 
-            SectionCard(verticalSpacing = 10.dp) {
-                SectionHeader(
-                    icon = Icons.AutoMirrored.Outlined.Notes,
-                    title = "Notatka"
-                )
-                if (expense.description.isNotBlank()) {
+            if (expense.description.isNotBlank()) {
+                SectionCard(verticalSpacing = 10.dp) {
+                    SectionHeader(
+                        icon = Icons.AutoMirrored.Outlined.Notes,
+                        title = "Notatka"
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -413,13 +413,6 @@ fun ExpenseDetailBottomSheet(
                             lineHeight = 20.sp
                         )
                     }
-                } else {
-                    Text(
-                        text = "Brak notatki do tego wydatku.",
-                        color = OnSurfaceMuted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
                 }
             }
 

@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.GroupDashboardState
-import java.util.Locale
+import com.example.settlr.data.model.formatSignedMoney
 import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.Border
 import com.example.settlr.ui.theme.ChipBorder
@@ -303,20 +303,8 @@ fun SelectExpenseGroupSheetContent(
                     isPositive -> ElectricEmerald
                     else -> ExpenseRed
                 }
-                val currCode = group.currency.ifBlank { "PLN" }
-                val balanceText = when {
-                    isZero -> "0,00 $currCode"
-                    isPositive -> "+${String.format(Locale.getDefault(), "%.2f", group.userBalance)} $currCode"
-                    else -> "${String.format(Locale.getDefault(), "%.2f", group.userBalance)} $currCode"
-                }
-
-                val subText = when (group.id) {
-                    "1" -> "${group.memberCount} uczestników • Ty płacisz"
-                    "2" -> "${group.memberCount} współlokatorów • Czynsz & media"
-                    "3" -> "${group.memberCount} osób • Karnety i nocleg"
-                    "4" -> "${group.memberCount} osoby • Pizza & Drinks"
-                    else -> "${group.memberCount} uczestników"
-                }
+                val balanceText = formatSignedMoney(group.userBalance, group.currency.ifBlank { "PLN" })
+                val subText = "${group.memberCount} uczestników"
 
                 Box(
                     modifier = Modifier

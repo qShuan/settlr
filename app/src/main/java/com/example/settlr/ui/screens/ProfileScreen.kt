@@ -237,9 +237,9 @@ fun ProfileScreen(
 
     val displayName = currentUser?.username
         ?: currentUser?.email?.substringBefore("@")
-        ?: "Jan Kowalski"
-    val emailText = currentUser?.email ?: "jan.kowalski@email.com"
-    val initials = currentUser?.initials ?: "JK"
+        ?: ""
+    val emailText = currentUser?.email ?: ""
+    val initials = currentUser?.initials ?: ""
     val phoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Dodaj numer telefonu" }
     val blikPhoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Nie ustawiono" }
     val ibanDisplay = UserProfilePreferences.formatIbanForDisplay(effectiveSettings.iban)
@@ -440,7 +440,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Płatności i Rozliczenia",
+                    text = "Płatności i rozliczenia",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -637,7 +637,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Grupy i Znajomi",
+                    text = "Grupy i znajomi",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -665,7 +665,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Preferencje Aplikacji",
+                    text = "Preferencje aplikacji",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
