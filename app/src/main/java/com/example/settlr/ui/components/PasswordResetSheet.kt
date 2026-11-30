@@ -12,12 +12,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,33 +34,114 @@ import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.SurfaceContainer
 
-/**
- * Two-step password reset: send a one-time code to the e-mail address, then enter the code
- * with a new password. A successful reset signs the user in.
- */
+/** Asks for the account's e-mail and sends a password reset link that opens the app. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PasswordResetSheet(
     initialEmail: String,
-    onRequestCode: (email: String, onResult: (Result<String>) -> Unit) -> Unit,
-    onReset: (email: String, code: String, password: String, confirm: String, onResult: (Result<String>) -> Unit) -> Unit,
+    onRequestLink: (email: String, onResult: (Result<String>) -> Unit) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     var email by remember { mutableStateOf(initialEmail.trim()) }
-    var code by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var codeSent by remember { mutableStateOf(false) }
+    var linkSent by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
 
-    val showResult: (Result<String>) -> Unit = { result ->
-        isLoading = false
-        isError = result.isFailure
-        message = result.fold({ it }, { it.message ?: "Wystąpił błąd" })
+    PasswordSheetScaffold(
+        title = "Resetowanie hasła",
+        subtitle = "Wyślemy link na adres e-mail Twojego konta. Otwórz go na tym telefonie, a aplikacja poprosi o nowe hasło.",
+        onDismissRequest = onDismissRequest
+    ) {
+        InputField(
+            label = "Adres e-mail",
+            value = email,
+            onValueChange = { email = it },
+            placeholder = "jan.kowalski@email.com",
+            leadingIcon = Icons.Outlined.Email,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+        )
+        SheetMessage(message, isError)
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton(
+            text = if (linkSent) "Wyślij link ponownie" else "Wyślij link",
+            isLoading = isLoading,
+            onClick = {
+                if (isLoading) return@PrimaryButton
+                isLoading = true
+                message = null
+                onRequestLink(email) { result ->
+                    isLoading = false
+                    isError = result.isFailure
+                    message = result.fold({ it }, { it.message ?: "Wystąpił błąd" })
+                    if (result.isSuccess) linkSent = true
+                }
+            }
+        )
     }
+}
 
+/** Shown after the reset link opened the app: choose the new password. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewPasswordSheet(
+    onSave: (password: String, confirm: String, onResult: (Result<String>) -> Unit) -> Unit,
+    onDismissRequest: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    PasswordSheetScaffold(
+        title = "Ustaw nowe hasło",
+        subtitle = "Po zapisaniu zalogujemy Cię nowym hasłem.",
+        onDismissRequest = { if (!isLoading) onDismissRequest() }
+    ) {
+        InputField(
+            label = "Nowe hasło",
+            value = password,
+            onValueChange = { password = it },
+            placeholder = "Minimum 8 znaków",
+            leadingIcon = Icons.Outlined.Lock,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+        Spacer(Modifier.height(16.dp))
+        InputField(
+            label = "Powtórz nowe hasło",
+            value = confirm,
+            onValueChange = { confirm = it },
+            leadingIcon = Icons.Outlined.Lock,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+        SheetMessage(error, isError = true)
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton(
+            text = "Zapisz nowe hasło",
+            isLoading = isLoading,
+            onClick = {
+                if (isLoading) return@PrimaryButton
+                isLoading = true
+                error = null
+                onSave(password, confirm) { result ->
+                    isLoading = false
+                    error = result.exceptionOrNull()?.let { it.message ?: "Wystąpił błąd" }
+                }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PasswordSheetScaffold(
+    title: String,
+    subtitle: String,
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit
+) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -76,99 +155,19 @@ fun PasswordResetSheet(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            Text("Resetowanie hasła", color = OnSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = OnSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(
-                if (codeSent) {
-                    "Wpisz kod z wiadomości e-mail i ustaw nowe hasło."
-                } else {
-                    "Wyślemy jednorazowy kod na adres e-mail Twojego konta."
-                },
-                color = OnSurfaceVariant,
-                fontSize = 14.sp
-            )
+            Text(subtitle, color = OnSurfaceVariant, fontSize = 14.sp)
             Spacer(Modifier.height(20.dp))
-
-            InputField(
-                label = "Adres e-mail",
-                value = email,
-                onValueChange = { email = it },
-                placeholder = "jan.kowalski@email.com",
-                leadingIcon = Icons.Outlined.Email,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
-            )
-
-            if (codeSent) {
-                Spacer(Modifier.height(16.dp))
-                InputField(
-                    label = "Kod z e-maila",
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(10) },
-                    placeholder = "123456",
-                    leadingIcon = Icons.Outlined.Key,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
-                )
-                Spacer(Modifier.height(16.dp))
-                InputField(
-                    label = "Nowe hasło",
-                    value = password,
-                    onValueChange = { password = it },
-                    placeholder = "Minimum 8 znaków",
-                    leadingIcon = Icons.Outlined.Lock,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-                Spacer(Modifier.height(16.dp))
-                InputField(
-                    label = "Powtórz nowe hasło",
-                    value = confirm,
-                    onValueChange = { confirm = it },
-                    leadingIcon = Icons.Outlined.Lock,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-            }
-
-            message?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(it, color = if (isError) ExpenseRed else ElectricEmerald, fontSize = 13.sp)
-            }
-
-            Spacer(Modifier.height(20.dp))
-            PrimaryButton(
-                text = if (codeSent) "Ustaw nowe hasło" else "Wyślij kod",
-                isLoading = isLoading,
-                onClick = {
-                    if (isLoading) return@PrimaryButton
-                    isLoading = true
-                    message = null
-                    if (codeSent) {
-                        onReset(email, code, password, confirm) { result ->
-                            showResult(result)
-                            if (result.isSuccess) onDismissRequest()
-                        }
-                    } else {
-                        onRequestCode(email) { result ->
-                            showResult(result)
-                            if (result.isSuccess) codeSent = true
-                        }
-                    }
-                }
-            )
-            if (codeSent) {
-                TextButton(
-                    onClick = {
-                        isLoading = true
-                        message = null
-                        onRequestCode(email, showResult)
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Wyślij kod ponownie", color = ElectricEmerald)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
+            content()
+            Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun SheetMessage(message: String?, isError: Boolean) {
+    if (message == null) return
+    Spacer(Modifier.height(12.dp))
+    Text(message, color = if (isError) ExpenseRed else ElectricEmerald, fontSize = 13.sp)
 }

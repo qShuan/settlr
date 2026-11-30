@@ -5,6 +5,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Query
 
 interface AuthApiService {
 
@@ -38,17 +39,12 @@ interface AuthApiService {
         @Body request: SupabaseRefreshTokenRequest
     ): Response<SupabaseAuthResponse>
 
-    /** Sends the password recovery e-mail (its template must contain the {{ .Token }} code). */
+    /** Sends the password recovery e-mail; its link opens [redirectTo] with a recovery session. */
     @POST("auth/v1/recover")
     suspend fun recover(
+        @Query("redirect_to") redirectTo: String,
         @Body request: SupabaseRecoverRequest
     ): Response<Void>
-
-    /** Verifies the e-mailed recovery code and returns a session for setting a new password. */
-    @POST("auth/v1/verify")
-    suspend fun verifyOtp(
-        @Body request: SupabaseVerifyOtpRequest
-    ): Response<SupabaseAuthResponse>
 
     @PUT("auth/v1/user")
     suspend fun updateUser(

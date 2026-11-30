@@ -19,7 +19,9 @@ import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
-import com.example.settlr.data.remote.SupabaseVerifyOtpRequest
+import com.example.settlr.data.remote.parsePasswordRecoveryLink
+import com.example.settlr.data.remote.PasswordRecoveryLink
+import com.example.settlr.data.remote.PASSWORD_RESET_REDIRECT
 import com.example.settlr.data.remote.SupabaseRecoverRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
@@ -40,6 +42,8 @@ data class AuthUiState(
     val successMessage: String? = null,
     val authenticatedUser: SupabaseUser? = null,
     val token: String? = null,
+    /** Set while the user opened a password reset link and still has to choose a new password. */
+    val passwordRecovery: PasswordRecoveryLink.Tokens? = null,
     val isServerConnected: Boolean? = null,
     val isSessionRestored: Boolean = false
 )
@@ -552,7 +556,7 @@ class AuthViewModel(
         }
     }
 
-    /** E-mails a one-time password reset code to [email]. */
+    /** E-mails a password reset link that opens the app ([PASSWORD_RESET_REDIRECT]). */
     fun requestPasswordReset(email: String, onResult: (Result<String>) -> Unit) {
         val cleanEmail = email.trim()
         if (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
@@ -561,12 +565,12 @@ class AuthViewModel(
         }
         viewModelScope.launch {
             try {
-                val response = apiService.recover(SupabaseRecoverRequest(cleanEmail))
+                val response = apiService.recover(PASSWORD_RESET_REDIRECT, SupabaseRecoverRequest(cleanEmail))
                 if (response.isSuccessful) {
                     // Same answer whether or not the account exists, so addresses cannot be probed
-                    onResult(Result.success("Jeśli konto istnieje, wysłaliśmy kod na $cleanEmail"))
+                    onResult(Result.success("Jeśli konto istnieje, wysłaliśmy link na $cleanEmail. Otwórz go na tym telefonie."))
                 } else {
-                    val errorMsg = parseErrorMessage(response.errorBody()?.string()) ?: "Błąd wysyłania kodu (kod ${response.code()})"
+                    val errorMsg = parseErrorMessage(response.errorBody()?.string()) ?: "Błąd wysyłania linku (kod ${response.code()})"
                     onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
                 }
             } catch (e: Exception) {
@@ -575,54 +579,72 @@ class AuthViewModel(
         }
     }
 
+    /** Handles a link that opened the app; returns false when it is not a password reset link. */
+    fun onPasswordRecoveryLink(link: String?): Boolean {
+        when (val parsed = parsePasswordRecoveryLink(link)) {
+            is PasswordRecoveryLink.Tokens -> _uiState.update { it.copy(passwordRecovery = parsed) }
+            is PasswordRecoveryLink.Failed -> _uiState.update { it.copy(passwordRecovery = null, errorMessage = parsed.message) }
+            null -> return false
+        }
+        return true
+    }
+
+    fun cancelPasswordRecovery() {
+        _uiState.update { it.copy(passwordRecovery = null) }
+    }
+
     /**
-     * Verifies the e-mailed [code], sets [newPassword] and signs the user in.
-     * On any failure the temporary recovery session is discarded.
+     * Sets [newPassword] with the recovery session from the reset link and signs that account in
+     * (replacing any account signed in on this device). A failure leaves the current session untouched.
      */
-    fun completePasswordReset(
-        email: String,
-        code: String,
-        newPassword: String,
-        confirmPassword: String,
-        onResult: (Result<String>) -> Unit
-    ) {
-        val cleanEmail = email.trim()
-        val cleanCode = code.trim()
+    fun completePasswordReset(newPassword: String, confirmPassword: String, onResult: (Result<String>) -> Unit) {
+        val recovery = _uiState.value.passwordRecovery
+            ?: return onResult(Result.failure(IllegalStateException("Otwórz link z wiadomości e-mail jeszcze raz")))
         when {
-            cleanCode.isBlank() -> return onResult(Result.failure(IllegalArgumentException("Wpisz kod z wiadomości e-mail")))
             newPassword.length < MIN_PASSWORD_LENGTH ->
                 return onResult(Result.failure(IllegalArgumentException("Nowe hasło musi mieć minimum $MIN_PASSWORD_LENGTH znaków")))
             newPassword != confirmPassword -> return onResult(Result.failure(IllegalArgumentException("Hasła nie są takie same")))
         }
         viewModelScope.launch {
+            val previousToken = SessionManager.accessToken
+            val previousUserId = SessionManager.currentUserId
             try {
-                val verify = apiService.verifyOtp(SupabaseVerifyOtpRequest(email = cleanEmail, token = cleanCode))
-                val authResponse = verify.body()
-                if (!verify.isSuccessful || authResponse?.accessToken.isNullOrBlank()) {
-                    onResult(Result.failure(Exception("Kod jest nieprawidłowy lub wygasł. Poproś o nowy.")))
-                    return@launch
-                }
-                val user = authResponse!!.getEffectiveUser()
-                SessionManager.setSession(authResponse.accessToken, user?.id)
+                SessionManager.setSession(recovery.accessToken, null)
                 val update = apiService.updateUser(SupabaseUpdateUserRequest(password = newPassword))
-                if (!update.isSuccessful) {
-                    SessionRefresher.clearSession(null)
+                val user = update.body()
+                if (!update.isSuccessful || user?.id.isNullOrBlank()) {
+                    SessionManager.setSession(previousToken, previousUserId)
                     val errorMsg = parseErrorMessage(update.errorBody()?.string()) ?: "Błąd zmiany hasła (kod ${update.code()})"
-                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                    val message = if (update.code() == 401 || update.code() == 403) {
+                        "Link do resetu hasła wygasł. Poproś o nowy."
+                    } else {
+                        translateSupabaseError(errorMsg)
+                    }
+                    onResult(Result.failure(Exception(message)))
                     return@launch
                 }
-                persistAuthenticatedSession(authResponse, user)
+                SessionRefresher.clearSession(sessionStore)
+                persistAuthenticatedSession(
+                    SupabaseAuthResponse(
+                        accessToken = recovery.accessToken,
+                        refreshToken = recovery.refreshToken,
+                        expiresIn = recovery.expiresIn,
+                        user = user
+                    ),
+                    user
+                )
                 _uiState.update {
                     it.copy(
                         authenticatedUser = user,
-                        token = authResponse.accessToken,
+                        token = recovery.accessToken,
+                        passwordRecovery = null,
                         errorMessage = null,
                         isSessionRestored = false
                     )
                 }
                 onResult(Result.success("Hasło zostało zmienione"))
             } catch (e: Exception) {
-                SessionRefresher.clearSession(null)
+                SessionManager.setSession(previousToken, previousUserId)
                 onResult(Result.failure(Exception("Błąd połączenia: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}")))
             }
         }

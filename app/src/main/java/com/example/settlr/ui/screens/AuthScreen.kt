@@ -100,8 +100,7 @@ fun AuthScreen(
     if (showPasswordReset) {
         PasswordResetSheet(
             initialEmail = email,
-            onRequestCode = viewModel::requestPasswordReset,
-            onReset = viewModel::completePasswordReset,
+            onRequestLink = viewModel::requestPasswordReset,
             onDismissRequest = { showPasswordReset = false }
         )
     }

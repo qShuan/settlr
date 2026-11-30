@@ -484,61 +484,70 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun requestPasswordReset_sendsTrimmedEmail() = runTest(testDispatcher) {
+    fun requestPasswordReset_sendsTrimmedEmailWithAppRedirect() = runTest(testDispatcher) {
         var result: Result<String>? = null
         viewModel.requestPasswordReset("  jan@settlr.app ") { result = it }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(result!!.isSuccess)
         assertEquals("jan@settlr.app", fakeApiService.recoverRequests.single().email)
+        assertEquals("settlr://reset-password", fakeApiService.recoverRedirects.single())
     }
 
-    @Test
-    fun completePasswordReset_validCode_setsPasswordAndSignsIn() = runTest(testDispatcher) {
-        val user = SupabaseUser(id = "user-1", email = "jan@settlr.app")
-        fakeApiService.verifyOtpResult = Response.success(SupabaseAuthResponse(accessToken = "recovery.jwt", user = user))
-        var result: Result<String>? = null
+    private val recoveryLink =
+        "settlr://reset-password#access_token=recovery.jwt&expires_in=3600&refresh_token=r1&token_type=bearer&type=recovery"
 
-        viewModel.completePasswordReset("jan@settlr.app", "123456", "NoweHaslo1", "NoweHaslo1") { result = it }
+    @Test
+    fun recoveryLink_thenNewPassword_setsPasswordAndSignsIn() = runTest(testDispatcher) {
+        fakeApiService.updateUserResult = Response.success(SupabaseUser(id = "user-1", email = "jan@settlr.app"))
+
+        assertTrue(viewModel.onPasswordRecoveryLink(recoveryLink))
+        assertEquals("recovery.jwt", viewModel.uiState.value.passwordRecovery?.accessToken)
+
+        var result: Result<String>? = null
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { result = it }
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(result!!.isSuccess)
-        val verify = fakeApiService.verifyOtpRequests.single()
-        assertEquals("recovery", verify.type)
-        assertEquals("123456", verify.token)
         assertEquals("NoweHaslo1", fakeApiService.lastUpdateUserRequest?.password)
-        assertEquals("user-1", viewModel.uiState.value.authenticatedUser?.id)
+        val state = viewModel.uiState.value
+        assertEquals("user-1", state.authenticatedUser?.id)
+        assertNull(state.passwordRecovery)
         assertEquals("recovery.jwt", SessionManager.accessToken)
     }
 
     @Test
-    fun completePasswordReset_wrongCode_doesNotSignInOrChangePassword() = runTest(testDispatcher) {
-        fakeApiService.verifyOtpResult = Response.error(403, "{}".toResponseBody())
+    fun recoveryLink_passwordUpdateRejected_keepsPreviousSessionAndRecoveryOpen() = runTest(testDispatcher) {
+        SessionManager.setSession("previous.jwt", "someone")
+        fakeApiService.updateUserResult = Response.error(401, "{}".toResponseBody())
+        viewModel.onPasswordRecoveryLink(recoveryLink)
         var result: Result<String>? = null
 
-        viewModel.completePasswordReset("jan@settlr.app", "000000", "NoweHaslo1", "NoweHaslo1") { result = it }
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { result = it }
         testDispatcher.scheduler.advanceUntilIdle()
 
-        assertTrue(result!!.isFailure)
-        assertFalse(fakeApiService.updateUserCalled)
+        assertEquals("Link do resetu hasła wygasł. Poproś o nowy.", result!!.exceptionOrNull()?.message)
+        assertEquals("previous.jwt", SessionManager.accessToken)
         assertNull(viewModel.uiState.value.authenticatedUser)
-        assertNull(SessionManager.accessToken)
     }
 
     @Test
-    fun completePasswordReset_passwordUpdateFails_discardsRecoverySession() = runTest(testDispatcher) {
-        fakeApiService.verifyOtpResult = Response.success(
-            SupabaseAuthResponse(accessToken = "recovery.jwt", user = SupabaseUser(id = "user-1", email = "jan@settlr.app"))
-        )
-        fakeApiService.updateUserResult = Response.error(422, "{\"msg\":\"Password should be at least 6 characters\"}".toResponseBody())
+    fun completePasswordReset_mismatchedPasswords_doesNotCallServer() = runTest(testDispatcher) {
+        viewModel.onPasswordRecoveryLink(recoveryLink)
         var result: Result<String>? = null
 
-        viewModel.completePasswordReset("jan@settlr.app", "123456", "NoweHaslo1", "NoweHaslo1") { result = it }
-        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.completePasswordReset("NoweHaslo1", "Inne12345") { result = it }
 
-        assertTrue(result!!.isFailure)
-        assertNull(SessionManager.accessToken)
-        assertNull(viewModel.uiState.value.authenticatedUser)
+        assertEquals("Hasła nie są takie same", result!!.exceptionOrNull()?.message)
+        assertFalse(fakeApiService.updateUserCalled)
+    }
+
+    @Test
+    fun expiredRecoveryLink_showsMessageWithoutRecoverySession() {
+        assertTrue(viewModel.onPasswordRecoveryLink("settlr://reset-password#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid"))
+
+        assertNull(viewModel.uiState.value.passwordRecovery)
+        assertEquals("Link do resetu hasła wygasł lub został już użyty. Poproś o nowy.", viewModel.uiState.value.errorMessage)
     }
 
     // ---------- account deletion ----------
@@ -641,21 +650,17 @@ class FakeAuthApiService : AuthApiService {
     }
 
     var recoverResult: Response<Void> = Response.success(null)
-    var verifyOtpResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
     var deleteMyAccountResult: Response<Void> = Response.success(null)
     val recoverRequests = mutableListOf<com.example.settlr.data.remote.SupabaseRecoverRequest>()
-    val verifyOtpRequests = mutableListOf<com.example.settlr.data.remote.SupabaseVerifyOtpRequest>()
+    val recoverRedirects = mutableListOf<String>()
     var deleteMyAccountCalls = 0
 
-    override suspend fun recover(request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> {
+    override suspend fun recover(redirectTo: String, request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> {
+        recoverRedirects += redirectTo
         recoverRequests += request
         return recoverResult
     }
 
-    override suspend fun verifyOtp(request: com.example.settlr.data.remote.SupabaseVerifyOtpRequest): Response<SupabaseAuthResponse> {
-        verifyOtpRequests += request
-        return verifyOtpResult
-    }
 
     override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> {
         deleteMyAccountCalls++

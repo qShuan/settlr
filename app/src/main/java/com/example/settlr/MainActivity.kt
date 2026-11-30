@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import com.example.settlr.ui.components.NewPasswordSheet
+import androidx.activity.viewModels
+import android.widget.Toast
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,8 +38,15 @@ import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.viewmodels.AuthViewModel
 
 class MainActivity : FragmentActivity() {
+    // Same instance as viewModel() inside SettlrApp: both use this activity's ViewModelStore
+    private val authViewModel: AuthViewModel by viewModels {
+        AuthViewModel.provideFactory(applicationContext)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recreation (rotation) restores the intent, so only a fresh start reads the link
+        if (savedInstanceState == null) authViewModel.onPasswordRecoveryLink(intent?.dataString)
         NotificationHelper.ensureChannel(this)
         enableEdgeToEdge()
         setContent {
@@ -43,6 +54,12 @@ class MainActivity : FragmentActivity() {
                 SettlrApp()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        authViewModel.onPasswordRecoveryLink(intent.dataString)
     }
 }
 
@@ -106,6 +123,28 @@ fun SettlrApp() {
         factory = AuthViewModel.provideFactory(context.applicationContext)
     )
     val uiState by viewModel.uiState.collectAsState()
+
+    uiState.passwordRecovery?.let {
+        NewPasswordSheet(
+            onSave = { password, confirm, onResult ->
+                viewModel.completePasswordReset(password, confirm) { result ->
+                    onResult(result)
+                    result.onSuccess { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                }
+            },
+            onDismissRequest = viewModel::cancelPasswordRecovery
+        )
+    }
+
+    // The login screen shows errors itself; signed-in users only see a broken reset link this way
+    val isLoggedIn = uiState.authenticatedUser != null
+    LaunchedEffect(uiState.errorMessage, isLoggedIn) {
+        val message = uiState.errorMessage
+        if (isLoggedIn && message != null) {
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            viewModel.clearMessages()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
