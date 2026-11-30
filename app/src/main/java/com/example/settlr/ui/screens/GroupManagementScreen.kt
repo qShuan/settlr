@@ -1,5 +1,6 @@
 package com.example.settlr.ui.screens
 
+import com.example.settlr.data.model.isCurrencyLocked
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -729,7 +730,11 @@ fun GroupManagementScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Przeliczniki bazowe w grupie",
+                                        text = if (group.isCurrencyLocked) {
+                                            "Zablokowana – grupa ma już wydatki"
+                                        } else {
+                                            "Wszystkie kwoty w grupie są w tej walucie"
+                                        },
                                         color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
@@ -741,7 +746,7 @@ fun GroupManagementScreen(
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(SurfaceContainerHigh)
                                         .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(999.dp))
-                                        .clickable { showCurrencyDialog = true }
+                                        .clickable(enabled = !group.isCurrencyLocked) { showCurrencyDialog = true }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -753,8 +758,8 @@ fun GroupManagementScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = null,
+                                            imageVector = if (group.isCurrencyLocked) Icons.Default.Lock else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = if (group.isCurrencyLocked) "Waluta zablokowana" else null,
                                             tint = ElectricEmerald,
                                             modifier = Modifier.size(16.dp)
                                         )

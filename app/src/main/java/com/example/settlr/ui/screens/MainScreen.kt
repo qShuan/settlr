@@ -1,5 +1,6 @@
 package com.example.settlr.ui.screens
 
+import com.example.settlr.data.model.GroupExpenseItem
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -93,7 +94,8 @@ fun MainScreen(
     onUpdateAccountProfile: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"
@@ -119,6 +121,8 @@ fun MainScreen(
     var showingQrGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var showJoinQrDialog by rememberSaveable { mutableStateOf(false) }
     var addingExpenseGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingExpenseGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingExpenseId by rememberSaveable { mutableStateOf<String?>(null) }
     var quickExpensePerson by rememberSaveable(stateSaver = QuickPersonItemSaver) { mutableStateOf<QuickPersonItem?>(null) }
     val groupRepository = remember { GroupRepository() }
     val notificationRepository = remember { NotificationRepository() }
@@ -328,6 +332,12 @@ fun MainScreen(
     val managingGroup = managingGroupId?.let { id -> groupsList.find { it.id == id } }
     val addingParticipantGroup = addingParticipantGroupId?.let { id -> groupsList.find { it.id == id } }
     val addingExpenseGroup = addingExpenseGroupId?.let { id -> groupsList.find { it.id == id } }
+    val editingExpense = editingExpenseGroupId?.let { id -> groupsList.find { it.id == id } }
+        ?.let { group -> group.expenses.find { it.id == editingExpenseId }?.let { group to it } }
+    val onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { group, expense ->
+        editingExpenseGroupId = group.id
+        editingExpenseId = expense.id
+    }
     val showingQrGroup = showingQrGroupId?.let { id -> groupsList.find { it.id == id } }
     val editingParticipant = editingParticipantMember?.let { member ->
         groupsList.find { it.id == editingParticipantGroupId }?.let { it to member }
@@ -433,6 +443,28 @@ fun MainScreen(
                     person = targetPerson,
                     profileSettings = profileSettings,
                     onBackClick = { quickExpensePerson = null }
+                )
+            }
+
+            editingExpense != null -> {
+                val (targetGroup, targetExpense) = editingExpense
+                val closeEditor = {
+                    editingExpenseGroupId = null
+                    editingExpenseId = null
+                }
+                BackHandler(enabled = !isAppLocked) { closeEditor() }
+
+                AddExpenseRoute(
+                    group = targetGroup,
+                    userInitials = userInitials,
+                    editingExpense = targetExpense,
+                    onClose = closeEditor,
+                    onSaved = {
+                        closeEditor()
+                        groupViewModel.loadGroups(silent = true)
+                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                        Toast.makeText(context, "Zapisano zmiany w wydatku", Toast.LENGTH_SHORT).show()
+                    }
                 )
             }
 
@@ -696,6 +728,7 @@ fun MainScreen(
                                         onManageGroupClick = { group ->
                                             managingGroupId = group.id
                                         },
+                                        onEditExpense = onEditExpense,
                                         onAddExpenseClick = { group ->
                                             if (group.canAddExpenses) {
                                                 addingExpenseGroupId = group.id
@@ -767,6 +800,7 @@ fun MainScreen(
                                         onUpdateEmail = onUpdateEmail,
                                         onUpdatePassword = onUpdatePassword,
                                         onLogout = onLogout,
+                                        onDeleteAccount = onDeleteAccount,
                                         onManageGroupsClick = {
                                             selected = NavDestination.GROUPS
                                         },
@@ -789,7 +823,8 @@ fun MainScreen(
                                             expandedGroupIds = listOf(groupId)
                                             pendingScrollToGroupId = groupId
                                             selected = NavDestination.GROUPS
-                                        }
+                                        },
+                                        onEditExpense = onEditExpense
                                     )
                                 }
                                 NavDestination.SETTLEMENTS -> {

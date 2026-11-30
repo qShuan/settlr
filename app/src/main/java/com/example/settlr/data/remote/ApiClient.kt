@@ -1,5 +1,7 @@
 package com.example.settlr.data.remote
 
+import com.example.settlr.data.local.SessionRefresher
+import okhttp3.Authenticator
 import okhttp3.Interceptor
 import com.example.settlr.BuildConfig
 import okhttp3.OkHttpClient
@@ -31,6 +33,23 @@ object ApiClient {
         chain.proceed(requestBuilder.build())
     }
 
+    /**
+     * Supabase access tokens expire (by default after an hour) while the app keeps running, and
+     * PostgREST then answers 401. Refresh the session once and retry the request with the new token.
+     * Auth endpoints are skipped so a failing login or token refresh never recurses.
+     */
+    private val tokenAuthenticator = Authenticator { _, response ->
+        val request = response.request
+        val failedToken = request.header("Authorization")?.removePrefix("Bearer ")
+        when {
+            request.url.encodedPath.startsWith("/auth/v1/") -> null
+            failedToken.isNullOrBlank() || failedToken == SupabaseConfig.PUBLISHABLE_KEY -> null
+            response.priorResponse != null -> null
+            else -> SessionRefresher.refreshAfterUnauthorized(authApiService, failedToken)
+                ?.let { newToken -> request.newBuilder().header("Authorization", "Bearer $newToken").build() }
+        }
+    }
+
     // Request bodies carry passwords and tokens, so log only in debug builds
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
@@ -42,6 +61,7 @@ object ApiClient {
         OkHttpClient.Builder()
             .addInterceptor(authHeaderInterceptor)
             .addInterceptor(loggingInterceptor)
+            .authenticator(tokenAuthenticator)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)

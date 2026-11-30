@@ -471,6 +471,116 @@ class AuthViewModelTest {
     }
 
     // Done above in updateEmail_serverErrorDoesNotMutateLocalStateAndTranslatesError
+
+    // ---------- password reset ----------
+
+    @Test
+    fun requestPasswordReset_invalidEmail_failsWithoutCallingServer() = runTest(testDispatcher) {
+        var result: Result<String>? = null
+        viewModel.requestPasswordReset("nie-email") { result = it }
+
+        assertTrue(result!!.isFailure)
+        assertTrue(fakeApiService.recoverRequests.isEmpty())
+    }
+
+    @Test
+    fun requestPasswordReset_sendsTrimmedEmail() = runTest(testDispatcher) {
+        var result: Result<String>? = null
+        viewModel.requestPasswordReset("  jan@settlr.app ") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        assertEquals("jan@settlr.app", fakeApiService.recoverRequests.single().email)
+    }
+
+    @Test
+    fun completePasswordReset_validCode_setsPasswordAndSignsIn() = runTest(testDispatcher) {
+        val user = SupabaseUser(id = "user-1", email = "jan@settlr.app")
+        fakeApiService.verifyOtpResult = Response.success(SupabaseAuthResponse(accessToken = "recovery.jwt", user = user))
+        var result: Result<String>? = null
+
+        viewModel.completePasswordReset("jan@settlr.app", "123456", "NoweHaslo1", "NoweHaslo1") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        val verify = fakeApiService.verifyOtpRequests.single()
+        assertEquals("recovery", verify.type)
+        assertEquals("123456", verify.token)
+        assertEquals("NoweHaslo1", fakeApiService.lastUpdateUserRequest?.password)
+        assertEquals("user-1", viewModel.uiState.value.authenticatedUser?.id)
+        assertEquals("recovery.jwt", SessionManager.accessToken)
+    }
+
+    @Test
+    fun completePasswordReset_wrongCode_doesNotSignInOrChangePassword() = runTest(testDispatcher) {
+        fakeApiService.verifyOtpResult = Response.error(403, "{}".toResponseBody())
+        var result: Result<String>? = null
+
+        viewModel.completePasswordReset("jan@settlr.app", "000000", "NoweHaslo1", "NoweHaslo1") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isFailure)
+        assertFalse(fakeApiService.updateUserCalled)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun completePasswordReset_passwordUpdateFails_discardsRecoverySession() = runTest(testDispatcher) {
+        fakeApiService.verifyOtpResult = Response.success(
+            SupabaseAuthResponse(accessToken = "recovery.jwt", user = SupabaseUser(id = "user-1", email = "jan@settlr.app"))
+        )
+        fakeApiService.updateUserResult = Response.error(422, "{\"msg\":\"Password should be at least 6 characters\"}".toResponseBody())
+        var result: Result<String>? = null
+
+        viewModel.completePasswordReset("jan@settlr.app", "123456", "NoweHaslo1", "NoweHaslo1") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isFailure)
+        assertNull(SessionManager.accessToken)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+    }
+
+    // ---------- account deletion ----------
+
+    private fun signIn() {
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "valid.jwt.token", user = SupabaseUser(id = "user-1", email = "jan@settlr.app"))
+        )
+        viewModel.login("jan@settlr.app", "Secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun deleteAccount_success_logsOut() = runTest(testDispatcher) {
+        signIn()
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("Secret123") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        assertEquals(1, fakeApiService.deleteMyAccountCalls)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun deleteAccount_serverRefusesUnsettledBalance_staysLoggedInWithMessage() = runTest(testDispatcher) {
+        signIn()
+        fakeApiService.deleteMyAccountResult = Response.error(
+            400,
+            "{\"message\":\"Masz nierozliczone salda w grupach. Rozlicz się ze wszystkimi przed usunięciem konta.\"}".toResponseBody()
+        )
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("Secret123") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Masz nierozliczone salda w grupach. Rozlicz się ze wszystkimi przed usunięciem konta.", result!!.exceptionOrNull()?.message)
+        assertEquals("user-1", viewModel.uiState.value.authenticatedUser?.id)
+    }
+
 }
 
 /**
@@ -528,6 +638,28 @@ class FakeAuthApiService : AuthApiService {
         updateAccountProfileCalled = true
         lastUpdateAccountProfileRequest = request
         return updateAccountProfileResult
+    }
+
+    var recoverResult: Response<Void> = Response.success(null)
+    var verifyOtpResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var deleteMyAccountResult: Response<Void> = Response.success(null)
+    val recoverRequests = mutableListOf<com.example.settlr.data.remote.SupabaseRecoverRequest>()
+    val verifyOtpRequests = mutableListOf<com.example.settlr.data.remote.SupabaseVerifyOtpRequest>()
+    var deleteMyAccountCalls = 0
+
+    override suspend fun recover(request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> {
+        recoverRequests += request
+        return recoverResult
+    }
+
+    override suspend fun verifyOtp(request: com.example.settlr.data.remote.SupabaseVerifyOtpRequest): Response<SupabaseAuthResponse> {
+        verifyOtpRequests += request
+        return verifyOtpResult
+    }
+
+    override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> {
+        deleteMyAccountCalls++
+        return deleteMyAccountResult
     }
 }
 

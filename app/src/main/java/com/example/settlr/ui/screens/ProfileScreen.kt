@@ -81,6 +81,7 @@ import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
 import java.io.File
 import com.example.settlr.ui.components.ChangePasswordBottomSheet
+import com.example.settlr.ui.components.DeleteAccountBottomSheet
 import com.example.settlr.ui.components.CountBadge
 import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
 import com.example.settlr.ui.components.EditAccountEmailBottomSheet
@@ -117,6 +118,7 @@ fun ProfileScreen(
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
+    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> },
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
 ) {
@@ -233,6 +235,7 @@ fun ProfileScreen(
     var showEditNameSheet by remember { mutableStateOf(false) }
     var showEditEmailSheet by remember { mutableStateOf(false) }
     var showChangePasswordSheet by remember { mutableStateOf(false) }
+    var showDeleteAccountSheet by remember { mutableStateOf(false) }
 
     val displayName = currentUser?.username
         ?: currentUser?.email?.substringBefore("@")
@@ -908,6 +911,15 @@ fun ProfileScreen(
                 }
             }
         }
+
+        item {
+            TextButton(
+                onClick = { showDeleteAccountSheet = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Usuń konto", color = OnSurfaceVariant, fontSize = 13.sp)
+            }
+        }
     }
 
     // Logout confirmation dialog
@@ -1023,6 +1035,21 @@ fun ProfileScreen(
                     onResult(result)
                     result.onSuccess { message ->
                         showEditEmailSheet = false
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showDeleteAccountSheet) {
+        DeleteAccountBottomSheet(
+            onDismiss = { showDeleteAccountSheet = false },
+            onDelete = { currentPassword, onResult ->
+                onDeleteAccount(currentPassword) { result ->
+                    onResult(result)
+                    result.onSuccess { message ->
+                        showDeleteAccountSheet = false
                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                     }
                 }

@@ -58,6 +58,21 @@ class FakeExpenseApiService : ExpenseApiService {
         return createResult()
     }
 
+    val updateRequests = mutableListOf<com.example.settlr.data.remote.UpdateExpenseRpcRequest>()
+    var updateResult: () -> Response<String> = { Response.success("expense-1") }
+    val deleteRequests = mutableListOf<com.example.settlr.data.remote.DeleteExpenseRpcRequest>()
+    var deleteResult: () -> Response<Boolean> = { Response.success(true) }
+
+    override suspend fun updateExpense(request: com.example.settlr.data.remote.UpdateExpenseRpcRequest): Response<String> {
+        updateRequests += request
+        return updateResult()
+    }
+
+    override suspend fun deleteExpense(request: com.example.settlr.data.remote.DeleteExpenseRpcRequest): Response<Boolean> {
+        deleteRequests += request
+        return deleteResult()
+    }
+
     override suspend fun getExpenses(groupIdFilter: String): Response<List<ExpenseDto>> {
         getGate?.await()
         getFilters += groupIdFilter

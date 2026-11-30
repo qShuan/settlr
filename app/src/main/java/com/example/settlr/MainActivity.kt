@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -136,19 +135,16 @@ fun SettlrApp() {
                     onLogout = {
                         NotificationSyncScheduler.cancel(context)
                         viewModel.logout()
+                    },
+                    onDeleteAccount = { currentPassword, onResult ->
+                        viewModel.deleteAccount(currentPassword) { result ->
+                            if (result.isSuccess) NotificationSyncScheduler.cancel(context)
+                            onResult(result)
+                        }
                     }
                 )
             } else {
-                AuthScreen(
-                    viewModel = viewModel,
-                    onBiometricAuthClick = {
-                        Toast.makeText(
-                            context,
-                            "Zaloguj się kontem i włącz odblokowanie odciskiem palca w Profilu",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                )
+                AuthScreen(viewModel = viewModel)
             }
         }
     }

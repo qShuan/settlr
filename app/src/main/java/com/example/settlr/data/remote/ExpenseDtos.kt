@@ -23,6 +23,28 @@ data class CreateExpenseRpcRequest(
     @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null
 )
 
+/**
+ * Body of RPC POST /rest/v1/rpc/update_expense (see supabase/expense_edit_delete.sql).
+ * Same rules as create_expense; the group and currency of the expense never change.
+ */
+data class UpdateExpenseRpcRequest(
+    @SerializedName("p_expense_id") val expenseId: String,
+    @SerializedName("p_title") val title: String,
+    @SerializedName("p_description") val description: String,
+    @SerializedName("p_amount") val amount: BigDecimal,
+    @SerializedName("p_paid_by") val paidBy: String,
+    @SerializedName("p_split_method") val splitMethod: String,
+    @SerializedName("p_category") val category: String,
+    @SerializedName("p_splits") val splits: List<CreateExpenseSplitParam>,
+    @SerializedName("p_payers") val payers: List<CreateExpensePayerParam>? = null,
+    @SerializedName("p_items") val items: List<CreateExpenseItemParam>? = null
+)
+
+/** Body of RPC POST /rest/v1/rpc/delete_expense. */
+data class DeleteExpenseRpcRequest(
+    @SerializedName("p_expense_id") val expenseId: String
+)
+
 data class CreateExpensePayerParam(
     @SerializedName("user_id") val userId: String,
     val amount: BigDecimal

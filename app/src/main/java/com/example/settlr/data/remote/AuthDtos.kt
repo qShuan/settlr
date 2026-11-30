@@ -13,6 +13,18 @@ data class SupabaseLoginRequest(
     val password: String
 )
 
+/** Body of POST auth/v1/recover: e-mails a password reset code to [email]. */
+data class SupabaseRecoverRequest(
+    val email: String
+)
+
+/** Body of POST auth/v1/verify: exchanges the e-mailed one-time code for a session. */
+data class SupabaseVerifyOtpRequest(
+    val email: String,
+    val token: String,
+    val type: String = "recovery"
+)
+
 data class SupabaseRefreshTokenRequest(
     @SerializedName("refresh_token")
     val refreshToken: String

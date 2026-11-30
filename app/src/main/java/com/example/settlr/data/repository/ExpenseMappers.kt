@@ -107,7 +107,8 @@ fun GroupDashboardState.withExpenses(
             ExpenseReceiptItemDetail(
                 name = item.name,
                 amountCents = decimalToCents(item.amount),
-                participantNames = item.userIds.map { resolveExpenseParticipantName(it, currentUserId, userNames) }
+                participantNames = item.userIds.map { resolveExpenseParticipantName(it, currentUserId, userNames) },
+                userIds = item.userIds
             )
         }
 
@@ -115,6 +116,9 @@ fun GroupDashboardState.withExpenses(
             id = expense.id,
             title = expense.title,
             paidBy = payerLabel(expense, currentUserId, userNames),
+            paidById = expense.paidBy,
+            createdBy = expense.createdBy,
+            amountCents = rawAmountCents,
             amount = formatMoney(rawAmountCents, expenseCurrency),
             date = formatExpenseDate(expense.createdAt, todayEpochDay),
             category = expense.category ?: DEFAULT_EXPENSE_CATEGORY,

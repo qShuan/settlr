@@ -17,6 +17,8 @@ import com.example.settlr.data.model.SplitError
 import com.example.settlr.data.model.SplitInput
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.SplitResult
+import com.example.settlr.data.model.GroupExpenseItem
+import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseAmountToCents
 import com.example.settlr.data.model.parseDecimalInput
@@ -79,6 +81,8 @@ data class AddExpenseUiState(
     val groupRule: GroupSplitRule? = null,
     val saveAsGroupDefault: Boolean = false,
     val isSaving: Boolean = false,
+    /** Id of the expense being edited; null when adding a new one. */
+    val editingExpenseId: String? = null,
     val errorMessage: String? = null,
     /** One-shot event: the expense was saved. Reset with [AddExpenseViewModel.consumeSaved]. */
     val isSaved: Boolean = false
@@ -151,6 +155,68 @@ class AddExpenseViewModel(
             updateForm { state ->
                 state.copy(isLoadingMembers = false, participants = participants, payerId = payer?.userId)
                     .withGroupRule(rule)
+            }
+        }
+    }
+
+    /** Opens the form pre-filled with [expense] of [group]; saving replaces that expense. */
+    fun startEdit(group: GroupDashboardState, expense: GroupExpenseItem) {
+        membersJob?.cancel()
+        nextItemKey = 1
+        _uiState.value = AddExpenseUiState(group = group, isLoadingMembers = true, editingExpenseId = expense.id)
+        membersJob = viewModelScope.launch {
+            val members = groupRepository.getGroupMembersDetailed(group.id).getOrElse { error ->
+                _uiState.update {
+                    it.copy(isLoadingMembers = false, errorMessage = error.message ?: "Nie udało się pobrać uczestników grupy")
+                }
+                return@launch
+            }
+            val shares = expense.shares.associateBy { it.userId }
+            val paid = expense.payers.associate { it.userId to it.amountCents }
+            val isMultiPayer = paid.size > 1
+            val participants = members.map { member ->
+                val share = shares[member.userId]
+                ParticipantInput(
+                    userId = member.userId,
+                    name = member.name,
+                    initials = member.initials,
+                    isSelected = share != null,
+                    exactAmount = share?.amountCents?.let(::centsToInput).orEmpty(),
+                    percent = share?.sharePercent?.toInput().orEmpty(),
+                    weight = share?.shareWeight?.toInput() ?: "1",
+                    adjustment = share?.shareAdjustmentCents?.let(::centsToInput).orEmpty(),
+                    isPayer = isMultiPayer && member.userId in paid,
+                    paidAmount = if (isMultiPayer) paid[member.userId]?.let(::centsToInput).orEmpty() else ""
+                )
+            }
+            val items = expense.receiptItems.map { item ->
+                ItemInput(
+                    key = nextItemKey++,
+                    name = item.name,
+                    amountText = centsToInput(item.amountCents),
+                    userIds = item.userIds.toSet()
+                )
+            }
+            val missing = expense.shares.count { it.userId !in members.map { m -> m.userId } }
+            updateForm { state ->
+                state.copy(
+                    isLoadingMembers = false,
+                    title = expense.title,
+                    amountText = centsToInput(expense.amountCents),
+                    description = expense.description,
+                    category = expense.category.takeIf { it in EXPENSE_CATEGORIES } ?: DEFAULT_EXPENSE_CATEGORY,
+                    payerId = expense.paidById?.takeIf { id -> participants.any { it.userId == id } }
+                        ?: participants.firstOrNull()?.userId,
+                    isMultiPayer = isMultiPayer,
+                    splitMethod = expense.splitMethod ?: SplitMethod.EXACT,
+                    participants = participants,
+                    items = items,
+                    errorMessage = if (missing > 0) {
+                        "Wydatek obejmuje osoby, które opuściły grupę – zapisanie zmian usunie je z podziału"
+                    } else {
+                        null
+                    }
+                )
             }
         }
     }
@@ -264,8 +330,14 @@ class AddExpenseViewModel(
         val ruleToSave = if (state.saveAsGroupDefault) state.toGroupRule() else null
 
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+        val editingId = state.editingExpenseId
         viewModelScope.launch {
-            expenseRepository.createExpense(expense).fold(
+            val saved = if (editingId != null) {
+                expenseRepository.updateExpense(editingId, expense)
+            } else {
+                expenseRepository.createExpense(expense).map { }
+            }
+            saved.fold(
                 onSuccess = {
                     val ruleError = ruleToSave?.let { expenseRepository.saveGroupSplitRule(it).exceptionOrNull() }
                     _uiState.update {
@@ -343,6 +415,8 @@ class AddExpenseViewModel(
     }
 
     private fun BigDecimal.toInput(): String = stripTrailingZeros().toPlainString().replace('.', ',')
+
+    private fun centsToInput(cents: Long): String = centsToDecimal(cents).toPlainString().replace('.', ',')
 
     // ---------- recomputation ----------
 

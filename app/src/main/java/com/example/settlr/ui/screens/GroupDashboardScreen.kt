@@ -75,6 +75,8 @@ import com.example.settlr.data.model.balanceState
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.model.canManageExpense
 import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.isCurrentUserViewer
@@ -143,7 +145,8 @@ fun GroupDashboardScreen(
     onSettleUpClick: (GroupDashboardState) -> Unit = {},
     onShareQrClick: (GroupDashboardState) -> Unit = {},
     onInviteFriendsClick: (GroupDashboardState) -> Unit = {},
-    onManageGroupClick: (GroupDashboardState) -> Unit = {}
+    onManageGroupClick: (GroupDashboardState) -> Unit = {},
+    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> }
 ) {
     // By default, the first group is expanded and the subsequent ones are collapsed (if no external state is provided)
     var internalExpandedGroupIds by rememberSaveable {
@@ -204,7 +207,9 @@ fun GroupDashboardScreen(
                         onSettleUpClick = { onSettleUpClick(group) },
                         onShareQrClick = { onShareQrClick(group) },
                         onInviteFriendsClick = { onInviteFriendsClick(group) },
-                        onManageGroupClick = { onManageGroupClick(group) }
+                        onManageGroupClick = { onManageGroupClick(group) },
+                        onEditExpense = { expense -> onEditExpense(group, expense) },
+                        onExpenseDeleted = onRefresh
                     )
                 }
             }
@@ -256,6 +261,8 @@ fun GroupSectionWidget(
     onShareQrClick: () -> Unit = {},
     onInviteFriendsClick: () -> Unit = {},
     onManageGroupClick: () -> Unit = {},
+    onEditExpense: (GroupExpenseItem) -> Unit = {},
+    onExpenseDeleted: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -425,13 +432,16 @@ fun GroupSectionWidget(
     }
 
     selectedExpense?.let { expense ->
+        val canManage = state.canManageExpense(expense, SessionManager.currentUserId)
         ExpenseDetailBottomSheet(
             expense = expense,
             groupId = state.id,
             groupName = state.groupName,
             groupEmoji = state.emoji,
             groupBalances = state.balances,
-            onDismissRequest = { selectedExpenseId = null }
+            onDismissRequest = { selectedExpenseId = null },
+            onEdit = if (canManage) ({ onEditExpense(expense) }) else null,
+            onDeleted = if (canManage) onExpenseDeleted else null
         )
     }
 }

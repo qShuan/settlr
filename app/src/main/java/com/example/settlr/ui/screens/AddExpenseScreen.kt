@@ -80,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.ExpenseShare
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.categoryEmoji
 import com.example.settlr.data.model.formatCurrencySymbol
@@ -149,6 +150,7 @@ fun AddExpenseRoute(
     userInitials: String,
     onClose: () -> Unit,
     onSaved: () -> Unit,
+    editingExpense: GroupExpenseItem? = null,
     viewModel: AddExpenseViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -157,13 +159,18 @@ fun AddExpenseRoute(
     // Start a fresh form only when the screen opens, not when rotation or a window resize
     // recreates it (the view model still holds what the user typed). After process death the
     // flag is restored but the view model is new, hence the group check.
-    var started by rememberSaveable(group.id) { mutableStateOf(false) }
-    LaunchedEffect(group.id) {
-        if (!started || viewModel.uiState.value.group?.id != group.id) {
-            viewModel.start(
-                group = group,
-                excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
-            )
+    var started by rememberSaveable(group.id, editingExpense?.id) { mutableStateOf(false) }
+    LaunchedEffect(group.id, editingExpense?.id) {
+        val current = viewModel.uiState.value
+        if (!started || current.group?.id != group.id || current.editingExpenseId != editingExpense?.id) {
+            if (editingExpense != null) {
+                viewModel.startEdit(group = group, expense = editingExpense)
+            } else {
+                viewModel.start(
+                    group = group,
+                    excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
+                )
+            }
             started = true
         }
     }
@@ -234,7 +241,9 @@ fun AddExpenseScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Dodaj Wydatek", color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (state.editingExpenseId != null) "Edytuj wydatek" else "Dodaj wydatek",
+                        color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
                     IconButton(onClick = actions.onClose) {
@@ -249,6 +258,7 @@ fun AddExpenseScreen(
                 amountText = amountCents?.let { formatMoney(it, currency).replace(formatCurrencySymbol(currency), currency) },
                 isSaving = state.isSaving,
                 isEnabled = state.canSubmit,
+                title = if (state.editingExpenseId != null) "Zapisz zmiany" else "Zatwierdź wydatek",
                 onClick = actions.onSubmit,
                 modifier = Modifier
                     .navigationBarsPadding()
@@ -1010,6 +1020,7 @@ private fun SubmitButton(
     amountText: String?,
     isSaving: Boolean,
     isEnabled: Boolean,
+    title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1035,7 +1046,7 @@ private fun SubmitButton(
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Zatwierdź wydatek", color = DarkButtonText, fontSize = titleSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
+            Text(title, color = DarkButtonText, fontSize = titleSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
             if (amountText != null) {
                 Text("($amountText)", color = DarkButtonText, fontSize = amountSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
             }

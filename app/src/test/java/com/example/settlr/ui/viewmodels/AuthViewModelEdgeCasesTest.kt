@@ -474,4 +474,14 @@ private class ScriptedAuthApi : AuthApiService {
     ): Response<Void> {
         return Response.success(null)
     }
+
+    override suspend fun recover(request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> =
+        throw UnsupportedOperationException()
+
+    override suspend fun verifyOtp(
+        request: com.example.settlr.data.remote.SupabaseVerifyOtpRequest
+    ): Response<com.example.settlr.data.remote.SupabaseAuthResponse> = throw UnsupportedOperationException()
+
+    override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> =
+        throw UnsupportedOperationException()
 }

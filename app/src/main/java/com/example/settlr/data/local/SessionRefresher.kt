@@ -6,6 +6,7 @@ import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.google.gson.Gson
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -52,6 +53,42 @@ object SessionRefresher {
             sessionGeneration++
             SessionManager.clear()
             sessionStore?.clear()
+        }
+    }
+
+    @Volatile
+    private var installedStore: SessionStore? = null
+
+    /** Called (on an OkHttp thread) after [refreshAfterUnauthorized] obtained a new session. */
+    @Volatile
+    var onSessionRefreshed: ((PersistedAuthSession) -> Unit)? = null
+
+    /** Called (on an OkHttp thread) when [refreshAfterUnauthorized] found the refresh token revoked or expired. */
+    @Volatile
+    var onSessionInvalid: (() -> Unit)? = null
+
+    /** Lets [refreshAfterUnauthorized] use the app's persisted session. */
+    fun install(sessionStore: SessionStore) {
+        installedStore = sessionStore
+    }
+
+    /**
+     * Blocking refresh used by OkHttp's authenticator after a request signed with [failedAccessToken]
+     * got HTTP 401. Returns the access token to retry with, or null when the request should fail.
+     */
+    fun refreshAfterUnauthorized(apiService: AuthApiService, failedAccessToken: String): String? {
+        val store = installedStore ?: return null
+        return when (val result = runBlocking { refreshIfNeeded(apiService, store, failedAccessToken = failedAccessToken) }) {
+            is SessionRefreshResult.Refreshed -> {
+                onSessionRefreshed?.invoke(result.session)
+                result.session.accessToken
+            }
+            SessionRefreshResult.InvalidRefreshToken -> {
+                onSessionInvalid?.invoke()
+                null
+            }
+            SessionRefreshResult.SessionCleared,
+            SessionRefreshResult.TransientFailure -> null
         }
     }
 

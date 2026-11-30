@@ -47,6 +47,17 @@ val GroupDashboardState.savedTransfersCount: Int
 val GroupDashboardState.isCurrentUserOwner: Boolean
     get() = currentUserRole.equals("owner", ignoreCase = true)
 
+/**
+ * Balances add amounts without converting currencies, so the group's currency is fixed once money
+ * was recorded in it (enforced by supabase/group_currency_guard.sql).
+ */
+val GroupDashboardState.isCurrencyLocked: Boolean
+    get() = expenses.isNotEmpty() || settlements.isNotEmpty()
+
+/** Whether [currentUserId] may edit or delete [expense]: its author or an owner of this group. */
+fun GroupDashboardState.canManageExpense(expense: GroupExpenseItem, currentUserId: String?): Boolean =
+    currentUserId != null && (expense.createdBy == currentUserId || isCurrentUserOwner)
+
 val GroupDashboardState.isCurrentUserViewer: Boolean
     get() = currentUserRole.equals("viewer", ignoreCase = true)
 
@@ -144,7 +155,8 @@ data class ExpenseDebtTransfer(
 data class ExpenseReceiptItemDetail(
     val name: String,
     val amountCents: Long,
-    val participantNames: List<String>
+    val participantNames: List<String>,
+    val userIds: List<String> = emptyList()
 )
 
 data class GroupExpenseItem(
@@ -166,7 +178,12 @@ data class GroupExpenseItem(
     val payers: List<ExpensePayerDetail> = emptyList(),
     val shares: List<ExpenseShareDetail> = emptyList(),
     val debts: List<ExpenseDebtTransfer> = emptyList(),
-    val receiptItems: List<ExpenseReceiptItemDetail> = emptyList()
+    val receiptItems: List<ExpenseReceiptItemDetail> = emptyList(),
+    /** User id of the (main) payer; [paidBy] is its display label. */
+    val paidById: String? = null,
+    /** Who added the expense; they (and group owners) may edit or delete it. */
+    val createdBy: String? = null,
+    val amountCents: Long = 0L
 )
 
 /**

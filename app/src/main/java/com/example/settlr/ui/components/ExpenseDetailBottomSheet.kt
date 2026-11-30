@@ -22,6 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.example.settlr.ui.theme.SurfaceContainer
+import com.example.settlr.data.repository.ExpenseRepository
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.ListAlt
@@ -114,7 +122,11 @@ fun ExpenseDetailBottomSheet(
     groupEmoji: String,
     groupBalances: List<MemberBalanceItem> = emptyList(),
     onDismissRequest: () -> Unit,
-    onGoToGroup: (() -> Unit)? = null
+    onGoToGroup: (() -> Unit)? = null,
+    /** Shown only to the expense's author and group owners; null hides the edit button. */
+    onEdit: (() -> Unit)? = null,
+    /** Called after the expense was deleted on the server; null hides the delete button. */
+    onDeleted: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,6 +146,49 @@ fun ExpenseDetailBottomSheet(
     }
     var remindedUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
     var sendingUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
+    var showDeleteConfirm by remember(expense.id) { mutableStateOf(false) }
+    var isDeleting by remember(expense.id) { mutableStateOf(false) }
+    val expenseRepository = remember { ExpenseRepository() }
+
+    if (showDeleteConfirm && onDeleted != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Usunąć wydatek?", color = OnSurface, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "„${expense.title}” (${expense.amount}) zniknie z grupy, a salda wszystkich uczestników zostaną przeliczone. Tej operacji nie można cofnąć.",
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    isDeleting = true
+                    scope.launch {
+                        expenseRepository.deleteExpense(expense.id).fold(
+                            onSuccess = {
+                                Toast.makeText(context, "Usunięto wydatek", Toast.LENGTH_SHORT).show()
+                                onDismissRequest()
+                                onDeleted()
+                            },
+                            onFailure = { err ->
+                                isDeleting = false
+                                Toast.makeText(context, err.message ?: "Nie udało się usunąć wydatku", Toast.LENGTH_LONG).show()
+                            }
+                        )
+                    }
+                }) {
+                    Text("Usuń", color = ExpenseRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Anuluj", color = OnSurface)
+                }
+            },
+            containerColor = SurfaceContainer
+        )
+    }
 
     val sendSingleReminder: (ExpenseDebtTransfer) -> Unit = { debt ->
         val balanceItem = remindableBalancesByUserId[debt.fromUserId]
@@ -592,6 +647,47 @@ fun ExpenseDetailBottomSheet(
                         onGoToGroup()
                     }
                 )
+            }
+
+            if (onEdit != null || onDeleted != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (onEdit != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismissRequest()
+                                onEdit()
+                            },
+                            enabled = !isDeleting,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, SurfaceContainerHighest),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = OnSurface, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Edytuj", color = OnSurface, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (onDeleted != null) {
+                        OutlinedButton(
+                            onClick = { showDeleteConfirm = true },
+                            enabled = !isDeleting,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, ExpenseRed.copy(alpha = 0.5f)),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            if (isDeleting) {
+                                CircularProgressIndicator(color = ExpenseRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Usuń", color = ExpenseRed, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

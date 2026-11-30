@@ -38,10 +38,26 @@ interface AuthApiService {
         @Body request: SupabaseRefreshTokenRequest
     ): Response<SupabaseAuthResponse>
 
+    /** Sends the password recovery e-mail (its template must contain the {{ .Token }} code). */
+    @POST("auth/v1/recover")
+    suspend fun recover(
+        @Body request: SupabaseRecoverRequest
+    ): Response<Void>
+
+    /** Verifies the e-mailed recovery code and returns a session for setting a new password. */
+    @POST("auth/v1/verify")
+    suspend fun verifyOtp(
+        @Body request: SupabaseVerifyOtpRequest
+    ): Response<SupabaseAuthResponse>
+
     @PUT("auth/v1/user")
     suspend fun updateUser(
         @Body request: SupabaseUpdateUserRequest
     ): Response<SupabaseUser>
+
+    /** Anonymises and disables the caller's account (see supabase/delete_my_account.sql). */
+    @POST("rest/v1/rpc/delete_my_account")
+    suspend fun deleteMyAccount(@Body emptyBody: Map<String, String>): Response<Void>
 
     @POST("rest/v1/rpc/update_my_account_profile")
     suspend fun updateAccountProfile(

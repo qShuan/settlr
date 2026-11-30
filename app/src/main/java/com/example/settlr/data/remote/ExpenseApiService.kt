@@ -13,6 +13,14 @@ interface ExpenseApiService {
     @POST("rest/v1/rpc/create_expense")
     suspend fun createExpense(@Body request: CreateExpenseRpcRequest): Response<String>
 
+    /** Replaces an expense's amount, payers and split atomically (author or group owner only). */
+    @POST("rest/v1/rpc/update_expense")
+    suspend fun updateExpense(@Body request: UpdateExpenseRpcRequest): Response<String>
+
+    /** Deletes an expense with its splits (author or group owner only). */
+    @POST("rest/v1/rpc/delete_expense")
+    suspend fun deleteExpense(@Body request: DeleteExpenseRpcRequest): Response<Boolean>
+
     /** Expenses (newest first) with their splits for the groups matched by [groupIdFilter], e.g. in.(id1,id2). */
     @GET("rest/v1/expenses?select=*,expense_splits(*),expense_payers(*)&order=created_at.desc")
     suspend fun getExpenses(

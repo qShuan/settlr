@@ -1,5 +1,7 @@
 package com.example.settlr.ui.screens
 
+import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.model.canManageExpense
 import java.util.Calendar
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -240,7 +242,8 @@ fun ActivityScreen(
     isLoading: Boolean = false,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
-    onNavigateToGroup: (String) -> Unit = {}
+    onNavigateToGroup: (String) -> Unit = {},
+    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> }
 ) {
     // Build timeline sections from group data
     val todayEpochDay = remember { currentEpochDay() }
@@ -720,6 +723,7 @@ fun ActivityScreen(
     if (detailGroup != null && detailItemId != null) {
         when (selectedDetailType) {
             "expense" -> detailGroup.expenses.find { it.id == detailItemId }?.let { expense ->
+                val canManage = detailGroup.canManageExpense(expense, SessionManager.currentUserId)
                 ExpenseDetailBottomSheet(
                     expense = expense,
                     groupId = detailGroup.id,
@@ -727,7 +731,9 @@ fun ActivityScreen(
                     groupEmoji = detailGroup.emoji,
                     groupBalances = detailGroup.balances,
                     onDismissRequest = clearDetailSheet,
-                    onGoToGroup = { onNavigateToGroup(detailGroup.id) }
+                    onGoToGroup = { onNavigateToGroup(detailGroup.id) },
+                    onEdit = if (canManage) ({ onEditExpense(detailGroup, expense) }) else null,
+                    onDeleted = if (canManage) onRefresh else null
                 )
             }
             "settlement" -> detailGroup.settlements.find { it.id == detailItemId }?.let { settlement ->

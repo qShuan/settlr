@@ -19,6 +19,8 @@ import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseLoginRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
+import com.example.settlr.data.remote.SupabaseVerifyOtpRequest
+import com.example.settlr.data.remote.SupabaseRecoverRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
 import com.google.gson.Gson
@@ -57,7 +59,25 @@ class AuthViewModel(
     private val gson = Gson()
 
     init {
+        if (sessionStore != null) {
+            SessionRefresher.install(sessionStore)
+            SessionRefresher.onSessionRefreshed = { session ->
+                _uiState.update { state ->
+                    if (state.authenticatedUser?.id == session.user.id) state.copy(token = session.accessToken) else state
+                }
+            }
+            SessionRefresher.onSessionInvalid = {
+                logout()
+                _uiState.update { it.copy(errorMessage = "Sesja wygasła. Zaloguj się ponownie.") }
+            }
+        }
         restoreSavedSession()
+    }
+
+    override fun onCleared() {
+        SessionRefresher.onSessionRefreshed = null
+        SessionRefresher.onSessionInvalid = null
+        super.onCleared()
     }
 
     private fun restoreSavedSession() {
@@ -502,6 +522,112 @@ class AuthViewModel(
     /**
      * Re-authenticates the user with [currentPassword] and updates their password in Supabase Auth.
      */
+    /**
+     * Deletes the signed-in account after confirming [currentPassword]; the server refuses while
+     * the user still has unsettled balances. Logs out on success.
+     */
+    fun deleteAccount(currentPassword: String, onResult: (Result<String>) -> Unit) {
+        val currentEmail = _uiState.value.authenticatedUser?.email?.trim()
+        if (currentEmail.isNullOrBlank()) {
+            onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
+                    onResult(Result.failure(err))
+                    return@launch
+                }
+                val response = executeWithAutoRefresh { apiService.deleteMyAccount(emptyMap()) }
+                if (response.isSuccessful) {
+                    onResult(Result.success("Konto zostało usunięte"))
+                    logout()
+                } else {
+                    val errorMsg = parseErrorMessage(response.errorBody()?.string()) ?: "Błąd usuwania konta (kod ${response.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                }
+            } catch (e: Exception) {
+                onResult(Result.failure(Exception("Błąd połączenia: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}")))
+            }
+        }
+    }
+
+    /** E-mails a one-time password reset code to [email]. */
+    fun requestPasswordReset(email: String, onResult: (Result<String>) -> Unit) {
+        val cleanEmail = email.trim()
+        if (!cleanEmail.contains("@") || !cleanEmail.substringAfter("@").contains(".")) {
+            onResult(Result.failure(IllegalArgumentException("Podaj poprawny adres e-mail")))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val response = apiService.recover(SupabaseRecoverRequest(cleanEmail))
+                if (response.isSuccessful) {
+                    // Same answer whether or not the account exists, so addresses cannot be probed
+                    onResult(Result.success("Jeśli konto istnieje, wysłaliśmy kod na $cleanEmail"))
+                } else {
+                    val errorMsg = parseErrorMessage(response.errorBody()?.string()) ?: "Błąd wysyłania kodu (kod ${response.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                }
+            } catch (e: Exception) {
+                onResult(Result.failure(Exception("Błąd połączenia: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}")))
+            }
+        }
+    }
+
+    /**
+     * Verifies the e-mailed [code], sets [newPassword] and signs the user in.
+     * On any failure the temporary recovery session is discarded.
+     */
+    fun completePasswordReset(
+        email: String,
+        code: String,
+        newPassword: String,
+        confirmPassword: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        val cleanEmail = email.trim()
+        val cleanCode = code.trim()
+        when {
+            cleanCode.isBlank() -> return onResult(Result.failure(IllegalArgumentException("Wpisz kod z wiadomości e-mail")))
+            newPassword.length < MIN_PASSWORD_LENGTH ->
+                return onResult(Result.failure(IllegalArgumentException("Nowe hasło musi mieć minimum $MIN_PASSWORD_LENGTH znaków")))
+            newPassword != confirmPassword -> return onResult(Result.failure(IllegalArgumentException("Hasła nie są takie same")))
+        }
+        viewModelScope.launch {
+            try {
+                val verify = apiService.verifyOtp(SupabaseVerifyOtpRequest(email = cleanEmail, token = cleanCode))
+                val authResponse = verify.body()
+                if (!verify.isSuccessful || authResponse?.accessToken.isNullOrBlank()) {
+                    onResult(Result.failure(Exception("Kod jest nieprawidłowy lub wygasł. Poproś o nowy.")))
+                    return@launch
+                }
+                val user = authResponse!!.getEffectiveUser()
+                SessionManager.setSession(authResponse.accessToken, user?.id)
+                val update = apiService.updateUser(SupabaseUpdateUserRequest(password = newPassword))
+                if (!update.isSuccessful) {
+                    SessionRefresher.clearSession(null)
+                    val errorMsg = parseErrorMessage(update.errorBody()?.string()) ?: "Błąd zmiany hasła (kod ${update.code()})"
+                    onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
+                    return@launch
+                }
+                persistAuthenticatedSession(authResponse, user)
+                _uiState.update {
+                    it.copy(
+                        authenticatedUser = user,
+                        token = authResponse.accessToken,
+                        errorMessage = null,
+                        isSessionRestored = false
+                    )
+                }
+                onResult(Result.success("Hasło zostało zmienione"))
+            } catch (e: Exception) {
+                SessionRefresher.clearSession(null)
+                onResult(Result.failure(Exception("Błąd połączenia: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}")))
+            }
+        }
+    }
+
     fun updatePassword(
         currentPassword: String,
         newPassword: String,
