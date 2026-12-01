@@ -56,6 +56,7 @@ import com.example.settlr.ui.theme.OnSurface
 @Composable
 fun EditAccountNameBottomSheet(
     currentName: String,
+    requiresPassword: Boolean = true,
     onDismiss: () -> Unit,
     onSave: (String, String, (Result<String>) -> Unit) -> Unit
 ) {
@@ -85,7 +86,11 @@ fun EditAccountNameBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Potwierdź zmianę obecnym hasłem. Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych.",
+                text = if (requiresPassword) {
+                    "Potwierdź zmianę obecnym hasłem. Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych."
+                } else {
+                    "Nowa nazwa będzie widoczna dla innych uczestników grup i znajomych."
+                },
                 color = OnSurfaceVariant,
                 fontSize = 13.sp
             )
@@ -105,16 +110,18 @@ fun EditAccountNameBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            CurrentPasswordField(
-                value = currentPassword,
-                onValueChange = {
-                    currentPassword = it
-                    errorMessage = null
-                },
-                passwordVisible = passwordVisible,
-                onToggleVisibility = { passwordVisible = !passwordVisible },
-                enabled = !isSaving
-            )
+            if (requiresPassword) {
+                CurrentPasswordField(
+                    value = currentPassword,
+                    onValueChange = {
+                        currentPassword = it
+                        errorMessage = null
+                    },
+                    passwordVisible = passwordVisible,
+                    onToggleVisibility = { passwordVisible = !passwordVisible },
+                    enabled = !isSaving
+                )
+            }
 
             if (!errorMessage.isNullOrBlank()) {
                 Text(
@@ -138,13 +145,13 @@ fun EditAccountNameBottomSheet(
                         errorMessage = "Nowa nazwa użytkownika jest taka sama jak obecna"
                         return@SheetActionButtons
                     }
-                    if (currentPassword.isBlank()) {
+                    if (requiresPassword && currentPassword.isBlank()) {
                         errorMessage = "Podaj obecne hasło"
                         return@SheetActionButtons
                     }
                     isSaving = true
                     errorMessage = null
-                    onSave(trimmed, currentPassword) { result ->
+                    onSave(trimmed, if (requiresPassword) currentPassword else "") { result ->
                         isSaving = false
                         result.onFailure { errorMessage = it.message ?: "Nie udało się zapisać zmian" }
                     }
@@ -415,11 +422,13 @@ fun ChangePasswordBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeleteAccountBottomSheet(
+    requiresPassword: Boolean = true,
     onDismiss: () -> Unit,
     onDelete: (String, (Result<String>) -> Unit) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currentPassword by remember { mutableStateOf("") }
+    var confirmationText by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -450,16 +459,33 @@ fun DeleteAccountBottomSheet(
                 fontSize = 13.sp
             )
 
-            CurrentPasswordField(
-                value = currentPassword,
-                onValueChange = {
-                    currentPassword = it
-                    errorMessage = null
-                },
-                passwordVisible = passwordVisible,
-                onToggleVisibility = { passwordVisible = !passwordVisible },
-                enabled = !isDeleting
-            )
+            if (requiresPassword) {
+                CurrentPasswordField(
+                    value = currentPassword,
+                    onValueChange = {
+                        currentPassword = it
+                        errorMessage = null
+                    },
+                    passwordVisible = passwordVisible,
+                    onToggleVisibility = { passwordVisible = !passwordVisible },
+                    enabled = !isDeleting
+                )
+            } else {
+                OutlinedTextField(
+                    value = confirmationText,
+                    onValueChange = {
+                        confirmationText = it
+                        errorMessage = null
+                    },
+                    label = { Text("Wpisz USUŃ, aby potwierdzić", color = OnSurfaceVariant) },
+                    placeholder = { Text("USUŃ", color = OnSurfaceMuted) },
+                    singleLine = true,
+                    enabled = !isDeleting,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = accountTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (!errorMessage.isNullOrBlank()) {
                 Text(text = errorMessage!!, color = ExpenseRed, fontSize = 12.sp)
@@ -475,13 +501,21 @@ fun DeleteAccountBottomSheet(
                 }
                 Button(
                     onClick = {
-                        if (currentPassword.isBlank()) {
-                            errorMessage = "Podaj obecne hasło"
-                            return@Button
+                        if (requiresPassword) {
+                            if (currentPassword.isBlank()) {
+                                errorMessage = "Podaj obecne hasło"
+                                return@Button
+                            }
+                        } else {
+                            val normalized = confirmationText.trim().uppercase()
+                            if (normalized != "USUŃ" && normalized != "USUN") {
+                                errorMessage = "Wpisz USUŃ, aby potwierdzić usunięcie konta"
+                                return@Button
+                            }
                         }
                         isDeleting = true
                         errorMessage = null
-                        onDelete(currentPassword) { result ->
+                        onDelete(if (requiresPassword) currentPassword else "") { result ->
                             isDeleting = false
                             result.onFailure { errorMessage = it.message ?: "Nie udało się usunąć konta" }
                         }

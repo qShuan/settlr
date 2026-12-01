@@ -122,6 +122,7 @@ class SettlementsViewModel(
                             it.copy(
                                 isLoading = false,
                                 isRefreshing = false,
+                                hasLoadedOnce = true,
                                 totalBalanceCents = 0L,
                                 totalToReceiveCents = 0L,
                                 totalToPayCents = 0L,
@@ -339,6 +340,7 @@ class SettlementsViewModel(
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
+                            hasLoadedOnce = true,
                             totalBalanceCents = totalBalance,
                             totalToReceiveCents = totalToReceive,
                             totalToPayCents = totalToPay,

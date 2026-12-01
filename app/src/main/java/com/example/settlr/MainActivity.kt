@@ -48,7 +48,11 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Recreation (rotation) restores the intent, so only a fresh start reads the link
-        if (savedInstanceState == null) authViewModel.onPasswordRecoveryLink(intent?.dataString)
+        if (savedInstanceState == null) {
+            val link = intent?.dataString
+            authViewModel.onPasswordRecoveryLink(link)
+            authViewModel.onOAuthCallbackLink(link)
+        }
         NotificationHelper.ensureChannel(this)
         enableEdgeToEdge()
         setContent {
@@ -61,7 +65,9 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        authViewModel.onPasswordRecoveryLink(intent.dataString)
+        val link = intent.dataString
+        authViewModel.onPasswordRecoveryLink(link)
+        authViewModel.onOAuthCallbackLink(link)
     }
 }
 

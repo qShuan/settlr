@@ -37,6 +37,15 @@
 
                 <data android:scheme="settlr" android:host="reset-password" />
             </intent-filter>
+            <!-- Google OAuth PKCE callback (Supabase redirect_to) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="settlr" android:host="auth-callback" />
+            </intent-filter>
         </activity>
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

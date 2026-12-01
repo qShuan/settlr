@@ -13,12 +13,22 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.InMemoryPkceStore
+import com.example.settlr.data.remote.OAuthCallbackLink
+import com.example.settlr.data.remote.PkceStore
 import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.SharedPrefsPkceStore
 import com.example.settlr.data.remote.SupabaseAuthResponse
+import com.example.settlr.data.remote.SupabaseIdTokenSignInRequest
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabasePkceExchangeRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
+import com.example.settlr.data.remote.buildGoogleOAuthUrl
+import com.example.settlr.data.remote.computePkceChallenge
+import com.example.settlr.data.remote.generatePkceVerifier
+import com.example.settlr.data.remote.parseOAuthCallbackLink
 import com.example.settlr.data.remote.parsePasswordRecoveryLink
 import com.example.settlr.data.remote.PasswordRecoveryLink
 import com.example.settlr.data.remote.PASSWORD_RESET_REDIRECT
@@ -54,7 +64,8 @@ data class AuthUiState(
 class AuthViewModel(
     private val apiService: AuthApiService = ApiClient.authApiService,
     private val sessionStore: SessionStore? = null,
-    private val profileApiService: ProfileApiService? = ApiClient.profileApiService
+    private val profileApiService: ProfileApiService? = ApiClient.profileApiService,
+    private val pkceStore: PkceStore = InMemoryPkceStore()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -347,6 +358,168 @@ class AuthViewModel(
     }
 
     /**
+     * Signs in with a Google ID token returned by Android Credential Manager.
+     * [rawNonce] is the unhashed nonce whose SHA-256 hex was passed to Google Sign-In.
+     */
+    fun signInWithGoogleIdToken(idToken: String, rawNonce: String?) {
+        if (idToken.isBlank() || _uiState.value.isLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            try {
+                val response = apiService.signInWithIdToken(
+                    SupabaseIdTokenSignInRequest(
+                        provider = "google",
+                        idToken = idToken,
+                        nonce = rawNonce
+                    )
+                )
+                if (response.isSuccessful && response.body() != null) {
+                    val authResponse = response.body()!!
+                    val user = authResponse.getEffectiveUser()
+                    if (authResponse.accessToken.isNullOrBlank() || user?.id.isNullOrBlank()) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Nie udało się utworzyć sesji Google. Spróbuj ponownie."
+                            )
+                        }
+                        return@launch
+                    }
+                    persistAuthenticatedSession(authResponse, user)
+                    val userName = user?.username ?: user?.email ?: "Użytkowniku"
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            successMessage = "Zalogowano przez Google. Witaj $userName!",
+                            authenticatedUser = user,
+                            token = authResponse.accessToken,
+                            isServerConnected = true,
+                            isSessionRestored = false
+                        )
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string()
+                    val errorMsg = parseErrorMessage(errorBody)
+                        ?: "Błąd logowania przez Google (kod ${response.code()})"
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = translateSupabaseError(errorMsg),
+                            isServerConnected = true
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Błąd połączenia z Supabase: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}",
+                        isServerConnected = false
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Generates a fresh PKCE pair, stores the verifier for the return callback, and returns
+     * the Supabase Google OAuth authorize URL to launch in the browser.
+     */
+    fun startGoogleSignIn(): String {
+        val verifier = generatePkceVerifier()
+        pkceStore.saveVerifier(verifier)
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        return buildGoogleOAuthUrl(computePkceChallenge(verifier))
+    }
+
+    /**
+     * Handles `settlr://auth-callback` deep links returned from Google OAuth.
+     * Unrelated links are ignored.
+     */
+    fun onOAuthCallbackLink(link: String?) {
+        when (val parsed = parseOAuthCallbackLink(link)) {
+            null -> return
+            is OAuthCallbackLink.Failed -> {
+                pkceStore.consumeVerifier()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = parsed.message,
+                        successMessage = null
+                    )
+                }
+            }
+            is OAuthCallbackLink.Code -> {
+                val verifier = pkceStore.consumeVerifier()
+                if (verifier.isNullOrBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Sesja logowania Google wygasła. Spróbuj ponownie."
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+                    try {
+                        val response = apiService.exchangePkceCode(
+                            SupabasePkceExchangeRequest(
+                                authCode = parsed.authCode,
+                                codeVerifier = verifier
+                            )
+                        )
+                        if (response.isSuccessful && response.body() != null) {
+                            val authResponse = response.body()!!
+                            val user = authResponse.getEffectiveUser()
+                            if (authResponse.accessToken.isNullOrBlank() || user?.id.isNullOrBlank()) {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        errorMessage = "Nie udało się utworzyć sesji Google. Spróbuj ponownie."
+                                    )
+                                }
+                                return@launch
+                            }
+                            persistAuthenticatedSession(authResponse, user)
+                            val userName = user?.username ?: user?.email ?: "Użytkowniku"
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    successMessage = "Zalogowano przez Google. Witaj $userName!",
+                                    authenticatedUser = user,
+                                    token = authResponse.accessToken,
+                                    isServerConnected = true,
+                                    isSessionRestored = false
+                                )
+                            }
+                        } else {
+                            val errorBody = response.errorBody()?.string()
+                            val errorMsg = parseErrorMessage(errorBody)
+                                ?: "Błąd logowania przez Google (kod ${response.code()})"
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    errorMessage = translateSupabaseError(errorMsg),
+                                    isServerConnected = true
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Błąd połączenia z Supabase: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}",
+                                isServerConnected = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Clears error and success messages from the screen.
      */
     fun clearMessages() {
@@ -398,13 +571,14 @@ class AuthViewModel(
         onResult: (Result<String>) -> Unit = {}
     ) {
         val currentUser = _uiState.value.authenticatedUser
+        val requiresPassword = currentUser?.hasPasswordAuth != false
         val cleanName = newDisplayName.trim()
 
         if (cleanName.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Nazwa użytkownika nie może być pusta")))
             return
         }
-        if (currentPassword.isBlank()) {
+        if (requiresPassword && currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
         }
@@ -414,16 +588,18 @@ class AuthViewModel(
         }
 
         val currentEmail = currentUser?.email?.trim()
-        if (currentEmail.isNullOrBlank()) {
+        if (requiresPassword && currentEmail.isNullOrBlank()) {
             onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
 
         viewModelScope.launch {
             try {
-                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
-                    onResult(Result.failure(err))
-                    return@launch
+                if (requiresPassword) {
+                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword).onFailure { err ->
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
                 }
 
                 val response = executeWithAutoRefresh {
@@ -448,6 +624,7 @@ class AuthViewModel(
                     email = refreshedUser?.email,
                     newEmail = refreshedUser?.newEmail,
                     userMetadata = updatedMetadata,
+                    appMetadata = refreshedUser?.appMetadata,
                     createdAt = refreshedUser?.createdAt
                 )
 
@@ -476,6 +653,10 @@ class AuthViewModel(
         currentPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
+        if (_uiState.value.authenticatedUser?.hasPasswordAuth == false) {
+            onResult(Result.failure(IllegalStateException("Adres e-mail konta Google jest zarządzany przez Google")))
+            return
+        }
         if (currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
@@ -552,22 +733,25 @@ class AuthViewModel(
      * the user still has unsettled balances. Then removes the avatar from Storage and logs out.
      */
     fun deleteAccount(currentPassword: String, onResult: (Result<String>) -> Unit) {
-        if (currentPassword.isBlank()) {
+        val currentUser = _uiState.value.authenticatedUser
+        val requiresPassword = currentUser?.hasPasswordAuth != false
+        if (requiresPassword && currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
         }
-        val currentUser = _uiState.value.authenticatedUser
         val currentEmail = currentUser?.email?.trim()
         val userId = currentUser?.id
-        if (currentEmail.isNullOrBlank() || userId.isNullOrBlank()) {
+        if (userId.isNullOrBlank() || (requiresPassword && currentEmail.isNullOrBlank())) {
             onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
         viewModelScope.launch {
             try {
-                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
-                    onResult(Result.failure(err))
-                    return@launch
+                if (requiresPassword) {
+                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword).onFailure { err ->
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
                 }
                 val response = executeWithAutoRefresh { apiService.deleteMyAccount(emptyMap()) }
                 if (response.isSuccessful) {
@@ -691,6 +875,10 @@ class AuthViewModel(
         confirmPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
+        if (_uiState.value.authenticatedUser?.hasPasswordAuth == false) {
+            onResult(Result.failure(IllegalStateException("To konto korzysta z logowania przez Google i nie posiada hasła")))
+            return
+        }
         if (currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
@@ -856,7 +1044,8 @@ class AuthViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return AuthViewModel(
-                        sessionStore = AuthSessionPreferences.createStore(appContext)
+                        sessionStore = AuthSessionPreferences.createStore(appContext),
+                        pkceStore = SharedPrefsPkceStore(appContext)
                     ) as T
                 }
             }

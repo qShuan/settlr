@@ -83,6 +83,7 @@ data class RecipientPaymentDetails(
 data class SettlementsDashboardState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
+    val hasLoadedOnce: Boolean = false,
     val errorMessage: String? = null,
     val totalBalanceCents: Long = 0L,
     val totalToReceiveCents: Long = 0L,

@@ -50,6 +50,14 @@ class SessionRefresherTest {
             return onRefresh(request)
         }
 
+        override suspend fun exchangePkceCode(
+            request: com.example.settlr.data.remote.SupabasePkceExchangeRequest
+        ): Response<SupabaseAuthResponse> = throw UnsupportedOperationException()
+
+        override suspend fun signInWithIdToken(
+            request: com.example.settlr.data.remote.SupabaseIdTokenSignInRequest
+        ): Response<SupabaseAuthResponse> = throw UnsupportedOperationException()
+
         override suspend fun login(request: SupabaseLoginRequest): Response<SupabaseAuthResponse> =
             throw UnsupportedOperationException()
 

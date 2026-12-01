@@ -463,6 +463,14 @@ private class ScriptedAuthApi : AuthApiService {
         return refreshResult()
     }
 
+    override suspend fun exchangePkceCode(
+        request: com.example.settlr.data.remote.SupabasePkceExchangeRequest
+    ): Response<SupabaseAuthResponse> = throw UnsupportedOperationException()
+
+    override suspend fun signInWithIdToken(
+        request: com.example.settlr.data.remote.SupabaseIdTokenSignInRequest
+    ): Response<SupabaseAuthResponse> = throw UnsupportedOperationException()
+
     override suspend fun updateUser(
         request: com.example.settlr.data.remote.SupabaseUpdateUserRequest,
         authorization: String?

@@ -81,7 +81,11 @@ fun SettlementsScreen(
     var expandedPersonIds by rememberSaveable { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(Unit) {
-        viewModel.loadSettlements(silent = false)
+        if (uiState.hasLoadedOnce) {
+            viewModel.loadSettlements(silent = true, showRefreshing = false)
+        } else {
+            viewModel.loadSettlements(silent = false)
+        }
     }
 
     val approveSettlement: (String) -> Unit = { settlementId ->
@@ -168,7 +172,7 @@ fun SettlementsScreen(
             }
             return@LazyColumn
         }
-        if (uiState.isLoading) {
+        if (uiState.isLoading || !uiState.hasLoadedOnce) {
             item {
                 SettlementsBalanceHeroSkeleton()
             }

@@ -675,6 +675,26 @@ class FakeAuthApiService : AuthApiService {
         return refreshResult
     }
 
+    var pkceExchangeResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var lastPkceRequest: com.example.settlr.data.remote.SupabasePkceExchangeRequest? = null
+
+    override suspend fun exchangePkceCode(
+        request: com.example.settlr.data.remote.SupabasePkceExchangeRequest
+    ): Response<SupabaseAuthResponse> {
+        lastPkceRequest = request
+        return pkceExchangeResult
+    }
+
+    var idTokenSignInResult: Response<SupabaseAuthResponse> = Response.success(SupabaseAuthResponse())
+    var lastIdTokenRequest: com.example.settlr.data.remote.SupabaseIdTokenSignInRequest? = null
+
+    override suspend fun signInWithIdToken(
+        request: com.example.settlr.data.remote.SupabaseIdTokenSignInRequest
+    ): Response<SupabaseAuthResponse> {
+        lastIdTokenRequest = request
+        return idTokenSignInResult
+    }
+
     var lastUpdateUserAuthorization: String? = null
     var onUpdateUser: () -> Unit = {}
 
