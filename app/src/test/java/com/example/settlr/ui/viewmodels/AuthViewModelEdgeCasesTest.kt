@@ -65,7 +65,7 @@ class AuthViewModelEdgeCasesTest {
 
     private fun registerError(body: String, code: Int = 400): String? {
         api.signUpResult = { errorResponse(code, body) }
-        viewModel.register("user", "user@settlr.app", "pass")
+        viewModel.register("user", "user@settlr.app", "password1")
         dispatcher.scheduler.advanceUntilIdle()
         return viewModel.uiState.value.errorMessage
     }
@@ -253,10 +253,10 @@ class AuthViewModelEdgeCasesTest {
 
     @Test
     fun register_whitespaceOnlyFields_areRejected() = runTest(dispatcher) {
-        viewModel.register("   ", "a@b.pl", "pass")
+        viewModel.register("   ", "a@b.pl", "password1")
         assertEquals("Wszystkie pola są wymagane", viewModel.uiState.value.errorMessage)
 
-        viewModel.register("user", "   ", "pass")
+        viewModel.register("user", "   ", "password1")
         assertEquals("Wszystkie pola są wymagane", viewModel.uiState.value.errorMessage)
 
         viewModel.register("user", "a@b.pl", "   ")
@@ -285,7 +285,7 @@ class AuthViewModelEdgeCasesTest {
             Response.success(SupabaseAuthResponse(accessToken = "  ", user = SupabaseUser(id = "u")))
         }
 
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -298,7 +298,7 @@ class AuthViewModelEdgeCasesTest {
     fun register_networkException_reportsConnectionError() = runTest(dispatcher) {
         api.signUpResult = { throw IOException("no route") }
 
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -331,7 +331,7 @@ class AuthViewModelEdgeCasesTest {
     fun register_successWithNullBody_isTreatedAsFailure() = runTest(dispatcher) {
         api.signUpResult = { Response.success<SupabaseAuthResponse>(null) }
 
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
 
         assertEquals("Błąd rejestracji (kod 200)", viewModel.uiState.value.errorMessage)
@@ -344,9 +344,9 @@ class AuthViewModelEdgeCasesTest {
         api.signUpGate = gate
         api.signUpResult = { Response.success(SupabaseAuthResponse(user = SupabaseUser(id = "u"))) }
 
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
         gate.complete(Unit)
         advanceUntilIdle()
@@ -357,12 +357,12 @@ class AuthViewModelEdgeCasesTest {
     @Test
     fun register_newAttemptClearsPreviousError() = runTest(dispatcher) {
         api.signUpResult = { errorResponse(400, "{\"msg\":\"User already registered\"}") }
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
         assertNotNull(viewModel.uiState.value.errorMessage)
 
         api.signUpResult = { Response.success(SupabaseAuthResponse(accessToken = "t", user = SupabaseUser(id = "u"))) }
-        viewModel.register("user", "a@b.pl", "pass")
+        viewModel.register("user", "a@b.pl", "password1")
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.errorMessage)
@@ -464,7 +464,8 @@ private class ScriptedAuthApi : AuthApiService {
     }
 
     override suspend fun updateUser(
-        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest,
+        authorization: String?
     ): Response<com.example.settlr.data.remote.SupabaseUser> {
         return Response.success(com.example.settlr.data.remote.SupabaseUser())
     }
@@ -474,4 +475,10 @@ private class ScriptedAuthApi : AuthApiService {
     ): Response<Void> {
         return Response.success(null)
     }
+
+    override suspend fun recover(redirectTo: String, request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> =
+        throw UnsupportedOperationException()
+
+    override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> =
+        throw UnsupportedOperationException()
 }

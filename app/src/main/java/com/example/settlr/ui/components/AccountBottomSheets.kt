@@ -1,5 +1,10 @@
 package com.example.settlr.ui.components
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -403,6 +408,96 @@ fun ChangePasswordBottomSheet(
                     }
                 }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DeleteAccountBottomSheet(
+    onDismiss: () -> Unit,
+    onDelete: (String, (Result<String>) -> Unit) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var currentPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isDeleting) onDismiss() },
+        sheetState = sheetState,
+        containerColor = SurfaceContainer
+    ) {
+        // Scrolls above the keyboard so the delete button stays reachable on small screens and in landscape
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(text = "Usuń konto", color = ExpenseRed, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Konto można usunąć, gdy w żadnej grupie nikomu nic nie jesteś winien i nikt nie jest winien Tobie. " +
+                    "Opuścisz wszystkie grupy, a Twoje dane (e-mail, nazwa, zdjęcie, numer konta i telefon) zostaną usunięte. " +
+                    "Wspólne wydatki i spłaty zostaną w grupach jako „Usunięte konto”, żeby salda innych osób się nie zmieniły. " +
+                    "Tej operacji nie można cofnąć.",
+                color = OnSurfaceVariant,
+                fontSize = 13.sp
+            )
+
+            CurrentPasswordField(
+                value = currentPassword,
+                onValueChange = {
+                    currentPassword = it
+                    errorMessage = null
+                },
+                passwordVisible = passwordVisible,
+                onToggleVisibility = { passwordVisible = !passwordVisible },
+                enabled = !isDeleting
+            )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(text = errorMessage!!, color = ExpenseRed, fontSize = 12.sp)
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(onClick = onDismiss, enabled = !isDeleting, modifier = Modifier.weight(1f)) {
+                    Text(text = "Anuluj", color = OnSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                }
+                Button(
+                    onClick = {
+                        if (currentPassword.isBlank()) {
+                            errorMessage = "Podaj obecne hasło"
+                            return@Button
+                        }
+                        isDeleting = true
+                        errorMessage = null
+                        onDelete(currentPassword) { result ->
+                            isDeleting = false
+                            result.onFailure { errorMessage = it.message ?: "Nie udało się usunąć konta" }
+                        }
+                    },
+                    enabled = !isDeleting,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed, contentColor = OnSurface),
+                    modifier = Modifier.weight(1.4f)
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(color = OnSurface, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Text(text = "Usuń konto", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }

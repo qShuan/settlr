@@ -2,6 +2,9 @@ package com.example.settlr.ui.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.epochDayOfIsoDate
+import com.example.settlr.data.model.isoDateOfEpochDay
 import com.example.settlr.data.model.DEFAULT_EXPENSE_CATEGORY
 import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.ExpenseItem
@@ -17,6 +20,8 @@ import com.example.settlr.data.model.SplitError
 import com.example.settlr.data.model.SplitInput
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.SplitResult
+import com.example.settlr.data.model.GroupExpenseItem
+import com.example.settlr.data.model.centsToDecimal
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseAmountToCents
 import com.example.settlr.data.model.parseDecimalInput
@@ -79,6 +84,16 @@ data class AddExpenseUiState(
     val groupRule: GroupSplitRule? = null,
     val saveAsGroupDefault: Boolean = false,
     val isSaving: Boolean = false,
+    /** Id of the expense being edited; null when adding a new one. */
+    val editingExpenseId: String? = null,
+    /** Day the expense happened (epoch day, device time zone); today unless the user picks another. */
+    val expenseEpochDay: Long = currentEpochDay(),
+    /** Edit mode: the expense's stored day, so an unchanged date is not sent again. */
+    val originalExpenseEpochDay: Long? = null,
+    /** Edit mode: lasting notice about people who left the group since the expense was added. */
+    val editWarning: String? = null,
+    /** Edit mode: someone who paid left the group, so the expense can only be deleted, not changed. */
+    val isEditBlocked: Boolean = false,
     val errorMessage: String? = null,
     /** One-shot event: the expense was saved. Reset with [AddExpenseViewModel.consumeSaved]. */
     val isSaved: Boolean = false
@@ -102,7 +117,7 @@ data class AddExpenseUiState(
         }
 
     val canSubmit: Boolean
-        get() = !isSaving && group != null && payerId != null && title.isNotBlank() &&
+        get() = !isSaving && !isEditBlocked && group != null && payerId != null && title.isNotBlank() &&
             title.trim().length <= MAX_EXPENSE_TITLE_LENGTH && preview.isNotEmpty() &&
             amountError == null && splitError == null && payerError == null &&
             (!isMultiPayer || payerPreview.isNotEmpty())
@@ -155,11 +170,87 @@ class AddExpenseViewModel(
         }
     }
 
+    /** Opens the form pre-filled with [expense] of [group]; saving replaces that expense. */
+    fun startEdit(group: GroupDashboardState, expense: GroupExpenseItem) {
+        membersJob?.cancel()
+        nextItemKey = 1
+        _uiState.value = AddExpenseUiState(group = group, isLoadingMembers = true, editingExpenseId = expense.id)
+        membersJob = viewModelScope.launch {
+            val members = groupRepository.getGroupMembersDetailed(group.id).getOrElse { error ->
+                _uiState.update {
+                    it.copy(isLoadingMembers = false, errorMessage = error.message ?: "Nie udało się pobrać uczestników grupy")
+                }
+                return@launch
+            }
+            val shares = expense.shares.associateBy { it.userId }
+            val paid = expense.payers.associate { it.userId to it.amountCents }
+            val isMultiPayer = paid.size > 1
+            val participants = members.map { member ->
+                val share = shares[member.userId]
+                ParticipantInput(
+                    userId = member.userId,
+                    name = member.name,
+                    initials = member.initials,
+                    isSelected = share != null,
+                    exactAmount = share?.amountCents?.let(::centsToInput).orEmpty(),
+                    percent = share?.sharePercent?.toInput().orEmpty(),
+                    weight = share?.shareWeight?.toInput() ?: "1",
+                    adjustment = share?.shareAdjustmentCents?.let(::centsToInput).orEmpty(),
+                    isPayer = isMultiPayer && member.userId in paid,
+                    paidAmount = if (isMultiPayer) paid[member.userId]?.let(::centsToInput).orEmpty() else ""
+                )
+            }
+            val items = expense.receiptItems.map { item ->
+                ItemInput(
+                    key = nextItemKey++,
+                    name = item.name,
+                    amountText = centsToInput(item.amountCents),
+                    userIds = item.userIds.toSet()
+                )
+            }
+            val memberIds = members.mapTo(HashSet()) { it.userId }
+            val formerPayers = (paid.keys + listOfNotNull(expense.paidById)).any { it !in memberIds }
+            val formerSplitMembers = expense.shares.any { it.userId !in memberIds }
+            val expenseDay = epochDayOfIsoDate(expense.expenseDate ?: expense.createdAt) ?: currentEpochDay()
+            updateForm { state ->
+                state.copy(
+                    isLoadingMembers = false,
+                    expenseEpochDay = expenseDay,
+                    originalExpenseEpochDay = expenseDay,
+                    title = expense.title,
+                    amountText = centsToInput(expense.amountCents),
+                    description = expense.description,
+                    category = expense.category.takeIf { it in EXPENSE_CATEGORIES } ?: DEFAULT_EXPENSE_CATEGORY,
+                    // Never hand the payment over to someone else silently
+                    payerId = expense.paidById?.takeIf { it in memberIds },
+                    isMultiPayer = isMultiPayer,
+                    splitMethod = expense.splitMethod ?: SplitMethod.EXACT,
+                    participants = participants,
+                    items = items,
+                    isEditBlocked = formerPayers,
+                    editWarning = when {
+                        formerPayers ->
+                            "Osoba, która zapłaciła za ten wydatek, opuściła grupę. Nie można go edytować – możesz go tylko usunąć."
+                        formerSplitMembers ->
+                            "Wydatek obejmuje osoby, które opuściły grupę – zapisanie zmian usunie je z podziału."
+                        else -> null
+                    }
+                )
+            }
+        }
+    }
+
     fun onTitleChange(value: String) = updateForm { it.copy(title = value) }
 
     fun onAmountChange(value: String) = updateForm { it.copy(amountText = value) }
 
     fun onDescriptionChange(value: String) = updateForm { it.copy(description = value) }
+
+    /** Sets the day the expense happened; future days are ignored (the picker doesn't offer them). */
+    fun onExpenseDateChange(epochDay: Long) {
+        if (epochDay > currentEpochDay()) return
+        updateForm { it.copy(expenseEpochDay = epochDay) }
+    }
 
     fun onCategorySelected(category: String) {
         if (category in EXPENSE_CATEGORIES) updateForm { it.copy(category = category) }
@@ -231,6 +322,7 @@ class AddExpenseViewModel(
         val amountCents = parseAmountToCents(state.amountText)
         val validationError = when {
             group == null || state.isLoadingMembers -> "Nie wybrano grupy"
+            state.isEditBlocked -> state.editWarning
             title.isBlank() -> "Podaj nazwę wydatku"
             title.length > MAX_EXPENSE_TITLE_LENGTH -> "Nazwa wydatku może mieć maksymalnie $MAX_EXPENSE_TITLE_LENGTH znaków"
             amountCents == null || amountCents <= 0 -> "Podaj kwotę większą od zera"
@@ -259,13 +351,22 @@ class AddExpenseViewModel(
             splitMethod = state.splitMethod,
             shares = state.preview,
             payers = payers,
-            items = if (state.splitMethod == SplitMethod.ITEMIZED) parseItems(state).getOrNull().orEmpty() else emptyList()
+            items = if (state.splitMethod == SplitMethod.ITEMIZED) parseItems(state).getOrNull().orEmpty() else emptyList(),
+            // Only a date that differs from the default (today / the stored one) is sent
+            expenseDate = isoDateOfEpochDay(state.expenseEpochDay)
+                .takeIf { state.expenseEpochDay != (state.originalExpenseEpochDay ?: currentEpochDay()) }
         )
         val ruleToSave = if (state.saveAsGroupDefault) state.toGroupRule() else null
 
         _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+        val editingId = state.editingExpenseId
         viewModelScope.launch {
-            expenseRepository.createExpense(expense).fold(
+            val saved = if (editingId != null) {
+                expenseRepository.updateExpense(editingId, expense)
+            } else {
+                expenseRepository.createExpense(expense).map { }
+            }
+            saved.fold(
                 onSuccess = {
                     val ruleError = ruleToSave?.let { expenseRepository.saveGroupSplitRule(it).exceptionOrNull() }
                     _uiState.update {
@@ -343,6 +444,8 @@ class AddExpenseViewModel(
     }
 
     private fun BigDecimal.toInput(): String = stripTrailingZeros().toPlainString().replace('.', ',')
+
+    private fun centsToInput(cents: Long): String = centsToDecimal(cents).toPlainString().replace('.', ',')
 
     // ---------- recomputation ----------
 

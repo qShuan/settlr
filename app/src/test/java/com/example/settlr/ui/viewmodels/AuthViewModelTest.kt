@@ -29,6 +29,7 @@ import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
+    private lateinit var fakeProfileApi: com.example.settlr.fakes.FakeProfileApiService
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeApiService: FakeAuthApiService
@@ -39,7 +40,8 @@ class AuthViewModelTest {
         Dispatchers.setMain(testDispatcher)
         SessionManager.clear()
         fakeApiService = FakeAuthApiService()
-        viewModel = AuthViewModel(apiService = fakeApiService)
+        fakeProfileApi = com.example.settlr.fakes.FakeProfileApiService()
+        viewModel = AuthViewModel(apiService = fakeApiService, profileApiService = fakeProfileApi)
     }
 
     @After
@@ -471,6 +473,158 @@ class AuthViewModelTest {
     }
 
     // Done above in updateEmail_serverErrorDoesNotMutateLocalStateAndTranslatesError
+
+    // ---------- password reset ----------
+
+    @Test
+    fun requestPasswordReset_invalidEmail_failsWithoutCallingServer() = runTest(testDispatcher) {
+        var result: Result<String>? = null
+        viewModel.requestPasswordReset("nie-email") { result = it }
+
+        assertTrue(result!!.isFailure)
+        assertTrue(fakeApiService.recoverRequests.isEmpty())
+    }
+
+    @Test
+    fun requestPasswordReset_sendsTrimmedEmailWithAppRedirect() = runTest(testDispatcher) {
+        var result: Result<String>? = null
+        viewModel.requestPasswordReset("  jan@settlr.app ") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        assertEquals("jan@settlr.app", fakeApiService.recoverRequests.single().email)
+        assertEquals("settlr://reset-password", fakeApiService.recoverRedirects.single())
+    }
+
+    private val recoveryLink =
+        "settlr://reset-password#access_token=recovery.jwt&expires_in=3600&refresh_token=r1&token_type=bearer&type=recovery"
+
+    @Test
+    fun recoveryLink_thenNewPassword_setsPasswordAndSignsIn() = runTest(testDispatcher) {
+        fakeApiService.updateUserResult = Response.success(SupabaseUser(id = "user-1", email = "jan@settlr.app"))
+
+        assertTrue(viewModel.onPasswordRecoveryLink(recoveryLink))
+        assertEquals("recovery.jwt", viewModel.uiState.value.passwordRecovery?.accessToken)
+
+        var result: Result<String>? = null
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        assertEquals("NoweHaslo1", fakeApiService.lastUpdateUserRequest?.password)
+        val state = viewModel.uiState.value
+        assertEquals("user-1", state.authenticatedUser?.id)
+        assertNull(state.passwordRecovery)
+        assertEquals("recovery.jwt", SessionManager.accessToken)
+    }
+
+    @Test
+    fun recoveryLink_passwordUpdateRejected_keepsPreviousSessionAndRecoveryOpen() = runTest(testDispatcher) {
+        SessionManager.setSession("previous.jwt", "someone")
+        fakeApiService.updateUserResult = Response.error(401, "{}".toResponseBody())
+        viewModel.onPasswordRecoveryLink(recoveryLink)
+        var result: Result<String>? = null
+
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Link do resetu hasła wygasł. Poproś o nowy.", result!!.exceptionOrNull()?.message)
+        assertEquals("previous.jwt", SessionManager.accessToken)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+    }
+
+    @Test
+    fun completePasswordReset_signsTheRequestWithTheRecoveryToken_withoutTouchingTheCurrentSession() = runTest(testDispatcher) {
+        SessionManager.setSession("previous.jwt", "someone")
+        var tokenDuringRequest: String? = null
+        fakeApiService.onUpdateUser = { tokenDuringRequest = SessionManager.accessToken }
+        fakeApiService.updateUserResult = Response.error(422, "{}".toResponseBody())
+        viewModel.onPasswordRecoveryLink(recoveryLink)
+
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Bearer recovery.jwt", fakeApiService.lastUpdateUserAuthorization)
+        // Requests of the signed-in account running meanwhile keep their own token
+        assertEquals("previous.jwt", tokenDuringRequest)
+        assertEquals("previous.jwt", SessionManager.accessToken)
+    }
+
+    @Test
+    fun completePasswordReset_mismatchedPasswords_doesNotCallServer() = runTest(testDispatcher) {
+        viewModel.onPasswordRecoveryLink(recoveryLink)
+        var result: Result<String>? = null
+
+        viewModel.completePasswordReset("NoweHaslo1", "Inne12345") { result = it }
+
+        assertEquals("Hasła nie są takie same", result!!.exceptionOrNull()?.message)
+        assertFalse(fakeApiService.updateUserCalled)
+    }
+
+    @Test
+    fun expiredRecoveryLink_showsMessageWithoutRecoverySession() {
+        assertTrue(viewModel.onPasswordRecoveryLink("settlr://reset-password#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid"))
+
+        assertNull(viewModel.uiState.value.passwordRecovery)
+        assertEquals("Link do resetu hasła wygasł lub został już użyty. Poproś o nowy.", viewModel.uiState.value.errorMessage)
+    }
+
+    // ---------- account deletion ----------
+
+    private fun signIn() {
+        fakeApiService.loginResult = Response.success(
+            SupabaseAuthResponse(accessToken = "valid.jwt.token", user = SupabaseUser(id = "user-1", email = "jan@settlr.app"))
+        )
+        viewModel.login("jan@settlr.app", "Secret123")
+        testDispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun deleteAccount_success_logsOut() = runTest(testDispatcher) {
+        signIn()
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("Secret123") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(result!!.isSuccess)
+        assertEquals(1, fakeApiService.deleteMyAccountCalls)
+        assertEquals(listOf("user-1"), fakeProfileApi.deletedAvatars)
+        assertNull(viewModel.uiState.value.authenticatedUser)
+        assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun deleteAccount_blankPassword_doesNotCallServer() = runTest(testDispatcher) {
+        signIn()
+        val loginsBefore = fakeApiService.loginCallCount
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("  ") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Podaj obecne hasło", result!!.exceptionOrNull()?.message)
+        assertEquals(loginsBefore, fakeApiService.loginCallCount)
+        assertEquals(0, fakeApiService.deleteMyAccountCalls)
+    }
+
+    @Test
+    fun deleteAccount_serverRefusesUnsettledBalance_staysLoggedInWithMessage() = runTest(testDispatcher) {
+        signIn()
+        fakeApiService.deleteMyAccountResult = Response.error(
+            400,
+            "{\"message\":\"Masz nierozliczone salda w grupach. Rozlicz się ze wszystkimi przed usunięciem konta.\"}".toResponseBody()
+        )
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("Secret123") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Masz nierozliczone salda w grupach. Rozlicz się ze wszystkimi przed usunięciem konta.", result!!.exceptionOrNull()?.message)
+        assertEquals("user-1", viewModel.uiState.value.authenticatedUser?.id)
+        assertTrue(fakeProfileApi.deletedAvatars.isEmpty())
+    }
+
 }
 
 /**
@@ -506,7 +660,10 @@ class FakeAuthApiService : AuthApiService {
         return signUpResult
     }
 
+    var loginCallCount = 0
+
     override suspend fun login(request: SupabaseLoginRequest): Response<SupabaseAuthResponse> {
+        loginCallCount++
         loginCalled = true
         lastLoginRequest = request
         return loginResult
@@ -518,9 +675,14 @@ class FakeAuthApiService : AuthApiService {
         return refreshResult
     }
 
-    override suspend fun updateUser(request: SupabaseUpdateUserRequest): Response<SupabaseUser> {
+    var lastUpdateUserAuthorization: String? = null
+    var onUpdateUser: () -> Unit = {}
+
+    override suspend fun updateUser(request: SupabaseUpdateUserRequest, authorization: String?): Response<SupabaseUser> {
         updateUserCalled = true
         lastUpdateUserRequest = request
+        lastUpdateUserAuthorization = authorization
+        onUpdateUser()
         return updateUserResult
     }
 
@@ -528,6 +690,24 @@ class FakeAuthApiService : AuthApiService {
         updateAccountProfileCalled = true
         lastUpdateAccountProfileRequest = request
         return updateAccountProfileResult
+    }
+
+    var recoverResult: Response<Void> = Response.success(null)
+    var deleteMyAccountResult: Response<Void> = Response.success(null)
+    val recoverRequests = mutableListOf<com.example.settlr.data.remote.SupabaseRecoverRequest>()
+    val recoverRedirects = mutableListOf<String>()
+    var deleteMyAccountCalls = 0
+
+    override suspend fun recover(redirectTo: String, request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> {
+        recoverRedirects += redirectTo
+        recoverRequests += request
+        return recoverResult
+    }
+
+
+    override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> {
+        deleteMyAccountCalls++
+        return deleteMyAccountResult
     }
 }
 

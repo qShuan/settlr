@@ -1,6 +1,5 @@
 package com.example.settlr.ui.screens
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Visibility
@@ -46,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,15 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.ui.components.AuthMode
-import com.example.settlr.ui.components.DividerText
-import com.example.settlr.ui.components.GoogleIcon
 import com.example.settlr.ui.components.InputField
+import com.example.settlr.ui.components.PasswordResetSheet
 import com.example.settlr.ui.components.LogoBadge
 import com.example.settlr.ui.components.PrimaryButton
-import com.example.settlr.ui.components.SecurityBanner
 import com.example.settlr.ui.components.SegmentedTab
-import com.example.settlr.ui.components.SocialButton
-import com.example.settlr.ui.components.TermsFooter
 import com.example.settlr.ui.theme.AppTheme
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -85,14 +78,8 @@ private val AuthFormWidth = 480.dp
 fun AuthScreen(
     modifier: Modifier = Modifier,
     initialMode: AuthMode = AuthMode.LOGIN,
-    viewModel: AuthViewModel = viewModel(),
-    onForgotPasswordClick: () -> Unit = {},
-    onGoogleAuthClick: () -> Unit = {},
-    onBiometricAuthClick: () -> Unit = {},
-    onTermsClick: () -> Unit = {},
-    onPrivacyClick: () -> Unit = {}
+    viewModel: AuthViewModel = viewModel()
 ) {
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
 
@@ -103,6 +90,19 @@ fun AuthScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
+    var showPasswordReset by remember { mutableStateOf(false) }
+    // A reset link opened meanwhile shows the new-password sheet; this one is done
+    LaunchedEffect(uiState.passwordRecovery) {
+        if (uiState.passwordRecovery != null) showPasswordReset = false
+    }
+
+    if (showPasswordReset) {
+        PasswordResetSheet(
+            initialEmail = email,
+            onRequestLink = viewModel::requestPasswordReset,
+            onDismissRequest = { showPasswordReset = false }
+        )
+    }
 
     LaunchedEffect(Unit) {
         viewModel.checkServerHealth()
@@ -128,12 +128,11 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Supabase connection status indicator
-            if (uiState.isServerConnected != null) {
-                val isConnected = uiState.isServerConnected == true
-                val statusText = if (isConnected) "Supabase REST API: Połączono" else "Supabase: Brak połączenia"
-                val pillBg = if (isConnected) AccentGreenContainer else BadgeRedBg
-                val pillBorder = if (isConnected) ElectricEmerald else ExpenseRed
+            // Shown only when the server can't be reached, so a failed login has a visible reason
+            if (uiState.isServerConnected == false) {
+                val statusText = "Brak połączenia z serwerem. Sprawdź internet."
+                val pillBg = BadgeRedBg
+                val pillBorder = ExpenseRed
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -247,13 +246,10 @@ fun AuthScreen(
                 label = "Hasło",
                 value = password,
                 onValueChange = { password = it },
-                placeholder = if (authMode == AuthMode.LOGIN) "Wprowadź hasło" else "Minimum 6 znaków",
+                placeholder = if (authMode == AuthMode.LOGIN) "Wprowadź hasło" else "Minimum 8 znaków",
                 leadingIcon = Icons.Outlined.Lock,
                 trailingLabel = if (authMode == AuthMode.LOGIN) "Zapomniałeś hasła?" else null,
-                onTrailingLabelClick = {
-                    onForgotPasswordClick()
-                    Toast.makeText(context, "Resetowanie hasła...", Toast.LENGTH_SHORT).show()
-                },
+                onTrailingLabelClick = { showPasswordReset = true },
                 visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
@@ -293,64 +289,6 @@ fun AuthScreen(
                     } else {
                         viewModel.register(username = username, email = email, password = password)
                     }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            // 7. Or continue via
-            DividerText()
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // 8. Google, biometrics
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SocialButton(
-                    title = "Google",
-                    icon = { GoogleIcon() },
-                    onClick = {
-                        onGoogleAuthClick()
-                        Toast.makeText(context, "Logowanie z Google...", Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                SocialButton(
-                    title = "Biometria",
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Fingerprint,
-                            contentDescription = null,
-                            tint = ElectricEmerald,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        onBiometricAuthClick()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // 9. Information banner
-            SecurityBanner()
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // 10. Terms and conditions, privacy policy
-            TermsFooter(
-                onTermsClick = {
-                    onTermsClick()
-                    Toast.makeText(context, "Regulamin serwisu Settlr", Toast.LENGTH_SHORT).show()
-                },
-                onPrivacyClick = {
-                    onPrivacyClick()
-                    Toast.makeText(context, "Polityka prywatności Settlr", Toast.LENGTH_SHORT).show()
                 }
             )
 

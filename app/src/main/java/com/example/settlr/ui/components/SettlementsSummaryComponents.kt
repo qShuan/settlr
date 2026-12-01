@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CallMade
 import androidx.compose.material.icons.filled.CallReceived
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Card
@@ -73,7 +73,7 @@ internal fun SettlementsHeader(
         ) {
             // Same title style as the other tabs' top bars
             Text(
-                text = "Centrum Rozliczeń",
+                text = "Centrum rozliczeń",
                 color = OnSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -126,7 +126,7 @@ internal fun SettlementsHeader(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.History,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Odśwież rozliczenia",
                             tint = OnSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -336,6 +336,7 @@ internal fun TotalBalanceHeroCard(
 @Composable
 internal fun QuickActionsSection(
     totalSimplifiedTransfersCount: Int,
+    payableTransfersCount: Int,
     onOptimalSettleClick: () -> Unit,
     onRemindAllClick: () -> Unit
 ) {
@@ -352,13 +353,15 @@ internal fun QuickActionsSection(
             letterSpacing = 0.8.sp
         )
 
-        // Settle optimally button
-        val hasTransfers = totalSimplifiedTransfersCount > 0
+        // Settle optimally button: highlighted only while the user still has a transfer to make
+        // (a payment waiting for approval or other members' transfers only open the plan)
+        val canPayAny = payableTransfersCount > 0
+        val contentColor = if (canPayAny) DarkButtonText else OnSurface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (hasTransfers) ElectricEmerald else ElectricEmerald.copy(alpha = 0.35f))
+                .background(if (canPayAny) ElectricEmerald else SurfaceContainerHighest)
                 .clickable(onClick = onOptimalSettleClick)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
         ) {
@@ -374,13 +377,13 @@ internal fun QuickActionsSection(
                     Icon(
                         imageVector = Icons.Default.Bolt,
                         contentDescription = null,
-                        tint = DarkButtonText,
+                        tint = contentColor,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Ureguluj wszystko optymalnie",
-                        color = DarkButtonText,
+                        text = if (canPayAny) "Ureguluj wszystko optymalnie" else "Plan spłat",
+                        color = contentColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -388,10 +391,10 @@ internal fun QuickActionsSection(
                     )
                 }
 
-                val pillText = if (hasTransfers) {
-                    formatTransfersLabel(totalSimplifiedTransfersCount)
-                } else {
-                    "Rozliczone"
+                val pillText = when {
+                    canPayAny -> formatTransfersLabel(payableTransfersCount)
+                    totalSimplifiedTransfersCount > 0 -> formatTransfersLabel(totalSimplifiedTransfersCount)
+                    else -> "Rozliczone"
                 }
                 Box(
                     modifier = Modifier

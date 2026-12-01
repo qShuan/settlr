@@ -70,11 +70,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.settlr.data.model.categoryEmoji
 import com.example.settlr.data.model.BalanceState
 import com.example.settlr.data.model.balanceState
 import com.example.settlr.data.model.formatAmount
 import com.example.settlr.data.model.formatSignedBalance
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.model.canManageExpense
 import com.example.settlr.data.model.canAddExpenses
 import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.isCurrentUserViewer
@@ -143,7 +146,9 @@ fun GroupDashboardScreen(
     onSettleUpClick: (GroupDashboardState) -> Unit = {},
     onShareQrClick: (GroupDashboardState) -> Unit = {},
     onInviteFriendsClick: (GroupDashboardState) -> Unit = {},
-    onManageGroupClick: (GroupDashboardState) -> Unit = {}
+    onManageGroupClick: (GroupDashboardState) -> Unit = {},
+    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> },
+    onDeleteExpense: (expenseId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _ -> }
 ) {
     // By default, the first group is expanded and the subsequent ones are collapsed (if no external state is provided)
     var internalExpandedGroupIds by rememberSaveable {
@@ -204,7 +209,9 @@ fun GroupDashboardScreen(
                         onSettleUpClick = { onSettleUpClick(group) },
                         onShareQrClick = { onShareQrClick(group) },
                         onInviteFriendsClick = { onInviteFriendsClick(group) },
-                        onManageGroupClick = { onManageGroupClick(group) }
+                        onManageGroupClick = { onManageGroupClick(group) },
+                        onEditExpense = { expense -> onEditExpense(group, expense) },
+                        onDeleteExpense = onDeleteExpense
                     )
                 }
             }
@@ -256,6 +263,8 @@ fun GroupSectionWidget(
     onShareQrClick: () -> Unit = {},
     onInviteFriendsClick: () -> Unit = {},
     onManageGroupClick: () -> Unit = {},
+    onEditExpense: (GroupExpenseItem) -> Unit = {},
+    onDeleteExpense: (expenseId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -301,15 +310,17 @@ fun GroupSectionWidget(
                     currency = state.currency
                 )
 
-                // Quick action buttons (hidden for read-only viewer role)
-                if (state.canAddExpenses) {
+                // Quick actions. A viewer can't add expenses, but can still pay debts from before
+                // the role change (record_settlement allows it), so "Ureguluj" stays when they owe.
+                if (state.canAddExpenses || state.userBalance < 0.0) {
                     QuickActionsBar(
-                        onAddExpenseClick = onAddExpenseClick,
+                        onAddExpenseClick = onAddExpenseClick.takeIf { state.canAddExpenses },
                         onSettleUpClick = onSettleUpClick
                     )
-                } else if (state.isCurrentUserViewer) {
+                }
+                if (state.isCurrentUserViewer) {
                     Text(
-                        text = "Tryb obserwatora — tylko podgląd sald i wydatków",
+                        text = "Tryb obserwatora — możesz przeglądać grupę i spłacać swoje długi",
                         color = OnSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -415,6 +426,7 @@ fun GroupSectionWidget(
                         state.expenses.forEach { expense ->
                             GroupExpenseCard(
                                 expense = expense,
+                                share = resolveEventAmountDisplay(expense, state),
                                 onClick = { selectedExpenseId = expense.id }
                             )
                         }
@@ -425,13 +437,16 @@ fun GroupSectionWidget(
     }
 
     selectedExpense?.let { expense ->
+        val canManage = state.canManageExpense(expense, SessionManager.currentUserId)
         ExpenseDetailBottomSheet(
             expense = expense,
             groupId = state.id,
             groupName = state.groupName,
             groupEmoji = state.emoji,
             groupBalances = state.balances,
-            onDismissRequest = { selectedExpenseId = null }
+            onDismissRequest = { selectedExpenseId = null },
+            onEdit = if (canManage) ({ onEditExpense(expense) }) else null,
+            onDelete = if (canManage) ({ onResult -> onDeleteExpense(expense.id, onResult) }) else null
         )
     }
 }
@@ -890,15 +905,15 @@ private fun MainBalanceCard(
 
 @Composable
 private fun QuickActionsBar(
-    onAddExpenseClick: () -> Unit,
+    onAddExpenseClick: (() -> Unit)?,
     onSettleUpClick: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // + Expense (Primary Button Full Pill)
-        Button(
+        // + Expense (Primary Button Full Pill), absent for viewers
+        if (onAddExpenseClick != null) Button(
             onClick = onAddExpenseClick,
             colors = ButtonDefaults.buttonColors(containerColor = ElectricEmerald),
             shape = RoundedCornerShape(999.dp),
@@ -1241,6 +1256,7 @@ private fun GroupSimplifiedTransfersCard(
 @Composable
 private fun GroupExpenseCard(
     expense: GroupExpenseItem,
+    share: EventAmountDisplay,
     onClick: () -> Unit = {}
 ) {
     Card(
@@ -1267,12 +1283,7 @@ private fun GroupExpenseCard(
                         .background(SurfaceContainerHigh),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        contentDescription = null,
-                        tint = ElectricEmerald,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Text(text = categoryEmoji(expense.category), fontSize = 20.sp)
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1309,12 +1320,31 @@ private fun GroupExpenseCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Text(
-                text = expense.amount,
-                color = OnSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = expense.amount,
+                    color = OnSurface,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                val shareText = when {
+                    share.isPositive || share.isNegative -> "${share.amountText} ${share.amountSubtext}"
+                    else -> share.amountSubtext
+                }
+                if (shareText != null) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = shareText,
+                        color = when {
+                            share.isPositive -> ElectricEmerald
+                            share.isNegative -> ExpenseRed
+                            else -> OnSurfaceMuted
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
     }
 }

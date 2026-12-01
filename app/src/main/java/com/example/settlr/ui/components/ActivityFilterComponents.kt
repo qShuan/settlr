@@ -50,7 +50,7 @@ import com.example.settlr.data.model.epochDayOf
 import com.example.settlr.ui.screens.ActivityDirectionFilter
 import com.example.settlr.ui.screens.ActivityFilter
 import com.example.settlr.ui.screens.ActivityFilterCriteria
-import com.example.settlr.ui.screens.civilDateFromEpochDay
+import com.example.settlr.data.model.civilDateFromEpochDay
 import com.example.settlr.ui.screens.formatDateRangeLabel
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.AccentGreenContainer

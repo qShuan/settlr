@@ -16,7 +16,9 @@ data class GroupDashboardState(
     val userContributions: Double = 960.00,
     val balances: List<MemberBalanceItem> = emptyList(),
     val expenses: List<GroupExpenseItem> = emptyList(),
+    /** Completed settlements; pending ones only set [hasPendingSettlements]. */
     val settlements: List<GroupSettlementItem> = emptyList(),
+    val hasPendingSettlements: Boolean = false,
     val memberUserIds: List<String> = emptyList(),
     val createdBy: String? = null,
     val rawInviteCode: String? = null,
@@ -46,6 +48,21 @@ val GroupDashboardState.savedTransfersCount: Int
 
 val GroupDashboardState.isCurrentUserOwner: Boolean
     get() = currentUserRole.equals("owner", ignoreCase = true)
+
+/**
+ * Balances add amounts without converting currencies, so the group's currency is fixed once money
+ * was recorded in it (enforced by supabase/group_currency_guard.sql).
+ */
+val GroupDashboardState.isCurrencyLocked: Boolean
+    get() = expenses.isNotEmpty() || settlements.isNotEmpty() || hasPendingSettlements
+
+/**
+ * Whether [currentUserId] may edit or delete [expense]: an owner of this group, or its author unless
+ * they were switched to viewer since (matches public.can_manage_expense).
+ */
+fun GroupDashboardState.canManageExpense(expense: GroupExpenseItem, currentUserId: String?): Boolean =
+    currentUserId != null &&
+        (isCurrentUserOwner || (expense.createdBy == currentUserId && !isCurrentUserViewer))
 
 val GroupDashboardState.isCurrentUserViewer: Boolean
     get() = currentUserRole.equals("viewer", ignoreCase = true)
@@ -144,7 +161,8 @@ data class ExpenseDebtTransfer(
 data class ExpenseReceiptItemDetail(
     val name: String,
     val amountCents: Long,
-    val participantNames: List<String>
+    val participantNames: List<String>,
+    val userIds: List<String> = emptyList()
 )
 
 data class GroupExpenseItem(
@@ -154,6 +172,7 @@ data class GroupExpenseItem(
     val amount: String,
     val date: String,
     val category: String = "Inne",
+    /** When the expense happened: the add timestamp, or just the chosen day when it was back-dated. */
     val createdAt: String? = null,
     val isPaidByUser: Boolean = false,
     val userNetCents: Long? = null,
@@ -166,7 +185,14 @@ data class GroupExpenseItem(
     val payers: List<ExpensePayerDetail> = emptyList(),
     val shares: List<ExpenseShareDetail> = emptyList(),
     val debts: List<ExpenseDebtTransfer> = emptyList(),
-    val receiptItems: List<ExpenseReceiptItemDetail> = emptyList()
+    val receiptItems: List<ExpenseReceiptItemDetail> = emptyList(),
+    /** User id of the (main) payer; [paidBy] is its display label. */
+    val paidById: String? = null,
+    /** Who added the expense; they (and group owners) may edit or delete it. */
+    val createdBy: String? = null,
+    val amountCents: Long = 0L,
+    /** Calendar day the expense happened ("yyyy-MM-dd"), set in the form; null for old rows. */
+    val expenseDate: String? = null
 )
 
 /**

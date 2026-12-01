@@ -1,5 +1,15 @@
 package com.example.settlr.ui.screens
 
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import com.example.settlr.data.model.currentEpochDay
+import com.example.settlr.data.model.formatExpenseDate
+import com.example.settlr.data.model.isoDateOfEpochDay
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -15,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +36,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +50,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
@@ -80,15 +93,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.data.model.EXPENSE_CATEGORIES
 import com.example.settlr.data.model.ExpenseShare
 import com.example.settlr.data.model.GroupDashboardState
+import com.example.settlr.data.model.GroupExpenseItem
 import com.example.settlr.data.model.SplitMethod
 import com.example.settlr.data.model.categoryEmoji
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseAmountToCents
+import com.example.settlr.ui.theme.AmberAccent
 import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.ExpenseRed
 import com.example.settlr.ui.theme.MintText
+import com.example.settlr.ui.theme.SurfaceContainer
 import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.OnSurfaceVariant
 import com.example.settlr.ui.theme.SurfaceBase
@@ -122,6 +138,7 @@ data class AddExpenseActions(
     val onTitleChange: (String) -> Unit = {},
     val onAmountChange: (String) -> Unit = {},
     val onDescriptionChange: (String) -> Unit = {},
+    val onExpenseDateChange: (epochDay: Long) -> Unit = {},
     val onCategorySelected: (String) -> Unit = {},
     val onPayerSelected: (String) -> Unit = {},
     val onMultiplePayersToggled: () -> Unit = {},
@@ -149,6 +166,7 @@ fun AddExpenseRoute(
     userInitials: String,
     onClose: () -> Unit,
     onSaved: () -> Unit,
+    editingExpense: GroupExpenseItem? = null,
     viewModel: AddExpenseViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -157,13 +175,18 @@ fun AddExpenseRoute(
     // Start a fresh form only when the screen opens, not when rotation or a window resize
     // recreates it (the view model still holds what the user typed). After process death the
     // flag is restored but the view model is new, hence the group check.
-    var started by rememberSaveable(group.id) { mutableStateOf(false) }
-    LaunchedEffect(group.id) {
-        if (!started || viewModel.uiState.value.group?.id != group.id) {
-            viewModel.start(
-                group = group,
-                excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
-            )
+    var started by rememberSaveable(group.id, editingExpense?.id) { mutableStateOf(false) }
+    LaunchedEffect(group.id, editingExpense?.id) {
+        val current = viewModel.uiState.value
+        if (!started || current.group?.id != group.id || current.editingExpenseId != editingExpense?.id) {
+            if (editingExpense != null) {
+                viewModel.startEdit(group = group, expense = editingExpense)
+            } else {
+                viewModel.start(
+                    group = group,
+                    excludedMemberIds = com.example.settlr.data.local.GroupMemberPreferences.getExcludedMemberIds(context, group.id)
+                )
+            }
             started = true
         }
     }
@@ -188,6 +211,7 @@ fun AddExpenseRoute(
             onTitleChange = viewModel::onTitleChange,
             onAmountChange = viewModel::onAmountChange,
             onDescriptionChange = viewModel::onDescriptionChange,
+            onExpenseDateChange = viewModel::onExpenseDateChange,
             onCategorySelected = viewModel::onCategorySelected,
             onPayerSelected = viewModel::onPayerSelected,
             onMultiplePayersToggled = viewModel::onMultiplePayersToggled,
@@ -234,7 +258,9 @@ fun AddExpenseScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("Dodaj Wydatek", color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (state.editingExpenseId != null) "Edytuj wydatek" else "Dodaj wydatek",
+                        color = OnSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
                     IconButton(onClick = actions.onClose) {
@@ -246,25 +272,32 @@ fun AddExpenseScreen(
         },
         bottomBar = {
             SubmitButton(
-                amountText = amountCents?.let { formatMoney(it, currency).replace(formatCurrencySymbol(currency), currency) },
+                amountText = amountCents?.let { formatMoney(it, currency) },
                 isSaving = state.isSaving,
                 isEnabled = state.canSubmit,
+                title = if (state.editingExpenseId != null) "Zapisz zmiany" else "Zatwierdź wydatek",
                 onClick = actions.onSubmit,
+                // edge-to-edge: adjustResize alone doesn't move the bar, so lift it above the keyboard
                 modifier = Modifier
                     .navigationBarsPadding()
+                    .imePadding()
                     .adaptiveContentWidth(MaxFormWidth)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
     ) { padding ->
         val groupLabel: @Composable () -> Unit = {
-            GroupLabel(groupName = state.group?.groupName.orEmpty())
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GroupLabel(groupName = state.group?.groupName.orEmpty())
+                state.editWarning?.let { EditWarning(text = it, isBlocking = state.isEditBlocked) }
+            }
         }
         val amountCard: @Composable () -> Unit = {
             AmountCard(
                 amountText = state.amountText,
                 currency = currency,
                 amountError = state.amountError,
+                splitSummary = splitSummary(state.splitMethod, state.participants.count { it.isSelected }),
                 onAmountChange = actions.onAmountChange
             )
         }
@@ -275,6 +308,9 @@ fun AddExpenseScreen(
                 onTitleChange = actions.onTitleChange,
                 onCategorySelected = actions.onCategorySelected
             )
+        }
+        val dateCard: @Composable () -> Unit = {
+            DateCard(epochDay = state.expenseEpochDay, onDateChange = actions.onExpenseDateChange)
         }
         val payerCard: @Composable () -> Unit = { PayerCard(state = state, currency = currency, actions = actions) }
         val splitCard: @Composable () -> Unit = {
@@ -293,7 +329,7 @@ fun AddExpenseScreen(
                     .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                FormPane(Modifier.weight(1f), listOf(groupLabel, amountCard, titleCard, payerCard, noteCard))
+                FormPane(Modifier.weight(1f), listOf(groupLabel, amountCard, titleCard, dateCard, payerCard, noteCard))
                 FormPane(Modifier.weight(1f), listOf(splitCard))
             }
         } else {
@@ -302,7 +338,7 @@ fun AddExpenseScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .adaptiveContentWidth(MaxFormWidth),
-                sections = listOf(groupLabel, amountCard, titleCard, payerCard, splitCard, noteCard)
+                sections = listOf(groupLabel, amountCard, titleCard, dateCard, payerCard, splitCard, noteCard)
             )
         }
     }
@@ -340,11 +376,30 @@ private fun GroupLabel(groupName: String) {
     }
 }
 
+/** Lasting notice in edit mode (a toast would vanish before it is read). */
+@Composable
+private fun EditWarning(text: String, isBlocking: Boolean) {
+    val accent = if (isBlocking) ExpenseRed else AmberAccent
+    Text(
+        text = text,
+        color = OnSurface,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    )
+}
+
 @Composable
 private fun AmountCard(
     amountText: String,
     currency: String,
     amountError: String?,
+    splitSummary: String,
     onAmountChange: (String) -> Unit
 ) {
     GlowCard(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -409,10 +464,10 @@ private fun AmountCard(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
+                Icon(Icons.Filled.Group, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Auto-przeliczenie aktywne",
+                    splitSummary,
                     color = OnSurfaceVariant,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -770,47 +825,81 @@ private fun ItemsSection(state: AddExpenseUiState, currency: String, amountCents
     }
 }
 
+/** All split methods at once, in a 3×2 grid, so none is hidden off-screen. */
 @Composable
 private fun SplitMethodSelector(selected: SplitMethod, onSelected: (SplitMethod) -> Unit) {
-    LazyRow(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
-            .background(SurfaceContainerHigh),
-        contentPadding = PaddingValues(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .selectableGroup()
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceContainerHigh)
+            .padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        items(SplitMethod.entries) { method ->
-            val isSelected = method == selected
-            val color = if (isSelected) DarkButtonText else OnSurfaceVariant
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (isSelected) ElectricEmerald else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelected(method) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                when (method) {
-                    SplitMethod.EQUAL -> Icon(Icons.Filled.DragHandle, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-                    SplitMethod.EXACT -> Text("123", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.PERCENT -> Text("%", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.SHARES -> Icon(Icons.Filled.Balance, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-                    SplitMethod.ADJUSTMENT -> Text("±", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    SplitMethod.ITEMIZED -> Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        SplitMethod.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { method ->
+                    SplitMethodTab(
+                        method = method,
+                        isSelected = method == selected,
+                        onClick = { onSelected(method) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    method.label,
-                    color = color,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.44.sp,
-                    maxLines = 1
-                )
             }
         }
     }
+}
+
+@Composable
+private fun SplitMethodTab(method: SplitMethod, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val color = if (isSelected) DarkButtonText else OnSurfaceVariant
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (isSelected) ElectricEmerald else Color.Transparent)
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        when (method) {
+            SplitMethod.EQUAL -> Icon(Icons.Filled.DragHandle, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+            SplitMethod.EXACT -> Text("123", color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.PERCENT -> Text("%", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.SHARES -> Icon(Icons.Filled.Balance, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+            SplitMethod.ADJUSTMENT -> Text("±", color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SplitMethod.ITEMIZED -> Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            method.label,
+            color = color,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** "Równo na 2 osoby", "Procentowo na 5 osób": what the amount above will be split into. */
+internal fun splitSummary(method: SplitMethod, people: Int): String {
+    val how = when (method) {
+        SplitMethod.EQUAL -> "Równo"
+        SplitMethod.EXACT -> "Kwotami"
+        SplitMethod.PERCENT -> "Procentowo"
+        SplitMethod.SHARES -> "Wagami"
+        SplitMethod.ADJUSTMENT -> "Z korektami"
+        SplitMethod.ITEMIZED -> "Według pozycji"
+    }
+    val noun = when {
+        people == 1 -> "osobę"
+        people % 10 in 2..4 && people % 100 !in 12..14 -> "osoby"
+        else -> "osób"
+    }
+    return "$how na $people $noun"
 }
 
 private val SplitMethod.label: String
@@ -990,6 +1079,83 @@ private fun HintText(text: String) {
     Text(text, color = OnSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
 }
 
+/** Day the expense happened; a past day can be chosen for expenses added later (e.g. after a trip). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateCard(epochDay: Long, onDateChange: (Long) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
+    val today = currentEpochDay()
+    val fullDate = formatEpochDayShort(epochDay)
+    val relative = formatExpenseDate(isoDateOfEpochDay(epochDay), today)
+    SectionCard(verticalSpacing = 8.dp) {
+        SectionLabel("DATA")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceContainerHigh)
+                .clickable(role = Role.Button, onClickLabel = "Zmień datę") { showPicker = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = OnSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = if (today - epochDay in 0L..6L) "$relative · $fullDate" else fullDate,
+                color = OnSurface,
+                fontSize = 16.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text("Zmień", color = MintText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (showPicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = epochDay * MILLIS_PER_DAY,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = Math.floorDiv(utcTimeMillis, MILLIS_PER_DAY) <= today
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            colors = DatePickerDefaults.colors(containerColor = SurfaceContainer),
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { onDateChange(Math.floorDiv(it, MILLIS_PER_DAY)) }
+                    showPicker = false
+                }) { Text("Wybierz", color = MintText, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Anuluj", color = OnSurfaceVariant) }
+            }
+        ) {
+            DatePicker(
+                state = pickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = SurfaceContainer,
+                    titleContentColor = OnSurfaceVariant,
+                    headlineContentColor = OnSurface,
+                    weekdayContentColor = OnSurfaceVariant,
+                    subheadContentColor = OnSurfaceVariant,
+                    navigationContentColor = OnSurface,
+                    yearContentColor = OnSurface,
+                    currentYearContentColor = MintText,
+                    selectedYearContentColor = DarkButtonText,
+                    selectedYearContainerColor = MintText,
+                    dayContentColor = OnSurface,
+                    disabledDayContentColor = OnSurfaceVariant.copy(alpha = 0.4f),
+                    selectedDayContentColor = DarkButtonText,
+                    selectedDayContainerColor = MintText,
+                    todayContentColor = MintText,
+                    todayDateBorderColor = MintText
+                )
+            )
+        }
+    }
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L
+
 @Composable
 private fun NoteCard(description: String, onDescriptionChange: (String) -> Unit) {
     SectionCard(verticalSpacing = 8.dp) {
@@ -1010,14 +1176,13 @@ private fun SubmitButton(
     amountText: String?,
     isSaving: Boolean,
     isEnabled: Boolean,
+    title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // On short screens (small phones, landscape) the pinned button must leave room for the form
     val compact = currentWindowHeight() == WindowHeight.Compact
-    val titleSize = if (compact) 17.sp else 22.sp
-    val amountSize = if (compact) 14.sp else 22.sp
-    val lineHeight = if (compact) 20.sp else 28.sp
+    val textSize = if (compact) 16.sp else 18.sp
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1034,11 +1199,25 @@ private fun SubmitButton(
             Icon(Icons.Filled.Payments, contentDescription = null, tint = DarkButtonText, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Zatwierdź wydatek", color = DarkButtonText, fontSize = titleSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
-            if (amountText != null) {
-                Text("($amountText)", color = DarkButtonText, fontSize = amountSize, fontWeight = FontWeight.Bold, lineHeight = lineHeight)
-            }
+        // One line: the title gives way (ellipsis) before the amount does
+        Text(
+            title,
+            color = DarkButtonText,
+            fontSize = textSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (amountText != null) {
+            Text(
+                " · $amountText",
+                color = DarkButtonText,
+                fontSize = textSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

@@ -278,12 +278,19 @@ private class StubRefreshAuthApi : AuthApiService {
         return refreshResponse()
     }
     override suspend fun updateUser(
-        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest,
+        authorization: String?
     ): Response<com.example.settlr.data.remote.SupabaseUser> =
         Response.success(com.example.settlr.data.remote.SupabaseUser())
 
     override suspend fun updateAccountProfile(
         request: com.example.settlr.data.remote.UpdateAccountProfileRpcRequest
     ): Response<Void> = Response.success(null)
+
+    override suspend fun recover(redirectTo: String, request: com.example.settlr.data.remote.SupabaseRecoverRequest): Response<Void> =
+        throw UnsupportedOperationException()
+
+    override suspend fun deleteMyAccount(emptyBody: Map<String, String>): Response<Void> =
+        throw UnsupportedOperationException()
 }
 

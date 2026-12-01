@@ -22,6 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import com.example.settlr.ui.theme.SurfaceContainer
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.automirrored.filled.ListAlt
@@ -40,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -114,12 +122,21 @@ fun ExpenseDetailBottomSheet(
     groupEmoji: String,
     groupBalances: List<MemberBalanceItem> = emptyList(),
     onDismissRequest: () -> Unit,
-    onGoToGroup: (() -> Unit)? = null
+    onGoToGroup: (() -> Unit)? = null,
+    /** Shown only to the expense's author and group owners; null hides the edit button. */
+    onEdit: (() -> Unit)? = null,
+    /** Deletes the expense and reports the result (see GroupViewModel.deleteExpense); null hides the delete button. */
+    onDelete: ((onResult: (Result<Unit>) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isDeleting by remember(expense.id) { mutableStateOf(false) }
+    // The sheet stays open while the expense is being deleted
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !isDeleting }
+    )
     val currency = expense.currency ?: "PLN"
     val formattedDate = remember(expense.createdAt, expense.date) {
         formatEventDateAndTime(expense.createdAt, expense.date).takeUnless { it == "Brak daty" }.orEmpty()
@@ -134,6 +151,48 @@ fun ExpenseDetailBottomSheet(
     }
     var remindedUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
     var sendingUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
+    var showDeleteConfirm by remember(expense.id) { mutableStateOf(false) }
+
+    if (showDeleteConfirm && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Usunąć wydatek?", color = OnSurface, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "„${expense.title}” (${expense.amount}) zniknie z grupy, a salda wszystkich uczestników zostaną przeliczone. Tej operacji nie można cofnąć.",
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    isDeleting = true
+                    val appContext = context.applicationContext
+                    onDelete { result ->
+                        result.fold(
+                            onSuccess = {
+                                Toast.makeText(appContext, "Usunięto wydatek", Toast.LENGTH_SHORT).show()
+                                isDeleting = false
+                                onDismissRequest()
+                            },
+                            onFailure = { err ->
+                                isDeleting = false
+                                Toast.makeText(appContext, err.message ?: "Nie udało się usunąć wydatku", Toast.LENGTH_LONG).show()
+                            }
+                        )
+                    }
+                }) {
+                    Text("Usuń", color = ExpenseRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Anuluj", color = OnSurface)
+                }
+            },
+            containerColor = SurfaceContainer
+        )
+    }
 
     val sendSingleReminder: (ExpenseDebtTransfer) -> Unit = { debt ->
         val balanceItem = remindableBalancesByUserId[debt.fromUserId]
@@ -209,7 +268,7 @@ fun ExpenseDetailBottomSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!isDeleting) onDismissRequest() },
         sheetState = sheetState,
         containerColor = SurfaceBase,
         dragHandle = null
@@ -338,12 +397,12 @@ fun ExpenseDetailBottomSheet(
                 }
             }
 
-            SectionCard(verticalSpacing = 10.dp) {
-                SectionHeader(
-                    icon = Icons.AutoMirrored.Outlined.Notes,
-                    title = "Notatka"
-                )
-                if (expense.description.isNotBlank()) {
+            if (expense.description.isNotBlank()) {
+                SectionCard(verticalSpacing = 10.dp) {
+                    SectionHeader(
+                        icon = Icons.AutoMirrored.Outlined.Notes,
+                        title = "Notatka"
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -358,13 +417,6 @@ fun ExpenseDetailBottomSheet(
                             lineHeight = 20.sp
                         )
                     }
-                } else {
-                    Text(
-                        text = "Brak notatki do tego wydatku.",
-                        color = OnSurfaceMuted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
                 }
             }
 
@@ -592,6 +644,47 @@ fun ExpenseDetailBottomSheet(
                         onGoToGroup()
                     }
                 )
+            }
+
+            if (onEdit != null || onDelete != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (onEdit != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onDismissRequest()
+                                onEdit()
+                            },
+                            enabled = !isDeleting,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, SurfaceContainerHighest),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = OnSurface, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Edytuj", color = OnSurface, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (onDelete != null) {
+                        OutlinedButton(
+                            onClick = { showDeleteConfirm = true },
+                            enabled = !isDeleting,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, ExpenseRed.copy(alpha = 0.5f)),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            if (isDeleting) {
+                                CircularProgressIndicator(color = ExpenseRed, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Usuń", color = ExpenseRed, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))

@@ -295,7 +295,8 @@ begin
 end;
 $$;
 
--- Reject settlement RPC: only the recipient rejects (deletes) a pending settlement
+-- Reject settlement RPC: deletes a pending settlement. The recipient rejects it; the debtor
+-- who recorded it can withdraw it (e.g. a wrong amount) instead of waiting for a rejection.
 create or replace function public.reject_settlement(
   p_settlement_id uuid
 )
@@ -317,12 +318,12 @@ begin
     raise exception 'Rozliczenie nie istnieje';
   end if;
 
-  if v_row.to_user_id <> v_user_id then
-    raise exception 'Tylko odbiorca może odrzucić to rozliczenie';
+  if v_user_id <> v_row.to_user_id and v_user_id <> v_row.from_user_id then
+    raise exception 'Tylko odbiorca może odrzucić, a nadawca wycofać to rozliczenie';
   end if;
 
   if v_row.status <> 'pending' then
-    raise exception 'Można odrzucić tylko oczekujące rozliczenie';
+    raise exception 'Można odrzucić lub wycofać tylko oczekujące rozliczenie';
   end if;
 
   delete from public.settlements where id = p_settlement_id;

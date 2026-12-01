@@ -69,6 +69,18 @@ object UserProfilePreferences {
         )
     }
 
+    /** Forgets everything stored for [userId] on this device, including the avatar file. */
+    fun clear(context: Context, userId: String?) {
+        val keys = listOf(
+            KEY_AVATAR_PATH, KEY_AVATAR_URL, KEY_PHONE, KEY_IBAN, KEY_PAYMENT_DETAILS_UNSYNCED,
+            KEY_DEFAULT_CURRENCY, KEY_PUSH_NOTIFICATIONS, KEY_BIOMETRICS
+        )
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            keys.forEach { remove(userKey(it, userId)) }
+        }.apply()
+        avatarTargetFile(context, userId).delete()
+    }
+
     fun savePhoneNumber(context: Context, userId: String?, phoneNumber: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()

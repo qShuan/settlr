@@ -136,19 +136,19 @@ class MoneyTest {
     fun formatExpenseDate_relativeLabelsForRecentDays() {
         assertEquals("Dzisiaj", formatExpenseDate("2026-11-06T10:15:30.123456+00:00", today))
         assertEquals("Wczoraj", formatExpenseDate("2026-11-05T23:59:59+00:00", today))
-        assertEquals("2 dni temu", formatExpenseDate("2026-11-04T00:00:00Z", today))
-        assertEquals("6 dni temu", formatExpenseDate("2026-10-31T12:00:00Z", today))
+        assertEquals("Środa", formatExpenseDate("2026-11-04T00:00:00Z", today))
+        assertEquals("Sobota", formatExpenseDate("2026-10-31T12:00:00Z", today))
     }
 
     @Test
     fun formatExpenseDate_olderDatesUseCalendarFormat() {
-        assertEquals("30.10.2026", formatExpenseDate("2026-10-30T12:00:00Z", today))
-        assertEquals("01.01.2025", formatExpenseDate("2025-01-01", today))
+        assertEquals("30 października", formatExpenseDate("2026-10-30T12:00:00Z", today))
+        assertEquals("1 stycznia 2025", formatExpenseDate("2025-01-01", today))
     }
 
     @Test
     fun formatExpenseDate_futureDateUsesCalendarFormat() {
-        assertEquals("07.11.2026", formatExpenseDate("2026-11-07T08:00:00Z", today))
+        assertEquals("7 listopada", formatExpenseDate("2026-11-07T08:00:00Z", today))
     }
 
     @Test
@@ -187,5 +187,13 @@ class MoneyTest {
     @Test
     fun categoryEmoji_unknownCategory_usesDefaultEmoji() {
         assertEquals(categoryEmoji(DEFAULT_EXPENSE_CATEGORY), categoryEmoji("Kosmos"))
+    }
+
+    @Test
+    fun formatSignedMoney_usesPolishFormatAndExplicitPlus() {
+        assertEquals("+12,30 zł", formatSignedMoney(1230L, "PLN"))
+        assertEquals("-1 200,00 €", formatSignedMoney(-120000L, "EUR"))
+        assertEquals("0,00 zł", formatSignedMoney(0L, "PLN"))
+        assertEquals("-12,30 zł", formatSignedMoney(-12.3, "PLN"))
     }
 }

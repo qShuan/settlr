@@ -109,6 +109,19 @@ fun SettlementsScreen(
         )
     }
 
+    val cancelSettlement: (String) -> Unit = { settlementId ->
+        viewModel.rejectSettlement(
+            settlementId = settlementId,
+            onSuccess = {
+                onGroupsRefreshed()
+                Toast.makeText(context, "Wycofano spłatę", Toast.LENGTH_SHORT).show()
+            },
+            onError = { error ->
+                Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = {
@@ -195,6 +208,9 @@ fun SettlementsScreen(
         item {
             QuickActionsSection(
                 totalSimplifiedTransfersCount = uiState.totalSimplifiedTransfersCount,
+                payableTransfersCount = uiState.simplifiedPlans.sumOf { plan ->
+                    plan.transfers.count { viewModel.buildSettlePersonForTransfer(it) != null }
+                },
                 onOptimalSettleClick = {
                     showOptimalPlanSheet = true
                 },
@@ -272,6 +288,7 @@ fun SettlementsScreen(
                     },
                     onApproveSettlement = approveSettlement,
                     onRejectSettlement = rejectSettlement,
+                    onCancelSettlement = cancelSettlement,
                     groupsById = groupsById
                 )
             }
@@ -339,7 +356,8 @@ fun SettlementsScreen(
                         }
                     },
                     onApproveSettlement = approveSettlement,
-                    onRejectSettlement = rejectSettlement
+                    onRejectSettlement = rejectSettlement,
+                    onCancelSettlement = cancelSettlement
                 )
             }
         }

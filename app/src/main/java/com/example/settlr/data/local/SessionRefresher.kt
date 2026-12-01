@@ -6,6 +6,7 @@ import com.example.settlr.data.remote.SupabaseAuthResponse
 import com.example.settlr.data.remote.SupabaseRefreshTokenRequest
 import com.example.settlr.data.remote.SupabaseUser
 import com.google.gson.Gson
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -52,6 +53,73 @@ object SessionRefresher {
             sessionGeneration++
             SessionManager.clear()
             sessionStore?.clear()
+        }
+    }
+
+    /**
+     * Like [clearSession], but only while [userId] is still the signed-in user, so a late
+     * "session invalid" for an old account never signs out the account that replaced it.
+     */
+    fun clearSessionOf(sessionStore: SessionStore?, userId: String): Boolean =
+        synchronized(sessionStateLock) {
+            val currentUserId = sessionStore?.load()?.user?.id ?: SessionManager.currentUserId
+            if (currentUserId != userId) return@synchronized false
+            sessionGeneration++
+            SessionManager.clear()
+            sessionStore?.clear()
+            true
+        }
+
+    @Volatile
+    private var installedStore: SessionStore? = null
+
+    /** Called (on an OkHttp thread) after [refreshAfterUnauthorized] obtained a new session. */
+    @Volatile
+    var onSessionRefreshed: ((PersistedAuthSession) -> Unit)? = null
+
+    /**
+     * Called (on an OkHttp thread) when [refreshAfterUnauthorized] found the refresh token of the
+     * given user revoked or expired. Only that user should be signed out: by the time this runs,
+     * someone else may already be signed in.
+     */
+    @Volatile
+    var onSessionInvalid: ((userId: String?) -> Unit)? = null
+
+    /**
+     * Removes the callbacks only while they are still [onRefreshed] and [onInvalid]: a new screen may
+     * have installed its own before the old one is cleared.
+     */
+    fun clearCallbacks(onRefreshed: (PersistedAuthSession) -> Unit, onInvalid: (String?) -> Unit) {
+        if (onSessionRefreshed === onRefreshed) onSessionRefreshed = null
+        if (onSessionInvalid === onInvalid) onSessionInvalid = null
+    }
+
+    /** Lets [refreshAfterUnauthorized] use the app's persisted session. */
+    fun install(sessionStore: SessionStore) {
+        installedStore = sessionStore
+    }
+
+    /**
+     * Blocking refresh used by OkHttp's authenticator after a request signed with [failedAccessToken]
+     * got HTTP 401. Returns the access token to retry with, or null when the request should fail.
+     */
+    fun refreshAfterUnauthorized(apiService: AuthApiService, failedAccessToken: String): String? {
+        val store = installedStore ?: return null
+        val userId = store.load()?.user?.id
+        val result = runBlocking {
+            refreshIfNeeded(apiService, store, expectedUserId = userId, failedAccessToken = failedAccessToken)
+        }
+        return when (result) {
+            is SessionRefreshResult.Refreshed -> {
+                onSessionRefreshed?.invoke(result.session)
+                result.session.accessToken
+            }
+            SessionRefreshResult.InvalidRefreshToken -> {
+                onSessionInvalid?.invoke(userId)
+                null
+            }
+            SessionRefreshResult.SessionCleared,
+            SessionRefreshResult.TransientFailure -> null
         }
     }
 
@@ -139,10 +207,24 @@ object SessionRefresher {
                 }
             } else {
                 val errorBody = response.errorBody()?.string()
-                if (isInvalidRefreshTokenError(response.code(), errorBody)) {
-                    SessionRefreshResult.InvalidRefreshToken
-                } else {
+                if (!isInvalidRefreshTokenError(response.code(), errorBody)) {
                     SessionRefreshResult.TransientFailure
+                } else {
+                    // Only the session this refresh started from is invalid: if the user logged out
+                    // or switched accounts meanwhile, the new session must stay.
+                    synchronized(sessionStateLock) {
+                        if (sessionGeneration != generationBefore) {
+                            return@synchronized SessionRefreshResult.SessionCleared
+                        }
+                        if (sessionStore != null) {
+                            val storedAfter = sessionStore.load()
+                                ?: return@synchronized SessionRefreshResult.SessionCleared
+                            if (!targetUserId.isNullOrBlank() && storedAfter.user.id != targetUserId) {
+                                return@synchronized SessionRefreshResult.SessionCleared
+                            }
+                        }
+                        SessionRefreshResult.InvalidRefreshToken
+                    }
                 }
             }
         } catch (_: Exception) {

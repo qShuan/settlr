@@ -2,7 +2,7 @@
 -- Fix for "Could not choose the best candidate function between ..." on
 -- rpc/create_expense. The app omits null fields (p_payers, p_items) when a single
 -- person paid, so PostgREST sees every create_expense overload whose remaining
--- arguments have defaults as a candidate. Only the current 11-argument version
+-- arguments have defaults as a candidate. Only the current 12-argument version
 -- (supabase/advanced_split_rules.sql) may exist.
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- Afterwards run supabase/advanced_split_rules.sql if the current version is missing.
@@ -27,7 +27,7 @@ begin
     where n.nspname = 'public'
       and p.proname = 'create_expense'
       and p.oid <> coalesce(to_regprocedure(
-        'public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb)'
+        'public.create_expense(uuid, text, numeric, text, uuid, text, jsonb, text, text, jsonb, jsonb, date)'
       )::oid, 0::oid)
   loop
     raise notice 'Dropping %', v_fn;

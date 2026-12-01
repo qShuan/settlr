@@ -13,7 +13,7 @@ import com.example.settlr.ui.screens.ActivityEventType
 import com.example.settlr.ui.screens.ActivityFilter
 import com.example.settlr.ui.screens.ActivityFilterCriteria
 import com.example.settlr.ui.screens.buildActivitySections
-import com.example.settlr.ui.screens.civilDateFromEpochDay
+import com.example.settlr.data.model.civilDateFromEpochDay
 import com.example.settlr.ui.screens.computeEventDateLabel
 import com.example.settlr.ui.screens.computeMonthSummary
 import com.example.settlr.ui.screens.filterSections

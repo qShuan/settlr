@@ -1,5 +1,6 @@
 package com.example.settlr.ui.screens
 
+import com.example.settlr.data.model.isCurrencyLocked
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -85,7 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.data.model.BalanceState
 import com.example.settlr.data.model.balanceState
-import com.example.settlr.data.model.formatSignedBalance
+import com.example.settlr.data.model.formatSignedMoney
 import com.example.settlr.data.model.GROUP_EMOJI_OPTIONS
 import com.example.settlr.data.model.GroupDashboardState
 import com.example.settlr.data.model.GroupMemberItem
@@ -120,24 +121,6 @@ import com.example.settlr.ui.theme.OnSurface
 import com.example.settlr.ui.theme.MaxFormWidth
 import com.example.settlr.ui.theme.SettlrShapes
 import com.example.settlr.ui.theme.adaptiveContentWidth
-
-private data class MockParticipant(
-    val name: String,
-    val role: String,
-    val amount: String,
-    val status: String,
-    val isPositive: Boolean?,
-    val isYou: Boolean = false,
-    val isLocked: Boolean = false
-)
-
-private val MOCK_PARTICIPANTS = listOf(
-    MockParticipant("Jan Kowalski", "Administrator", "+184,20 zł", "odzyskuje", true, isYou = true, isLocked = true),
-    MockParticipant("Kasia Nowak", "Członek", "-185,50 zł", "do spłaty", false),
-    MockParticipant("Tomek Kowal", "Członek", "+155,00 zł", "odzyskuje", true),
-    MockParticipant("Piotr W.", "Członek", "0,00 zł", "rozliczony", null),
-    MockParticipant("Marta L.", "Członek", "0,00 zł", "rozliczony", null)
-)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -301,7 +284,7 @@ fun GroupManagementScreen(
             if (!group.canManageGroup) {
                 item {
                     val roleInfoText = if (group.currentUserRole.equals("viewer", ignoreCase = true)) {
-                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
+                        "Twoja rola: Obserwator — możesz przeglądać salda i wydatki oraz spłacać swoje długi. Edycja ustawień, dodawanie wydatków i zapraszanie osób są zablokowane."
                     } else {
                         "Twoja rola: Pełny uczestnik — możesz dodawać wydatki i zapraszać osoby. Edycja ustawień, zmiana ról i usunięcie grupy wymagają roli Administratora."
                     }
@@ -684,7 +667,7 @@ fun GroupManagementScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Ustawienia Finansowe",
+                            text = "Ustawienia finansowe",
                             color = OnSurface,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -729,7 +712,11 @@ fun GroupManagementScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Przeliczniki bazowe w grupie",
+                                        text = if (group.isCurrencyLocked) {
+                                            "Zablokowana – w grupie są już wydatki lub spłaty"
+                                        } else {
+                                            "Wszystkie kwoty w grupie są w tej walucie"
+                                        },
                                         color = OnSurfaceVariant,
                                         fontSize = 12.sp
                                     )
@@ -741,7 +728,7 @@ fun GroupManagementScreen(
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(SurfaceContainerHigh)
                                         .border(BorderStroke(1.dp, ChipBorder), RoundedCornerShape(999.dp))
-                                        .clickable { showCurrencyDialog = true }
+                                        .clickable(enabled = group.canManageGroup && !group.isCurrencyLocked) { showCurrencyDialog = true }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -753,8 +740,8 @@ fun GroupManagementScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = null,
+                                            imageVector = if (group.isCurrencyLocked || !group.canManageGroup) Icons.Default.Lock else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = if (group.isCurrencyLocked || !group.canManageGroup) "Waluta zablokowana" else null,
                                             tint = ElectricEmerald,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -1024,7 +1011,7 @@ fun GroupManagementScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             // Current balance info
-                            val formattedBalance = "${formatSignedBalance(group.userBalance)} ${group.currency}"
+                            val formattedBalance = formatSignedMoney(group.userBalance, group.currency)
                             val balanceColor = when (balanceState(group.userBalance)) {
                                 BalanceState.POSITIVE -> ElectricEmerald
                                 BalanceState.NEGATIVE -> ExpenseRed
@@ -1638,12 +1625,7 @@ private fun OwnerParticipantRow(
         isNegative -> ExpenseRed
         else -> OnSurface
     }
-    val currencySymbol = formatCurrencySymbol(currency)
-    val formattedAmount = when {
-        isPositive -> "+${String.format(java.util.Locale.GERMANY, "%.2f", userBalance)} $currencySymbol"
-        isNegative -> "${String.format(java.util.Locale.GERMANY, "%.2f", userBalance)} $currencySymbol"
-        else -> "0,00 $currencySymbol"
-    }
+    val formattedAmount = formatSignedMoney(userBalance, currency)
     val statusText = when {
         isPositive -> "odzyskuje"
         isNegative -> "do spłaty"
@@ -1809,117 +1791,3 @@ private fun MemberBalanceRow(item: MemberBalanceItem) {
     }
 }
 
-@Composable
-private fun ParticipantRow(participant: MockParticipant) {
-    val avatarBg = when {
-        participant.isYou -> MemberAvatarYou
-        participant.isPositive == false -> MemberAvatarNegative
-        else -> MemberAvatarNeutral
-    }
-    val avatarTextColor = when {
-        participant.isYou -> ElectricEmerald
-        participant.isPositive == false -> ExpenseRed
-        else -> OnSurface
-    }
-    val initials = participant.name
-        .split(" ")
-        .mapNotNull { it.firstOrNull()?.toString() }
-        .take(2)
-        .joinToString("")
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Avatar circle
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(avatarBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = initials,
-                color = avatarTextColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        // Name and role
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = participant.name,
-                    color = OnSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (participant.isYou) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreenContainer)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = "Ty",
-                            color = ElectricEmerald,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-            Text(
-                text = participant.role,
-                color = OnSurfaceVariant,
-                fontSize = 12.sp
-            )
-        }
-
-        // Amount & status
-        val amountColor = when (participant.isPositive) {
-            true -> ElectricEmerald
-            false -> ExpenseRed
-            null -> OnSurface
-        }
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = participant.amount,
-                color = amountColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = participant.status,
-                color = OnSurfaceVariant,
-                fontSize = 11.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Lock or 3-dots icon
-        if (participant.isLocked) {
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = null,
-                tint = OnSurfaceMuted,
-                modifier = Modifier.size(16.dp)
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Default.MoreVert,
-                contentDescription = null,
-                tint = OnSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}

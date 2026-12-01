@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
@@ -81,6 +80,7 @@ import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
 import java.io.File
 import com.example.settlr.ui.components.ChangePasswordBottomSheet
+import com.example.settlr.ui.components.DeleteAccountBottomSheet
 import com.example.settlr.ui.components.CountBadge
 import com.example.settlr.ui.components.DefaultCurrencyBottomSheet
 import com.example.settlr.ui.components.EditAccountEmailBottomSheet
@@ -88,7 +88,6 @@ import com.example.settlr.ui.components.EditAccountNameBottomSheet
 import com.example.settlr.ui.components.EditIbanBottomSheet
 import com.example.settlr.ui.components.EditPhoneBottomSheet
 import com.example.settlr.ui.theme.ElectricEmerald
-import com.example.settlr.ui.theme.AccentGreenContainer
 import com.example.settlr.ui.theme.SurfaceContainerHighest
 import com.example.settlr.ui.theme.SurfaceBase
 import com.example.settlr.ui.theme.SurfaceContainer
@@ -117,6 +116,7 @@ fun ProfileScreen(
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
+    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> },
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
 ) {
@@ -233,12 +233,13 @@ fun ProfileScreen(
     var showEditNameSheet by remember { mutableStateOf(false) }
     var showEditEmailSheet by remember { mutableStateOf(false) }
     var showChangePasswordSheet by remember { mutableStateOf(false) }
+    var showDeleteAccountSheet by remember { mutableStateOf(false) }
 
     val displayName = currentUser?.username
         ?: currentUser?.email?.substringBefore("@")
-        ?: "Jan Kowalski"
-    val emailText = currentUser?.email ?: "jan.kowalski@email.com"
-    val initials = currentUser?.initials ?: "JK"
+        ?: ""
+    val emailText = currentUser?.email ?: ""
+    val initials = currentUser?.initials ?: ""
     val phoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Dodaj numer telefonu" }
     val blikPhoneDisplay = effectiveSettings.phoneNumber.ifBlank { "Nie ustawiono" }
     val ibanDisplay = UserProfilePreferences.formatIbanForDisplay(effectiveSettings.iban)
@@ -351,7 +352,7 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Display name + verified checkmark
+                    // Display name
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -364,40 +365,6 @@ fun ProfileScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Zweryfikowany",
-                            tint = ElectricEmerald,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Verified status pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(AccentGreenContainer)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(ElectricEmerald)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "KONTO ZWERYFIKOWANE",
-                                color = ElectricEmerald,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -473,7 +440,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Płatności i Rozliczenia",
+                    text = "Płatności i rozliczenia",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -670,7 +637,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Grupy i Znajomi",
+                    text = "Grupy i znajomi",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -698,7 +665,7 @@ fun ProfileScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Preferencje Aplikacji",
+                    text = "Preferencje aplikacji",
                     color = OnSurface,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -908,6 +875,15 @@ fun ProfileScreen(
                 }
             }
         }
+
+        item {
+            TextButton(
+                onClick = { showDeleteAccountSheet = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Usuń konto", color = OnSurfaceVariant, fontSize = 13.sp)
+            }
+        }
     }
 
     // Logout confirmation dialog
@@ -1023,6 +999,21 @@ fun ProfileScreen(
                     onResult(result)
                     result.onSuccess { message ->
                         showEditEmailSheet = false
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showDeleteAccountSheet) {
+        DeleteAccountBottomSheet(
+            onDismiss = { showDeleteAccountSheet = false },
+            onDelete = { currentPassword, onResult ->
+                onDeleteAccount(currentPassword) { result ->
+                    onResult(result)
+                    result.onSuccess { message ->
+                        showDeleteAccountSheet = false
                         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                     }
                 }

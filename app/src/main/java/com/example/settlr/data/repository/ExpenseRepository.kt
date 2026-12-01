@@ -10,6 +10,8 @@ import com.example.settlr.data.remote.CreateExpenseRpcRequest
 import com.example.settlr.data.remote.CreateExpenseItemParam
 import com.example.settlr.data.remote.CreateExpensePayerParam
 import com.example.settlr.data.remote.CreateExpenseSplitParam
+import com.example.settlr.data.remote.DeleteExpenseRpcRequest
+import com.example.settlr.data.remote.UpdateExpenseRpcRequest
 import com.example.settlr.data.remote.ExpenseApiService
 import com.example.settlr.data.remote.ExpenseDto
 import com.example.settlr.data.remote.GroupSplitRuleDto
@@ -34,17 +36,7 @@ class ExpenseRepository(
      * @return the id of the created expense.
      */
     suspend fun createExpense(expense: NewExpense): Result<String> {
-        if (expense.shares.isEmpty() || expense.shares.sumOf { it.amountCents } != expense.amountCents) {
-            return Result.failure(IllegalArgumentException("Podział wydatku nie sumuje się do kwoty wydatku"))
-        }
-        if (expense.payers.isNotEmpty() && (
-                expense.payers.sumOf { it.amountCents } != expense.amountCents ||
-                    expense.payers.any { it.amountCents <= 0 } ||
-                    expense.payers.none { it.userId == expense.paidBy }
-                )
-        ) {
-            return Result.failure(IllegalArgumentException("Wpłaty płacących nie sumują się do kwoty wydatku"))
-        }
+        validate(expense)?.let { return Result.failure(it) }
         return try {
             val response = apiService.createExpense(expense.toRpcRequest())
             if (response.isSuccessful) {
@@ -60,6 +52,54 @@ class ExpenseRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * Replaces expense [expenseId] with [expense] (amount, payers, split, title, category, note)
+     * via the update_expense RPC. The group and currency of the expense stay unchanged.
+     */
+    suspend fun updateExpense(expenseId: String, expense: NewExpense): Result<Unit> {
+        validate(expense)?.let { return Result.failure(it) }
+        return try {
+            val response = apiService.updateExpense(expense.toUpdateRpcRequest(expenseId))
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd zapisu zmian w wydatku")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Deletes expense [expenseId] with its splits via the delete_expense RPC. */
+    suspend fun deleteExpense(expenseId: String): Result<Unit> {
+        return try {
+            val response = apiService.deleteExpense(DeleteExpenseRpcRequest(expenseId))
+            if (response.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(errorMessage(response, "Błąd usuwania wydatku")))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Client-side guard mirroring the RPC rules: shares and payments must add up to the amount. */
+    private fun validate(expense: NewExpense): IllegalArgumentException? {
+        if (expense.shares.isEmpty() || expense.shares.sumOf { it.amountCents } != expense.amountCents) {
+            return IllegalArgumentException("Podział wydatku nie sumuje się do kwoty wydatku")
+        }
+        if (expense.payers.isNotEmpty() && (
+                expense.payers.sumOf { it.amountCents } != expense.amountCents ||
+                    expense.payers.any { it.amountCents <= 0 } ||
+                    expense.payers.none { it.userId == expense.paidBy }
+                )
+        ) {
+            return IllegalArgumentException("Wpłaty płacących nie sumują się do kwoty wydatku")
+        }
+        return null
     }
 
     /** Fetches expenses with splits for the given groups (newest first). */
@@ -253,5 +293,22 @@ private fun NewExpense.toRpcRequest() = CreateExpenseRpcRequest(
         )
     },
     payers = payers.takeIf { it.isNotEmpty() }?.map { CreateExpensePayerParam(it.userId, centsToDecimal(it.amountCents)) },
-    items = items.takeIf { it.isNotEmpty() }?.map { CreateExpenseItemParam(it.name, centsToDecimal(it.amountCents), it.userIds) }
+    items = items.takeIf { it.isNotEmpty() }?.map { CreateExpenseItemParam(it.name, centsToDecimal(it.amountCents), it.userIds) },
+    expenseDate = expenseDate
 )
+
+private fun NewExpense.toUpdateRpcRequest(expenseId: String) = toRpcRequest().let {
+    UpdateExpenseRpcRequest(
+        expenseId = expenseId,
+        title = it.title,
+        description = it.description,
+        amount = it.amount,
+        paidBy = it.paidBy,
+        splitMethod = it.splitMethod,
+        category = it.category,
+        splits = it.splits,
+        payers = it.payers,
+        items = it.items,
+        expenseDate = it.expenseDate
+    )
+}

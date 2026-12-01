@@ -13,6 +13,11 @@ data class SupabaseLoginRequest(
     val password: String
 )
 
+/** Body of POST auth/v1/recover: e-mails a password reset link to [email]. */
+data class SupabaseRecoverRequest(
+    val email: String
+)
+
 data class SupabaseRefreshTokenRequest(
     @SerializedName("refresh_token")
     val refreshToken: String
