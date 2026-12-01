@@ -1,5 +1,10 @@
 package com.example.settlr.ui.components
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -424,16 +429,20 @@ fun DeleteAccountBottomSheet(
         sheetState = sheetState,
         containerColor = SurfaceContainer
     ) {
+        // Scrolls above the keyboard so the delete button stays reachable on small screens and in landscape
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(text = "Usuń konto", color = ExpenseRed, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = "Konto można usunąć, gdy wszystkie Twoje salda w grupach wynoszą zero. " +
+                text = "Konto można usunąć, gdy w żadnej grupie nikomu nic nie jesteś winien i nikt nie jest winien Tobie. " +
                     "Opuścisz wszystkie grupy, a Twoje dane (e-mail, nazwa, zdjęcie, numer konta i telefon) zostaną usunięte. " +
                     "Wspólne wydatki i spłaty zostaną w grupach jako „Usunięte konto”, żeby salda innych osób się nie zmieniły. " +
                     "Tej operacji nie można cofnąć.",

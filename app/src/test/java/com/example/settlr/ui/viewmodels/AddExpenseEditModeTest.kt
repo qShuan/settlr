@@ -26,6 +26,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import com.example.settlr.data.model.GroupSettlementItem
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -151,6 +154,59 @@ class AddExpenseEditModeTest {
     }
 
     @Test
+    fun startEdit_soloPayerLeftGroup_blocksSavingInsteadOfPickingAnotherPayer() = runTest(dispatcher) {
+        val formerPayer = percentExpense.copy(
+            payers = listOf(ExpensePayerDetail("x", "Ola", "OL", 30000)),
+            paidById = "x"
+        )
+
+        viewModel.startEdit(group, formerPayer)
+        dispatcher.scheduler.advanceUntilIdle()
+        viewModel.onTitleChange("Literówka poprawiona")
+        viewModel.submit()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(state.payerId)
+        assertTrue(state.isEditBlocked)
+        assertNotNull(state.editWarning)
+        assertFalse(state.canSubmit)
+        assertTrue(expenseApi.updateRequests.isEmpty())
+    }
+
+    @Test
+    fun startEdit_oneOfSeveralPayersLeft_doesNotMoveTheWholeAmountToTheOther() = runTest(dispatcher) {
+        val formerPayer = percentExpense.copy(
+            payers = listOf(ExpensePayerDetail("a", "Kasia", "KA", 20000), ExpensePayerDetail("x", "Ola", "OL", 10000))
+        )
+
+        viewModel.startEdit(group, formerPayer)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(state.isEditBlocked)
+        assertFalse(state.canSubmit)
+    }
+
+    @Test
+    fun startEdit_formerSplitMember_keepsEditingWithLastingNotice() = runTest(dispatcher) {
+        val formerSharer = percentExpense.copy(
+            shares = listOf(
+                ExpenseShareDetail("me", "Ty", "TY", 15000, sharePercent = BigDecimal("50")),
+                ExpenseShareDetail("x", "Ola", "OL", 15000, sharePercent = BigDecimal("50"))
+            )
+        )
+
+        viewModel.startEdit(group, formerSharer)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(state.isEditBlocked)
+        assertEquals(
+            "Wydatek obejmuje osoby, które opuściły grupę – zapisanie zmian usunie je z podziału.",
+            state.editWarning
+        )
+        assertNull(state.errorMessage)
+    }
+
+    @Test
     fun canManageExpense_authorOrOwnerOnly() {
         val mine = percentExpense
         val theirs = percentExpense.copy(createdBy = "a")
@@ -161,9 +217,21 @@ class AddExpenseEditModeTest {
     }
 
     @Test
-    fun currencyLocked_onceGroupHasExpenses() {
+    fun canManageExpense_authorSwitchedToViewer_cannotManageAnyMore() {
+        assertFalse(group.copy(currentUserRole = "viewer").canManageExpense(percentExpense, "me"))
+    }
+
+    @Test
+    fun currencyLocked_onceGroupHasExpensesOrSettlements() {
+        val settlement = GroupSettlementItem(
+            id = "s1", fromUserId = "a", toUserId = "me", fromName = "Kasia", toName = "Ty",
+            amount = "10,00 zł", rawAmountCents = 1000, date = ""
+        )
         assertFalse(group.isCurrencyLocked)
         assertTrue(group.copy(expenses = listOf(percentExpense)).isCurrencyLocked)
+        assertTrue(group.copy(settlements = listOf(settlement)).isCurrencyLocked)
+        // Pending settlements also lock it (the database trigger counts them too)
+        assertTrue(group.copy(hasPendingSettlements = true).isCurrencyLocked)
     }
 
     @Test

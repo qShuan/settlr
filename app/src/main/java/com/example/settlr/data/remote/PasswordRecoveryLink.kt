@@ -19,7 +19,9 @@ sealed interface PasswordRecoveryLink {
  * `error_description` Supabase puts there instead). Returns null for any other link.
  */
 fun parsePasswordRecoveryLink(link: String?): PasswordRecoveryLink? {
-    if (link == null || !link.startsWith(PASSWORD_RESET_REDIRECT)) return null
+    // Exactly settlr://reset-password (scheme and host are case-insensitive), not e.g. .../reset-password-other
+    val target = link?.substringBefore('#')?.substringBefore('?') ?: return null
+    if (!target.trimEnd('/').equals(PASSWORD_RESET_REDIRECT, ignoreCase = true)) return null
     val params = link.substringAfter('#', "").ifEmpty { link.substringAfter('?', "") }
         .split('&')
         .filter { it.contains('=') }

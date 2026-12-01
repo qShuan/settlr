@@ -7,12 +7,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -26,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.settlr.ui.theme.ElectricEmerald
@@ -90,8 +96,10 @@ fun NewPasswordSheet(
 ) {
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
+    var isPasswordVisible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val transformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation()
 
     PasswordSheetScaffold(
         title = "Ustaw nowe hasło",
@@ -104,7 +112,17 @@ fun NewPasswordSheet(
             onValueChange = { password = it },
             placeholder = "Minimum 8 znaków",
             leadingIcon = Icons.Outlined.Lock,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = transformation,
+            trailingIcon = {
+                IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                    Icon(
+                        imageVector = if (isPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        contentDescription = if (isPasswordVisible) "Ukryj hasło" else "Pokaż hasło",
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
         )
         Spacer(Modifier.height(16.dp))
@@ -113,7 +131,7 @@ fun NewPasswordSheet(
             value = confirm,
             onValueChange = { confirm = it },
             leadingIcon = Icons.Outlined.Lock,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = transformation,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
         )
         SheetMessage(error, isError = true)

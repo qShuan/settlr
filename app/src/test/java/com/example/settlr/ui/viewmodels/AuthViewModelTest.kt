@@ -29,6 +29,7 @@ import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
+    private lateinit var fakeProfileApi: com.example.settlr.fakes.FakeProfileApiService
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeApiService: FakeAuthApiService
@@ -39,7 +40,8 @@ class AuthViewModelTest {
         Dispatchers.setMain(testDispatcher)
         SessionManager.clear()
         fakeApiService = FakeAuthApiService()
-        viewModel = AuthViewModel(apiService = fakeApiService)
+        fakeProfileApi = com.example.settlr.fakes.FakeProfileApiService()
+        viewModel = AuthViewModel(apiService = fakeApiService, profileApiService = fakeProfileApi)
     }
 
     @After
@@ -532,6 +534,23 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun completePasswordReset_signsTheRequestWithTheRecoveryToken_withoutTouchingTheCurrentSession() = runTest(testDispatcher) {
+        SessionManager.setSession("previous.jwt", "someone")
+        var tokenDuringRequest: String? = null
+        fakeApiService.onUpdateUser = { tokenDuringRequest = SessionManager.accessToken }
+        fakeApiService.updateUserResult = Response.error(422, "{}".toResponseBody())
+        viewModel.onPasswordRecoveryLink(recoveryLink)
+
+        viewModel.completePasswordReset("NoweHaslo1", "NoweHaslo1") { }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Bearer recovery.jwt", fakeApiService.lastUpdateUserAuthorization)
+        // Requests of the signed-in account running meanwhile keep their own token
+        assertEquals("previous.jwt", tokenDuringRequest)
+        assertEquals("previous.jwt", SessionManager.accessToken)
+    }
+
+    @Test
     fun completePasswordReset_mismatchedPasswords_doesNotCallServer() = runTest(testDispatcher) {
         viewModel.onPasswordRecoveryLink(recoveryLink)
         var result: Result<String>? = null
@@ -570,8 +589,23 @@ class AuthViewModelTest {
 
         assertTrue(result!!.isSuccess)
         assertEquals(1, fakeApiService.deleteMyAccountCalls)
+        assertEquals(listOf("user-1"), fakeProfileApi.deletedAvatars)
         assertNull(viewModel.uiState.value.authenticatedUser)
         assertNull(SessionManager.accessToken)
+    }
+
+    @Test
+    fun deleteAccount_blankPassword_doesNotCallServer() = runTest(testDispatcher) {
+        signIn()
+        val loginsBefore = fakeApiService.loginCallCount
+        var result: Result<String>? = null
+
+        viewModel.deleteAccount("  ") { result = it }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Podaj obecne hasło", result!!.exceptionOrNull()?.message)
+        assertEquals(loginsBefore, fakeApiService.loginCallCount)
+        assertEquals(0, fakeApiService.deleteMyAccountCalls)
     }
 
     @Test
@@ -588,6 +622,7 @@ class AuthViewModelTest {
 
         assertEquals("Masz nierozliczone salda w grupach. Rozlicz się ze wszystkimi przed usunięciem konta.", result!!.exceptionOrNull()?.message)
         assertEquals("user-1", viewModel.uiState.value.authenticatedUser?.id)
+        assertTrue(fakeProfileApi.deletedAvatars.isEmpty())
     }
 
 }
@@ -625,7 +660,10 @@ class FakeAuthApiService : AuthApiService {
         return signUpResult
     }
 
+    var loginCallCount = 0
+
     override suspend fun login(request: SupabaseLoginRequest): Response<SupabaseAuthResponse> {
+        loginCallCount++
         loginCalled = true
         lastLoginRequest = request
         return loginResult
@@ -637,9 +675,14 @@ class FakeAuthApiService : AuthApiService {
         return refreshResult
     }
 
-    override suspend fun updateUser(request: SupabaseUpdateUserRequest): Response<SupabaseUser> {
+    var lastUpdateUserAuthorization: String? = null
+    var onUpdateUser: () -> Unit = {}
+
+    override suspend fun updateUser(request: SupabaseUpdateUserRequest, authorization: String?): Response<SupabaseUser> {
         updateUserCalled = true
         lastUpdateUserRequest = request
+        lastUpdateUserAuthorization = authorization
+        onUpdateUser()
         return updateUserResult
     }
 

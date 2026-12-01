@@ -16,7 +16,9 @@ data class GroupDashboardState(
     val userContributions: Double = 960.00,
     val balances: List<MemberBalanceItem> = emptyList(),
     val expenses: List<GroupExpenseItem> = emptyList(),
+    /** Completed settlements; pending ones only set [hasPendingSettlements]. */
     val settlements: List<GroupSettlementItem> = emptyList(),
+    val hasPendingSettlements: Boolean = false,
     val memberUserIds: List<String> = emptyList(),
     val createdBy: String? = null,
     val rawInviteCode: String? = null,
@@ -52,11 +54,15 @@ val GroupDashboardState.isCurrentUserOwner: Boolean
  * was recorded in it (enforced by supabase/group_currency_guard.sql).
  */
 val GroupDashboardState.isCurrencyLocked: Boolean
-    get() = expenses.isNotEmpty() || settlements.isNotEmpty()
+    get() = expenses.isNotEmpty() || settlements.isNotEmpty() || hasPendingSettlements
 
-/** Whether [currentUserId] may edit or delete [expense]: its author or an owner of this group. */
+/**
+ * Whether [currentUserId] may edit or delete [expense]: an owner of this group, or its author unless
+ * they were switched to viewer since (matches public.can_manage_expense).
+ */
 fun GroupDashboardState.canManageExpense(expense: GroupExpenseItem, currentUserId: String?): Boolean =
-    currentUserId != null && (expense.createdBy == currentUserId || isCurrentUserOwner)
+    currentUserId != null &&
+        (isCurrentUserOwner || (expense.createdBy == currentUserId && !isCurrentUserViewer))
 
 val GroupDashboardState.isCurrentUserViewer: Boolean
     get() = currentUserRole.equals("viewer", ignoreCase = true)

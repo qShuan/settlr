@@ -35,6 +35,8 @@ import com.example.settlr.ui.screens.AuthScreen
 import com.example.settlr.ui.screens.MainScreen
 import com.example.settlr.ui.theme.AppTheme
 import com.example.settlr.ui.theme.SurfaceBase
+import com.example.settlr.data.local.UserFriendsPreferences
+import com.example.settlr.data.local.UserProfilePreferences
 import com.example.settlr.ui.viewmodels.AuthViewModel
 
 class MainActivity : FragmentActivity() {
@@ -116,21 +118,27 @@ fun SettlrApp() {
         }
     }
 
+    // Every way of signing out (button, expired session, deleted account) stops background sync
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) NotificationSyncScheduler.cancel(context)
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = SurfaceBase
     ) {
+        // Keyed by the account, so signing in as someone else (e.g. through a password reset link)
+        // starts the main screen and its view models from scratch
         AnimatedContent(
-            targetState = uiState.authenticatedUser != null,
+            targetState = uiState.authenticatedUser?.id,
             transitionSpec = {
                 fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
             },
             label = "AuthNavTransition"
-        ) { isLoggedIn ->
-            if (isLoggedIn) {
+        ) { userId ->
+            if (userId != null) {
                 MainScreen(
-                    currentUser = uiState.authenticatedUser,
-                    sessionToken = uiState.token,
+                    currentUser = uiState.authenticatedUser?.takeIf { it.id == userId },
                     requireInitialBiometricUnlock = uiState.isSessionRestored,
                     onUpdateAccountProfile = { newName, currentPassword, onResult ->
                         viewModel.updateAccountProfile(newName, currentPassword, onResult)
@@ -141,13 +149,13 @@ fun SettlrApp() {
                     onUpdatePassword = { currentPassword, newPassword, confirmPassword, onResult ->
                         viewModel.updatePassword(currentPassword, newPassword, confirmPassword, onResult)
                     },
-                    onLogout = {
-                        NotificationSyncScheduler.cancel(context)
-                        viewModel.logout()
-                    },
+                    onLogout = viewModel::logout,
                     onDeleteAccount = { currentPassword, onResult ->
                         viewModel.deleteAccount(currentPassword) { result ->
-                            if (result.isSuccess) NotificationSyncScheduler.cancel(context)
+                            if (result.isSuccess) {
+                                UserProfilePreferences.clear(context, userId)
+                                UserFriendsPreferences.clear(context, userId)
+                            }
                             onResult(result)
                         }
                     }

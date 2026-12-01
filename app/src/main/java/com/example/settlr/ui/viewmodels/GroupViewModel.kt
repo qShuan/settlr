@@ -9,6 +9,7 @@ import com.example.settlr.data.remote.CreateGroupRequest
 import com.example.settlr.data.remote.SessionManager
 import com.example.settlr.data.remote.UserSearchResultDto
 import com.example.settlr.data.remote.extractInitials
+import com.example.settlr.data.remote.isCompleted
 import com.example.settlr.data.repository.ExpenseRepository
 import com.example.settlr.data.repository.GroupRepository
 import com.example.settlr.data.repository.paidCents
@@ -53,9 +54,11 @@ class GroupViewModel(
      * Fetches all groups the current user belongs to from Supabase.
      * @param silent if true, does not flip [GroupUiState.isLoading] to avoid UI flashes during background polling.
      * @param showRefreshing if true, shows the pull-to-refresh indicator while fetching.
+     * @param force if true, restarts a load already running (it may have started before a change
+     * the caller just made); otherwise a silent call leaves that load alone.
      */
-    fun loadGroups(silent: Boolean = false, showRefreshing: Boolean = false) {
-        if (silent && !showRefreshing && loadGroupsJob?.isActive == true) {
+    fun loadGroups(silent: Boolean = false, showRefreshing: Boolean = false, force: Boolean = false) {
+        if (!force && silent && !showRefreshing && loadGroupsJob?.isActive == true) {
             return
         }
         loadGroupsJob?.cancel()
@@ -95,7 +98,7 @@ class GroupViewModel(
     }
 
     /**
-     * Loads expenses and completed settlements of [groups] and fills their totals, balances and expense lists.
+     * Loads expenses and settlements of [groups] and fills their totals, balances and expense lists.
      * Groups are still shown (without expenses) when expenses cannot be fetched; when only settlements
      * fail, balances are computed from expenses alone.
      */
@@ -103,7 +106,11 @@ class GroupViewModel(
         if (groups.isEmpty()) return groups
         val groupIds = groups.map { it.id }
         val expenses = expenseRepository.getExpenses(groupIds).getOrNull() ?: return groups
-        val settlements = expenseRepository.getSettlements(groupIds).getOrDefault(emptyList())
+        // Pending settlements do not count in balances, but they lock the group's currency
+        val (settlements, pendingSettlements) = expenseRepository.getAllSettlements(groupIds)
+            .getOrDefault(emptyList())
+            .partition { it.isCompleted }
+        val groupsWithPending = pendingSettlements.mapTo(HashSet()) { it.groupId }
         val currentUserId = SessionManager.currentUserId
         val otherUsers = (
             expenses.flatMap { expense -> expense.paidCents().keys + expense.splits.orEmpty().map { it.userId } } +
@@ -127,10 +134,22 @@ class GroupViewModel(
                     initials = extractInitials(memberName)
                 )
             }
-            group.copy(members = resolvedMembers).withExpenses(
+            group.copy(members = resolvedMembers, hasPendingSettlements = group.id in groupsWithPending).withExpenses(
                 expensesByGroup[group.id].orEmpty(), currentUserId, names, today,
                 settlements = settlementsByGroup[group.id].orEmpty()
             )
+        }
+    }
+
+    /**
+     * Deletes an expense and reloads the groups. Runs in [viewModelScope], so closing the sheet or
+     * rotating the screen while the request is in flight does not lose the result.
+     */
+    fun deleteExpense(expenseId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = expenseRepository.deleteExpense(expenseId)
+            if (result.isSuccess) loadGroups(silent = true, force = true)
+            onResult(result)
         }
     }
 

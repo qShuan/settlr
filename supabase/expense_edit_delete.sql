@@ -10,14 +10,30 @@
 -- Run in: Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ==============================================================================
 
--- 1. Permission helper: the caller added the expense or owns its group
+-- 0. Edits are timestamped (no-op when the column already exists)
+alter table public.expenses
+  add column if not exists updated_at timestamptz not null default now();
+
+-- 1. Permission helper: the caller owns the expense's group, or added the expense and is not
+--    a viewer (an author switched to viewer can no longer change the group's expenses)
 create or replace function public.can_manage_expense(p_expense_id uuid)
 returns boolean language sql security definer set search_path = '' stable as $$
   select exists (
     select 1 from public.expenses e
     where e.id = p_expense_id
       and public.is_member_of_group(e.group_id)
-      and (e.created_by = auth.uid() or public.is_group_owner(e.group_id))
+      and (
+        public.is_group_owner(e.group_id)
+        or (
+          e.created_by = auth.uid()
+          and not exists (
+            select 1 from public.group_members gm
+            where gm.group_id = e.group_id
+              and gm.user_id = auth.uid()
+              and lower(coalesce(gm.role, 'member')) = 'viewer'
+          )
+        )
+      )
   );
 $$;
 revoke execute on function public.can_manage_expense(uuid) from public, anon;
@@ -103,7 +119,8 @@ begin
       split_method = v_copy.split_method,
       category = v_copy.category,
       items = v_copy.items,
-      expense_date = v_copy.expense_date
+      expense_date = v_copy.expense_date,
+      updated_at = now()
   where id = p_expense_id;
 
   delete from public.expenses where id = v_copy_id;

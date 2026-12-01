@@ -46,6 +46,8 @@ private class FakeProfileApiService : ProfileApiService {
         return uploadResponse()
     }
 
+    override suspend fun deleteAvatar(userId: String): Response<Void> = Response.success(null)
+
     override suspend fun updateUserAvatarUrl(
         idFilter: String,
         request: UpdateAvatarUrlRequest
