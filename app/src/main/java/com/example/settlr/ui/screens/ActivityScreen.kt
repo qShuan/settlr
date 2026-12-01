@@ -243,7 +243,8 @@ fun ActivityScreen(
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onNavigateToGroup: (String) -> Unit = {},
-    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> }
+    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> },
+    onDeleteExpense: (expenseId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _ -> }
 ) {
     // Build timeline sections from group data
     val todayEpochDay = remember { currentEpochDay() }
@@ -733,7 +734,7 @@ fun ActivityScreen(
                     onDismissRequest = clearDetailSheet,
                     onGoToGroup = { onNavigateToGroup(detailGroup.id) },
                     onEdit = if (canManage) ({ onEditExpense(detailGroup, expense) }) else null,
-                    onDeleted = if (canManage) onRefresh else null
+                    onDelete = if (canManage) ({ onResult -> onDeleteExpense(expense.id, onResult) }) else null
                 )
             }
             "settlement" -> detailGroup.settlements.find { it.id == detailItemId }?.let { settlement ->

@@ -86,6 +86,7 @@ import com.example.settlr.data.model.categoryEmoji
 import com.example.settlr.data.model.formatCurrencySymbol
 import com.example.settlr.data.model.formatMoney
 import com.example.settlr.data.model.parseAmountToCents
+import com.example.settlr.ui.theme.AmberAccent
 import com.example.settlr.ui.theme.DarkButtonText
 import com.example.settlr.ui.theme.ElectricEmerald
 import com.example.settlr.ui.theme.ExpenseRed
@@ -268,7 +269,10 @@ fun AddExpenseScreen(
         }
     ) { padding ->
         val groupLabel: @Composable () -> Unit = {
-            GroupLabel(groupName = state.group?.groupName.orEmpty())
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                GroupLabel(groupName = state.group?.groupName.orEmpty())
+                state.editWarning?.let { EditWarning(text = it, isBlocking = state.isEditBlocked) }
+            }
         }
         val amountCard: @Composable () -> Unit = {
             AmountCard(
@@ -348,6 +352,24 @@ private fun GroupLabel(groupName: String) {
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+/** Lasting notice in edit mode (a toast would vanish before it is read). */
+@Composable
+private fun EditWarning(text: String, isBlocking: Boolean) {
+    val accent = if (isBlocking) ExpenseRed else AmberAccent
+    Text(
+        text = text,
+        color = OnSurface,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    )
 }
 
 @Composable

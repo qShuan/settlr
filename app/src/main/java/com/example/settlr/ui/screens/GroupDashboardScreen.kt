@@ -146,7 +146,8 @@ fun GroupDashboardScreen(
     onShareQrClick: (GroupDashboardState) -> Unit = {},
     onInviteFriendsClick: (GroupDashboardState) -> Unit = {},
     onManageGroupClick: (GroupDashboardState) -> Unit = {},
-    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> }
+    onEditExpense: (GroupDashboardState, GroupExpenseItem) -> Unit = { _, _ -> },
+    onDeleteExpense: (expenseId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _ -> }
 ) {
     // By default, the first group is expanded and the subsequent ones are collapsed (if no external state is provided)
     var internalExpandedGroupIds by rememberSaveable {
@@ -209,7 +210,7 @@ fun GroupDashboardScreen(
                         onInviteFriendsClick = { onInviteFriendsClick(group) },
                         onManageGroupClick = { onManageGroupClick(group) },
                         onEditExpense = { expense -> onEditExpense(group, expense) },
-                        onExpenseDeleted = onRefresh
+                        onDeleteExpense = onDeleteExpense
                     )
                 }
             }
@@ -262,7 +263,7 @@ fun GroupSectionWidget(
     onInviteFriendsClick: () -> Unit = {},
     onManageGroupClick: () -> Unit = {},
     onEditExpense: (GroupExpenseItem) -> Unit = {},
-    onExpenseDeleted: () -> Unit = {},
+    onDeleteExpense: (expenseId: String, onResult: (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -441,7 +442,7 @@ fun GroupSectionWidget(
             groupBalances = state.balances,
             onDismissRequest = { selectedExpenseId = null },
             onEdit = if (canManage) ({ onEditExpense(expense) }) else null,
-            onDeleted = if (canManage) onExpenseDeleted else null
+            onDelete = if (canManage) ({ onResult -> onDeleteExpense(expense.id, onResult) }) else null
         )
     }
 }

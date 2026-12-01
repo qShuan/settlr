@@ -12,13 +12,18 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   v_group_currency text;
 begin
-  select g.currency into v_group_currency from public.groups g where g.id = new.group_id;
-  if v_group_currency is not null and upper(trim(new.currency)) <> upper(trim(v_group_currency)) then
+  -- for share: a concurrent change of the group's currency waits for this expense
+  -- and then sees it, so the two can never disagree
+  select g.currency into v_group_currency from public.groups g where g.id = new.group_id for share;
+  if v_group_currency is not null
+     and upper(trim(new.currency)) is distinct from upper(trim(v_group_currency)) then
     raise exception 'Waluta wydatku (%) różni się od waluty grupy (%)', new.currency, v_group_currency;
   end if;
   return new;
 end;
 $$;
+
+revoke all on function public.enforce_expense_group_currency() from public, anon, authenticated;
 
 drop trigger if exists expenses_group_currency on public.expenses;
 create trigger expenses_group_currency
@@ -38,6 +43,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.prevent_group_currency_change() from public, anon, authenticated;
 
 drop trigger if exists groups_currency_lock on public.groups;
 create trigger groups_currency_lock

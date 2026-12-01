@@ -62,25 +62,27 @@ class AuthViewModel(
 
     private val gson = Gson()
 
+    private val onSessionRefreshed: (PersistedAuthSession) -> Unit = { session ->
+        _uiState.update { state ->
+            if (state.authenticatedUser?.id == session.user.id) state.copy(token = session.accessToken) else state
+        }
+    }
+
+    private val onSessionInvalid: (String?) -> Unit = { userId ->
+        if (userId != null) logoutIfCurrent(userId, errorMessage = "Sesja wygasła. Zaloguj się ponownie.")
+    }
+
     init {
         if (sessionStore != null) {
             SessionRefresher.install(sessionStore)
-            SessionRefresher.onSessionRefreshed = { session ->
-                _uiState.update { state ->
-                    if (state.authenticatedUser?.id == session.user.id) state.copy(token = session.accessToken) else state
-                }
-            }
-            SessionRefresher.onSessionInvalid = {
-                logout()
-                _uiState.update { it.copy(errorMessage = "Sesja wygasła. Zaloguj się ponownie.") }
-            }
+            SessionRefresher.onSessionRefreshed = onSessionRefreshed
+            SessionRefresher.onSessionInvalid = onSessionInvalid
         }
         restoreSavedSession()
     }
 
     override fun onCleared() {
-        SessionRefresher.onSessionRefreshed = null
-        SessionRefresher.onSessionInvalid = null
+        SessionRefresher.clearCallbacks(onSessionRefreshed, onSessionInvalid)
         super.onCleared()
     }
 
@@ -149,9 +151,9 @@ class AuthViewModel(
                 true
             }
             SessionRefreshResult.InvalidRefreshToken -> {
-                if (logoutOnUnauthorized) {
+                if (logoutOnUnauthorized && targetUserId != null) {
                     // Refresh token revoked, already used, or expired — clear stored session cleanly
-                    logout()
+                    logoutIfCurrent(targetUserId)
                 }
                 false
             }
@@ -271,6 +273,10 @@ class AuthViewModel(
             _uiState.update { it.copy(errorMessage = "Wszystkie pola są wymagane") }
             return
         }
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            _uiState.update { it.copy(errorMessage = "Hasło musi mieć minimum $MIN_PASSWORD_LENGTH znaków") }
+            return
+        }
 
         if (_uiState.value.isLoading) return
 
@@ -360,6 +366,24 @@ class AuthViewModel(
                 errorMessage = null,
                 isSessionRestored = false
             )
+        }
+    }
+
+    /** Signs out [userId] only while it is still the signed-in account, optionally saying why. */
+    private fun logoutIfCurrent(userId: String, errorMessage: String? = null) {
+        if (!SessionRefresher.clearSessionOf(sessionStore, userId)) return
+        _uiState.update {
+            if (it.authenticatedUser?.id != userId) {
+                it
+            } else {
+                it.copy(
+                    authenticatedUser = null,
+                    token = null,
+                    successMessage = null,
+                    errorMessage = errorMessage,
+                    isSessionRestored = false
+                )
+            }
         }
     }
 
@@ -524,15 +548,18 @@ class AuthViewModel(
     }
 
     /**
-     * Re-authenticates the user with [currentPassword] and updates their password in Supabase Auth.
-     */
-    /**
      * Deletes the signed-in account after confirming [currentPassword]; the server refuses while
-     * the user still has unsettled balances. Logs out on success.
+     * the user still has unsettled balances. Then removes the avatar from Storage and logs out.
      */
     fun deleteAccount(currentPassword: String, onResult: (Result<String>) -> Unit) {
-        val currentEmail = _uiState.value.authenticatedUser?.email?.trim()
-        if (currentEmail.isNullOrBlank()) {
+        if (currentPassword.isBlank()) {
+            onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
+            return
+        }
+        val currentUser = _uiState.value.authenticatedUser
+        val currentEmail = currentUser?.email?.trim()
+        val userId = currentUser?.id
+        if (currentEmail.isNullOrBlank() || userId.isNullOrBlank()) {
             onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
@@ -544,8 +571,13 @@ class AuthViewModel(
                 }
                 val response = executeWithAutoRefresh { apiService.deleteMyAccount(emptyMap()) }
                 if (response.isSuccessful) {
+                    // After the account is gone, so a refused deletion keeps the photo. The access
+                    // token stays valid until it expires, which is enough for this one request.
+                    // The bucket is public, so a leftover file would stay online: a failure is
+                    // only tolerated because the database no longer points to it.
+                    runCatching { profileApiService?.deleteAvatar(userId) }
+                    logoutIfCurrent(userId)
                     onResult(Result.success("Konto zostało usunięte"))
-                    logout()
                 } else {
                     val errorMsg = parseErrorMessage(response.errorBody()?.string()) ?: "Błąd usuwania konta (kod ${response.code()})"
                     onResult(Result.failure(Exception(translateSupabaseError(errorMsg))))
@@ -606,14 +638,15 @@ class AuthViewModel(
             newPassword != confirmPassword -> return onResult(Result.failure(IllegalArgumentException("Hasła nie są takie same")))
         }
         viewModelScope.launch {
-            val previousToken = SessionManager.accessToken
-            val previousUserId = SessionManager.currentUserId
             try {
-                SessionManager.setSession(recovery.accessToken, null)
-                val update = apiService.updateUser(SupabaseUpdateUserRequest(password = newPassword))
+                // Signed with the recovery session itself: the account signed in on this device (if any)
+                // keeps working untouched until the new password is set
+                val update = apiService.updateUser(
+                    SupabaseUpdateUserRequest(password = newPassword),
+                    authorization = "Bearer ${recovery.accessToken}"
+                )
                 val user = update.body()
                 if (!update.isSuccessful || user?.id.isNullOrBlank()) {
-                    SessionManager.setSession(previousToken, previousUserId)
                     val errorMsg = parseErrorMessage(update.errorBody()?.string()) ?: "Błąd zmiany hasła (kod ${update.code()})"
                     val message = if (update.code() == 401 || update.code() == 403) {
                         "Link do resetu hasła wygasł. Poproś o nowy."
@@ -644,12 +677,14 @@ class AuthViewModel(
                 }
                 onResult(Result.success("Hasło zostało zmienione"))
             } catch (e: Exception) {
-                SessionManager.setSession(previousToken, previousUserId)
                 onResult(Result.failure(Exception("Błąd połączenia: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}")))
             }
         }
     }
 
+    /**
+     * Re-authenticates the user with [currentPassword] and updates their password in Supabase Auth.
+     */
     fun updatePassword(
         currentPassword: String,
         newPassword: String,

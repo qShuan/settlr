@@ -4,6 +4,7 @@ import com.google.gson.annotations.SerializedName
 import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Headers
@@ -51,6 +52,10 @@ interface ProfileApiService {
         @Body imageBody: RequestBody,
         @Header("x-upsert") upsert: String = "true"
     ): Response<Void>
+
+    /** Removes the user's avatar from the public "avatars" bucket (used when the account is deleted). */
+    @DELETE("storage/v1/object/avatars/{userId}/avatar.jpg")
+    suspend fun deleteAvatar(@Path("userId") userId: String): Response<Void>
 
     /**
      * Persists the public avatar URL on the user's row in public.users.

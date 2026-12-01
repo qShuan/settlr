@@ -1,5 +1,6 @@
 -- RPC: Wyszukiwanie użytkowników oraz zarządzanie członkami grupy z pominięciem blokad RLS
 -- Uruchamiane z uprawnieniami definer, z weryfikacją auth.uid() oraz uprawnień w grupie.
+-- Wymaga kolumny public.users.deleted_at z supabase/delete_my_account.sql (uruchom go najpierw).
 
 -- 1. Wyszukiwanie użytkowników w public.users (naprawia pustą listę wyników przy włączonym RLS na users)
 drop function if exists public.search_users(text, int);
@@ -40,9 +41,12 @@ begin
         end as email,
         u.display_name::text
     from public.users u
-    where u.username ilike ('%' || v_escaped || '%') escape '\'
-       or u.display_name ilike ('%' || v_escaped || '%') escape '\'
-       or lower(coalesce(u.email, '')) = lower(v_clean)
+    where u.deleted_at is null
+      and (
+          u.username ilike ('%' || v_escaped || '%') escape '\'
+          or u.display_name ilike ('%' || v_escaped || '%') escape '\'
+          or lower(coalesce(u.email, '')) = lower(v_clean)
+      )
     order by
         case
             when lower(coalesce(u.email, '')) = lower(v_clean) then 0
@@ -105,6 +109,10 @@ begin
 
     if not v_is_allowed then
         raise exception 'Brak uprawnień (rola obserwatora nie pozwala dodawać uczestników).';
+    end if;
+
+    if not exists (select 1 from public.users u where u.id = p_user_id and u.deleted_at is null) then
+        raise exception 'Ten użytkownik nie istnieje lub usunął konto.';
     end if;
 
     insert into public.group_members (group_id, user_id, role)
@@ -226,6 +234,26 @@ begin
               join public.group_members gm_other on gm_self.group_id = gm_other.group_id
               where gm_self.user_id = v_user_id
                 and gm_other.user_id = u.id
+          )
+          -- Former members (and deleted accounts) still appear in the history of the
+          -- caller's groups, so their names must resolve there too
+          or exists (
+              select 1
+              from public.group_members gm_self
+              join public.expenses e on e.group_id = gm_self.group_id
+              where gm_self.user_id = v_user_id
+                and (
+                    e.paid_by = u.id
+                    or exists (select 1 from public.expense_splits es where es.expense_id = e.id and es.user_id = u.id)
+                    or exists (select 1 from public.expense_payers ep where ep.expense_id = e.id and ep.user_id = u.id)
+                )
+          )
+          or exists (
+              select 1
+              from public.group_members gm_self
+              join public.settlements s on s.group_id = gm_self.group_id
+              where gm_self.user_id = v_user_id
+                and (s.from_user_id = u.id or s.to_user_id = u.id)
           )
       );
 end;
