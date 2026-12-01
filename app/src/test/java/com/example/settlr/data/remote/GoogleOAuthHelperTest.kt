@@ -183,12 +183,46 @@ class GoogleOAuthHelperTest {
         viewModel.updatePassword("", "NoweHaslo123", "NoweHaslo123") { passResult = it }
         assertTrue(passResult?.isFailure == true)
 
-        // Account deletion works without password
+        // Account deletion needs a fresh Google sign-in instead of a password
+        var noReauthResult: Result<String>? = null
+        viewModel.deleteAccount("") { noReauthResult = it }
+        advanceUntilIdle()
+        assertTrue(noReauthResult?.isFailure == true)
+        assertEquals(0, fakeApi.deleteMyAccountCalls)
+
         var deleteResult: Result<String>? = null
-        viewModel.deleteAccount("") { deleteResult = it }
+        viewModel.deleteAccount("", GoogleIdTokenResult("fresh-jwt", "fresh-nonce")) { deleteResult = it }
         advanceUntilIdle()
         assertTrue(deleteResult?.isSuccess == true)
+        assertEquals("fresh-jwt", fakeApi.lastIdTokenRequest?.idToken)
+        assertEquals(1, fakeApi.deleteMyAccountCalls)
         assertEquals(0, fakeApi.loginCallCount)
         assertNull(viewModel.uiState.value.authenticatedUser)
+    }
+
+    @Test
+    fun googleOnlyAccount_deleteWithAnotherGoogleAccount_isRefused() = runTest {
+        val fakeApi = FakeAuthApiService()
+        val googleProviders = mapOf("provider" to "google", "providers" to listOf("google"))
+        val signedIn = SupabaseUser(id = "google-only-1", email = "kasia@gmail.com", appMetadata = googleProviders)
+        fakeApi.idTokenSignInResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok-1", refreshToken = "ref-1", expiresIn = 3600L, user = signedIn)
+        )
+        val viewModel = AuthViewModel(apiService = fakeApi, sessionStore = null, profileApiService = null)
+        viewModel.signInWithGoogleIdToken("jwt-token", "nonce-1")
+        advanceUntilIdle()
+
+        val otherAccount = SupabaseUser(id = "google-other-2", email = "inny@gmail.com", appMetadata = googleProviders)
+        fakeApi.idTokenSignInResult = Response.success(
+            SupabaseAuthResponse(accessToken = "tok-2", refreshToken = "ref-2", expiresIn = 3600L, user = otherAccount)
+        )
+        var deleteResult: Result<String>? = null
+        viewModel.deleteAccount("", GoogleIdTokenResult("other-jwt", "nonce-2")) { deleteResult = it }
+        advanceUntilIdle()
+
+        assertTrue(deleteResult?.isFailure == true)
+        assertEquals(0, fakeApi.deleteMyAccountCalls)
+        assertEquals("google-only-1", viewModel.uiState.value.authenticatedUser?.id)
+        assertEquals("tok-1", SessionManager.accessToken)
     }
 }

@@ -156,8 +156,8 @@ fun SettlrApp() {
                         viewModel.updatePassword(currentPassword, newPassword, confirmPassword, onResult)
                     },
                     onLogout = viewModel::logout,
-                    onDeleteAccount = { currentPassword, onResult ->
-                        viewModel.deleteAccount(currentPassword) { result ->
+                    onDeleteAccount = { currentPassword, googleReauth, onResult ->
+                        viewModel.deleteAccount(currentPassword, googleReauth) { result ->
                             if (result.isSuccess) {
                                 UserProfilePreferences.clear(context, userId)
                                 UserFriendsPreferences.clear(context, userId)

@@ -4,9 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.widget.Toast
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
@@ -72,12 +69,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.settlr.R
 import com.example.settlr.data.local.findFragmentActivity
-import com.example.settlr.data.remote.SupabaseConfig
-import com.example.settlr.data.remote.generateGoogleSignInNonce
-import com.example.settlr.data.remote.sha256Hex
+import com.example.settlr.data.remote.UnexpectedGoogleCredentialException
+import com.example.settlr.data.remote.requestGoogleIdToken
 import com.example.settlr.ui.components.AuthMode
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.example.settlr.ui.components.InputField
 import com.example.settlr.ui.components.PasswordResetSheet
@@ -376,37 +371,14 @@ fun AuthScreen(
                         coroutineScope.launch {
                             try {
                                 val activityContext = context.findFragmentActivity() ?: context
-                                val rawNonce = generateGoogleSignInNonce()
-                                val hashedNonce = sha256Hex(rawNonce)
-                                val googleIdOption = GetSignInWithGoogleOption.Builder(
-                                    serverClientId = SupabaseConfig.GOOGLE_WEB_CLIENT_ID
+                                val google = requestGoogleIdToken(activityContext)
+                                viewModel.signInWithGoogleIdToken(
+                                    idToken = google.idToken,
+                                    rawNonce = google.rawNonce
                                 )
-                                    .setNonce(hashedNonce)
-                                    .build()
-                                val request = GetCredentialRequest.Builder()
-                                    .addCredentialOption(googleIdOption)
-                                    .build()
-                                val result = CredentialManager.create(activityContext).getCredential(
-                                    request = request,
-                                    context = activityContext
-                                )
-                                val credential = result.credential
-                                if (credential is CustomCredential &&
-                                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                                ) {
-                                    val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                                    viewModel.signInWithGoogleIdToken(
-                                        idToken = googleIdToken,
-                                        rawNonce = rawNonce
-                                    )
-                                } else {
-                                    Log.e("GoogleSignIn", "Unexpected credential type: ${credential.type}")
-                                    Toast.makeText(
-                                        context,
-                                        "Nieobsługiwany typ poświadczeń Google",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
+                            } catch (e: UnexpectedGoogleCredentialException) {
+                                Log.e("GoogleSignIn", "Unexpected credential type: ${e.credentialType}")
+                                Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
                             } catch (_: GetCredentialCancellationException) {
                                 // User dismissed the native Google account sheet
                             } catch (e: GetCredentialUnsupportedException) {
@@ -422,6 +394,9 @@ fun AuthScreen(
                                     "Błąd logowania Google: ${e.errorMessage ?: e.type}",
                                     Toast.LENGTH_LONG
                                 ).show()
+                            } catch (e: CancellationException) {
+                                // Composition left (e.g. rotation) while the sheet was open: not a sign-in error.
+                                throw e
                             } catch (e: Exception) {
                                 Log.e("GoogleSignIn", "Unexpected error during Google sign-in", e)
                                 Toast.makeText(

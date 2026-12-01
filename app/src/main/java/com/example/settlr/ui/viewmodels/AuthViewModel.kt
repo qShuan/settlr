@@ -13,6 +13,7 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.GoogleIdTokenResult
 import com.example.settlr.data.remote.InMemoryPkceStore
 import com.example.settlr.data.remote.OAuthCallbackLink
 import com.example.settlr.data.remote.PkceStore
@@ -362,7 +363,14 @@ class AuthViewModel(
      * [rawNonce] is the unhashed nonce whose SHA-256 hex was passed to Google Sign-In.
      */
     fun signInWithGoogleIdToken(idToken: String, rawNonce: String?) {
-        if (idToken.isBlank() || _uiState.value.isLoading) return
+        if (idToken.isBlank()) return
+        if (_uiState.value.isLoading) {
+            // The user already picked an account in the Google sheet: tell them instead of dropping it silently.
+            _uiState.update {
+                it.copy(errorMessage = "Trwa inna operacja logowania. Spróbuj ponownie za chwilę.", successMessage = null)
+            }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
             try {
@@ -729,14 +737,23 @@ class AuthViewModel(
     }
 
     /**
-     * Deletes the signed-in account after confirming [currentPassword]; the server refuses while
-     * the user still has unsettled balances. Then removes the avatar from Storage and logs out.
+     * Deletes the signed-in account after confirming [currentPassword], or for Google-only accounts
+     * a fresh [googleReauth] ID token of the same account; the server refuses while the user still
+     * has unsettled balances. Then removes the avatar from Storage and logs out.
      */
-    fun deleteAccount(currentPassword: String, onResult: (Result<String>) -> Unit) {
+    fun deleteAccount(
+        currentPassword: String,
+        googleReauth: GoogleIdTokenResult? = null,
+        onResult: (Result<String>) -> Unit
+    ) {
         val currentUser = _uiState.value.authenticatedUser
         val requiresPassword = currentUser?.hasPasswordAuth != false
         if (requiresPassword && currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
+            return
+        }
+        if (!requiresPassword && googleReauth == null) {
+            onResult(Result.failure(IllegalArgumentException("Potwierdź usunięcie, wybierając swoje konto Google")))
             return
         }
         val currentEmail = currentUser?.email?.trim()
@@ -747,11 +764,14 @@ class AuthViewModel(
         }
         viewModelScope.launch {
             try {
-                if (requiresPassword) {
-                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword).onFailure { err ->
-                        onResult(Result.failure(err))
-                        return@launch
-                    }
+                val reauth = if (requiresPassword) {
+                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword)
+                } else {
+                    reauthenticateWithGoogle(googleReauth!!, userId)
+                }
+                reauth.onFailure { err ->
+                    onResult(Result.failure(err))
+                    return@launch
                 }
                 val response = executeWithAutoRefresh { apiService.deleteMyAccount(emptyMap()) }
                 if (response.isSuccessful) {
@@ -954,6 +974,43 @@ class AuthViewModel(
             it.copy(
                 authenticatedUser = effectiveUser,
                 token = reauthBody.accessToken ?: it.token
+            )
+        }
+        return Result.success(Unit)
+    }
+
+    /**
+     * Confirms the identity of a Google-only account with a fresh ID token from the native account
+     * sheet. The token must belong to [expectedUserId], so picking another Google account fails.
+     */
+    private suspend fun reauthenticateWithGoogle(
+        google: GoogleIdTokenResult,
+        expectedUserId: String
+    ): Result<Unit> {
+        val reauthResponse = apiService.signInWithIdToken(
+            SupabaseIdTokenSignInRequest(
+                provider = "google",
+                idToken = google.idToken,
+                nonce = google.rawNonce
+            )
+        )
+        val reauthBody = reauthResponse.body()
+        if (!reauthResponse.isSuccessful || reauthBody == null) {
+            val errorBody = reauthResponse.errorBody()?.string()
+            val msg = parseErrorMessage(errorBody)?.let(::translateSupabaseError)
+                ?: "Nie udało się potwierdzić konta Google (kod ${reauthResponse.code()})"
+            return Result.failure(Exception(msg))
+        }
+        val effectiveUser = reauthBody.getEffectiveUser()
+        if (reauthBody.accessToken.isNullOrBlank() || effectiveUser?.id != expectedUserId) {
+            // Signing in with a different Google account must not touch this account's session.
+            return Result.failure(Exception("Wybierz konto Google, na które jesteś zalogowany"))
+        }
+        persistAuthenticatedSession(reauthBody, effectiveUser)
+        _uiState.update {
+            it.copy(
+                authenticatedUser = effectiveUser,
+                token = reauthBody.accessToken
             )
         }
         return Result.success(Unit)

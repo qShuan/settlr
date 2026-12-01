@@ -49,6 +49,7 @@ import com.example.settlr.data.model.inviteCode
 import com.example.settlr.data.model.buildQuickExpenseCandidates
 import com.example.settlr.data.model.collectFriendSharedGroups
 import com.example.settlr.data.model.countUniqueFriends
+import com.example.settlr.data.remote.GoogleIdTokenResult
 import com.example.settlr.data.remote.NotificationDto
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.remote.UserSearchResultDto
@@ -94,7 +95,7 @@ fun MainScreen(
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
-    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> }
+    onDeleteAccount: (String, GoogleIdTokenResult?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val userInitials = currentUser?.initials ?: "WZ"

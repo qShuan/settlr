@@ -123,6 +123,7 @@ class SettlementsViewModel(
                                 isLoading = false,
                                 isRefreshing = false,
                                 hasLoadedOnce = true,
+                                errorMessage = null,
                                 totalBalanceCents = 0L,
                                 totalToReceiveCents = 0L,
                                 totalToPayCents = 0L,
@@ -161,8 +162,9 @@ class SettlementsViewModel(
                     ensureActive()
                     val fetchError = expensesResult.exceptionOrNull() ?: settlementsResult.exceptionOrNull()
                     if (fetchError != null) {
-                        val suppressError = silent && !showRefreshing
                         _uiState.update {
+                            // Before the first successful load there is no data to keep showing, so the error must surface.
+                            val suppressError = silent && !showRefreshing && it.hasLoadedOnce
                             it.copy(
                                 isLoading = false,
                                 isRefreshing = false,
@@ -341,6 +343,7 @@ class SettlementsViewModel(
                             isLoading = false,
                             isRefreshing = false,
                             hasLoadedOnce = true,
+                            errorMessage = null,
                             totalBalanceCents = totalBalance,
                             totalToReceiveCents = totalToReceive,
                             totalToPayCents = totalToPay,
@@ -361,8 +364,9 @@ class SettlementsViewModel(
                     onLoaded?.invoke(true)
                 },
                 onFailure = { error ->
-                    val suppressError = silent && !showRefreshing
                     _uiState.update {
+                        // Before the first successful load there is no data to keep showing, so the error must surface.
+                        val suppressError = silent && !showRefreshing && it.hasLoadedOnce
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,

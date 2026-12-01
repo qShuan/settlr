@@ -75,6 +75,7 @@ import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.local.authenticateWithBiometrics
 import com.example.settlr.data.local.biometricUnavailableMessage
 import com.example.settlr.data.local.checkBiometricAvailability
+import com.example.settlr.data.remote.GoogleIdTokenResult
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
@@ -116,7 +117,7 @@ fun ProfileScreen(
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
-    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> },
+    onDeleteAccount: (String, GoogleIdTokenResult?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
 ) {
@@ -1017,8 +1018,8 @@ fun ProfileScreen(
         DeleteAccountBottomSheet(
             requiresPassword = hasPasswordAuth,
             onDismiss = { showDeleteAccountSheet = false },
-            onDelete = { currentPassword, onResult ->
-                onDeleteAccount(currentPassword) { result ->
+            onDelete = { currentPassword, googleReauth, onResult ->
+                onDeleteAccount(currentPassword, googleReauth) { result ->
                     onResult(result)
                     result.onSuccess { message ->
                         showDeleteAccountSheet = false

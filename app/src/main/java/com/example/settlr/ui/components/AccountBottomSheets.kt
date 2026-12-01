@@ -34,9 +34,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.example.settlr.data.local.findFragmentActivity
+import com.example.settlr.data.remote.GoogleIdTokenResult
+import com.example.settlr.data.remote.requestGoogleIdToken
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -424,8 +433,10 @@ fun ChangePasswordBottomSheet(
 fun DeleteAccountBottomSheet(
     requiresPassword: Boolean = true,
     onDismiss: () -> Unit,
-    onDelete: (String, (Result<String>) -> Unit) -> Unit
+    onDelete: (String, GoogleIdTokenResult?, (Result<String>) -> Unit) -> Unit
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var currentPassword by remember { mutableStateOf("") }
     var confirmationText by remember { mutableStateOf("") }
@@ -515,9 +526,31 @@ fun DeleteAccountBottomSheet(
                         }
                         isDeleting = true
                         errorMessage = null
-                        onDelete(if (requiresPassword) currentPassword else "") { result ->
+                        val onDeleteResult: (Result<String>) -> Unit = { result ->
                             isDeleting = false
                             result.onFailure { errorMessage = it.message ?: "Nie udało się usunąć konta" }
+                        }
+                        if (requiresPassword) {
+                            onDelete(currentPassword, null, onDeleteResult)
+                        } else {
+                            // Google-only accounts have no password: confirm identity with a fresh Google sign-in.
+                            coroutineScope.launch {
+                                try {
+                                    val google = requestGoogleIdToken(context.findFragmentActivity() ?: context)
+                                    onDelete("", google, onDeleteResult)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: GetCredentialCancellationException) {
+                                    isDeleting = false
+                                    errorMessage = "Potwierdź usunięcie, wybierając swoje konto Google"
+                                } catch (e: GetCredentialException) {
+                                    isDeleting = false
+                                    errorMessage = "Nie udało się potwierdzić konta Google: ${e.errorMessage ?: e.type}"
+                                } catch (e: Exception) {
+                                    isDeleting = false
+                                    errorMessage = e.message ?: "Nie udało się potwierdzić konta Google"
+                                }
+                            }
                         }
                     },
                     enabled = !isDeleting,
