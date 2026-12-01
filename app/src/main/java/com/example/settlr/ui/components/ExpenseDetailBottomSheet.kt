@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import com.example.settlr.ui.theme.SurfaceContainer
-import com.example.settlr.data.repository.ExpenseRepository
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
@@ -48,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -125,13 +125,18 @@ fun ExpenseDetailBottomSheet(
     onGoToGroup: (() -> Unit)? = null,
     /** Shown only to the expense's author and group owners; null hides the edit button. */
     onEdit: (() -> Unit)? = null,
-    /** Called after the expense was deleted on the server; null hides the delete button. */
-    onDeleted: (() -> Unit)? = null
+    /** Deletes the expense and reports the result (see GroupViewModel.deleteExpense); null hides the delete button. */
+    onDelete: ((onResult: (Result<Unit>) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isDeleting by remember(expense.id) { mutableStateOf(false) }
+    // The sheet stays open while the expense is being deleted
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !isDeleting }
+    )
     val currency = expense.currency ?: "PLN"
     val formattedDate = remember(expense.createdAt, expense.date) {
         formatEventDateAndTime(expense.createdAt, expense.date).takeUnless { it == "Brak daty" }.orEmpty()
@@ -147,10 +152,8 @@ fun ExpenseDetailBottomSheet(
     var remindedUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
     var sendingUserIds by remember(expense.id) { mutableStateOf(emptySet<String>()) }
     var showDeleteConfirm by remember(expense.id) { mutableStateOf(false) }
-    var isDeleting by remember(expense.id) { mutableStateOf(false) }
-    val expenseRepository = remember { ExpenseRepository() }
 
-    if (showDeleteConfirm && onDeleted != null) {
+    if (showDeleteConfirm && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Usunąć wydatek?", color = OnSurface, fontWeight = FontWeight.Bold) },
@@ -164,16 +167,17 @@ fun ExpenseDetailBottomSheet(
                 TextButton(onClick = {
                     showDeleteConfirm = false
                     isDeleting = true
-                    scope.launch {
-                        expenseRepository.deleteExpense(expense.id).fold(
+                    val appContext = context.applicationContext
+                    onDelete { result ->
+                        result.fold(
                             onSuccess = {
-                                Toast.makeText(context, "Usunięto wydatek", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(appContext, "Usunięto wydatek", Toast.LENGTH_SHORT).show()
+                                isDeleting = false
                                 onDismissRequest()
-                                onDeleted()
                             },
                             onFailure = { err ->
                                 isDeleting = false
-                                Toast.makeText(context, err.message ?: "Nie udało się usunąć wydatku", Toast.LENGTH_LONG).show()
+                                Toast.makeText(appContext, err.message ?: "Nie udało się usunąć wydatku", Toast.LENGTH_LONG).show()
                             }
                         )
                     }
@@ -264,7 +268,7 @@ fun ExpenseDetailBottomSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!isDeleting) onDismissRequest() },
         sheetState = sheetState,
         containerColor = SurfaceBase,
         dragHandle = null
@@ -649,7 +653,7 @@ fun ExpenseDetailBottomSheet(
                 )
             }
 
-            if (onEdit != null || onDeleted != null) {
+            if (onEdit != null || onDelete != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -670,7 +674,7 @@ fun ExpenseDetailBottomSheet(
                             Text("Edytuj", color = OnSurface, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    if (onDeleted != null) {
+                    if (onDelete != null) {
                         OutlinedButton(
                             onClick = { showDeleteConfirm = true },
                             enabled = !isDeleting,

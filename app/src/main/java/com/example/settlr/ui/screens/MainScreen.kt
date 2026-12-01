@@ -89,7 +89,6 @@ import com.example.settlr.ui.theme.currentWindowWidth
 fun MainScreen(
     modifier: Modifier = Modifier,
     currentUser: SupabaseUser? = null,
-    sessionToken: String? = null,
     requireInitialBiometricUnlock: Boolean = false,
     onUpdateAccountProfile: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
@@ -174,9 +173,10 @@ fun MainScreen(
     val saveableStateHolder = rememberSaveableStateHolder()
     val groupsListState = rememberLazyGridState()
 
-    // GroupViewModel and SettlementsViewModel load live data from Supabase
-    val groupViewModel: GroupViewModel = viewModel()
-    val settlementsViewModel: SettlementsViewModel = viewModel()
+    // GroupViewModel and SettlementsViewModel load live data from Supabase. One pair per account,
+    // so nothing (reminders, selected currency, lists) carries over to another account
+    val groupViewModel: GroupViewModel = viewModel(key = "groups-${currentUser?.id}")
+    val settlementsViewModel: SettlementsViewModel = viewModel(key = "settlements-${currentUser?.id}")
     val groupUiState by groupViewModel.uiState.collectAsState()
     val currentDestination by rememberUpdatedState(selected)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -185,8 +185,8 @@ fun MainScreen(
         showJoinQrDialog = true
     }
 
-    // Load groups once unlocked and reload automatically if the restored access token is refreshed
-    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked) {
+    // Load groups once unlocked (an expired token is refreshed by ApiClient on the first 401)
+    LaunchedEffect(currentUser?.id, isAppLocked) {
         if (!isAppLocked) {
             groupViewModel.loadGroups()
         }
@@ -203,7 +203,7 @@ fun MainScreen(
     }
 
     // Keep groups, expenses and settlements fresh while the app stays open in foreground
-    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, lifecycleOwner) {
+    LaunchedEffect(currentUser?.id, isAppLocked, lifecycleOwner) {
         if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -227,7 +227,7 @@ fun MainScreen(
     }
 
     // Fetch & poll notifications while unlocked; respect user's pushNotificationsEnabled setting
-    LaunchedEffect(currentUser?.id, sessionToken, isAppLocked, profileSettings.pushNotificationsEnabled, lifecycleOwner) {
+    LaunchedEffect(currentUser?.id, isAppLocked, profileSettings.pushNotificationsEnabled, lifecycleOwner) {
         if (isAppLocked || currentUser?.id.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
@@ -338,6 +338,12 @@ fun MainScreen(
         editingExpenseGroupId = group.id
         editingExpenseId = expense.id
     }
+    val onDeleteExpense: (String, (Result<Unit>) -> Unit) -> Unit = { expenseId, onResult ->
+        groupViewModel.deleteExpense(expenseId) { result ->
+            if (result.isSuccess) settlementsViewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
+            onResult(result)
+        }
+    }
     val showingQrGroup = showingQrGroupId?.let { id -> groupsList.find { it.id == id } }
     val editingParticipant = editingParticipantMember?.let { member ->
         groupsList.find { it.id == editingParticipantGroupId }?.let { it to member }
@@ -349,8 +355,17 @@ fun MainScreen(
         if (groupsList.isEmpty()) return@LaunchedEffect
         val ids = groupsList.mapTo(HashSet()) { it.id }
         fun String?.isGone() = this != null && this !in ids
+        val editedExpenseGroupGone = editingExpenseGroupId.isGone()
+        val editedExpenseGone = editingExpenseGroupId != null &&
+            groupsList.none { group -> group.id == editingExpenseGroupId && group.expenses.any { it.id == editingExpenseId } }
+        if (editedExpenseGone) {
+            editingExpenseGroupId = null
+            editingExpenseId = null
+            if (!editedExpenseGroupGone) Toast.makeText(context, "Ten wydatek został usunięty", Toast.LENGTH_SHORT).show()
+        }
         val anyGone = managingGroupId.isGone() || addingParticipantGroupId.isGone() ||
-            addingExpenseGroupId.isGone() || showingQrGroupId.isGone() || editingParticipantGroupId.isGone()
+            addingExpenseGroupId.isGone() || showingQrGroupId.isGone() || editingParticipantGroupId.isGone() ||
+            editedExpenseGroupGone
         if (anyGone) {
             if (managingGroupId.isGone()) managingGroupId = null
             if (addingParticipantGroupId.isGone()) addingParticipantGroupId = null
@@ -461,8 +476,8 @@ fun MainScreen(
                     onClose = closeEditor,
                     onSaved = {
                         closeEditor()
-                        groupViewModel.loadGroups(silent = true)
-                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                        groupViewModel.loadGroups(silent = true, force = true)
+                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
                         Toast.makeText(context, "Zapisano zmiany w wydatku", Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -481,8 +496,8 @@ fun MainScreen(
                     onSaved = {
                         addingExpenseGroupId = null
                         expandedGroupIds = (expandedGroupIds + targetGroup.id).distinct()
-                        groupViewModel.loadGroups(silent = true)
-                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false)
+                        groupViewModel.loadGroups(silent = true, force = true)
+                        settlementsViewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
                         Toast.makeText(context, "Dodano wydatek do grupy ${targetGroup.groupName}", Toast.LENGTH_SHORT).show()
                     }
                 )
@@ -729,6 +744,7 @@ fun MainScreen(
                                             managingGroupId = group.id
                                         },
                                         onEditExpense = onEditExpense,
+                                        onDeleteExpense = onDeleteExpense,
                                         onAddExpenseClick = { group ->
                                             if (group.canAddExpenses) {
                                                 addingExpenseGroupId = group.id
@@ -822,7 +838,8 @@ fun MainScreen(
                                             pendingScrollToGroupId = groupId
                                             selected = NavDestination.GROUPS
                                         },
-                                        onEditExpense = onEditExpense
+                                        onEditExpense = onEditExpense,
+                                        onDeleteExpense = onDeleteExpense
                                     )
                                 }
                                 NavDestination.SETTLEMENTS -> {

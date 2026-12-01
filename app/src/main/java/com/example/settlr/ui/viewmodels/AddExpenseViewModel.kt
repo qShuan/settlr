@@ -90,6 +90,10 @@ data class AddExpenseUiState(
     val expenseEpochDay: Long = currentEpochDay(),
     /** Edit mode: the expense's stored day, so an unchanged date is not sent again. */
     val originalExpenseEpochDay: Long? = null,
+    /** Edit mode: lasting notice about people who left the group since the expense was added. */
+    val editWarning: String? = null,
+    /** Edit mode: someone who paid left the group, so the expense can only be deleted, not changed. */
+    val isEditBlocked: Boolean = false,
     val errorMessage: String? = null,
     /** One-shot event: the expense was saved. Reset with [AddExpenseViewModel.consumeSaved]. */
     val isSaved: Boolean = false
@@ -113,7 +117,7 @@ data class AddExpenseUiState(
         }
 
     val canSubmit: Boolean
-        get() = !isSaving && group != null && payerId != null && title.isNotBlank() &&
+        get() = !isSaving && !isEditBlocked && group != null && payerId != null && title.isNotBlank() &&
             title.trim().length <= MAX_EXPENSE_TITLE_LENGTH && preview.isNotEmpty() &&
             amountError == null && splitError == null && payerError == null &&
             (!isMultiPayer || payerPreview.isNotEmpty())
@@ -204,7 +208,9 @@ class AddExpenseViewModel(
                     userIds = item.userIds.toSet()
                 )
             }
-            val missing = expense.shares.count { it.userId !in members.map { m -> m.userId } }
+            val memberIds = members.mapTo(HashSet()) { it.userId }
+            val formerPayers = (paid.keys + listOfNotNull(expense.paidById)).any { it !in memberIds }
+            val formerSplitMembers = expense.shares.any { it.userId !in memberIds }
             val expenseDay = epochDayOfIsoDate(expense.expenseDate ?: expense.createdAt) ?: currentEpochDay()
             updateForm { state ->
                 state.copy(
@@ -215,16 +221,19 @@ class AddExpenseViewModel(
                     amountText = centsToInput(expense.amountCents),
                     description = expense.description,
                     category = expense.category.takeIf { it in EXPENSE_CATEGORIES } ?: DEFAULT_EXPENSE_CATEGORY,
-                    payerId = expense.paidById?.takeIf { id -> participants.any { it.userId == id } }
-                        ?: participants.firstOrNull()?.userId,
+                    // Never hand the payment over to someone else silently
+                    payerId = expense.paidById?.takeIf { it in memberIds },
                     isMultiPayer = isMultiPayer,
                     splitMethod = expense.splitMethod ?: SplitMethod.EXACT,
                     participants = participants,
                     items = items,
-                    errorMessage = if (missing > 0) {
-                        "Wydatek obejmuje osoby, które opuściły grupę – zapisanie zmian usunie je z podziału"
-                    } else {
-                        null
+                    isEditBlocked = formerPayers,
+                    editWarning = when {
+                        formerPayers ->
+                            "Osoba, która zapłaciła za ten wydatek, opuściła grupę. Nie można go edytować – możesz go tylko usunąć."
+                        formerSplitMembers ->
+                            "Wydatek obejmuje osoby, które opuściły grupę – zapisanie zmian usunie je z podziału."
+                        else -> null
                     }
                 )
             }
@@ -313,6 +322,7 @@ class AddExpenseViewModel(
         val amountCents = parseAmountToCents(state.amountText)
         val validationError = when {
             group == null || state.isLoadingMembers -> "Nie wybrano grupy"
+            state.isEditBlocked -> state.editWarning
             title.isBlank() -> "Podaj nazwę wydatku"
             title.length > MAX_EXPENSE_TITLE_LENGTH -> "Nazwa wydatku może mieć maksymalnie $MAX_EXPENSE_TITLE_LENGTH znaków"
             amountCents == null || amountCents <= 0 -> "Podaj kwotę większą od zera"

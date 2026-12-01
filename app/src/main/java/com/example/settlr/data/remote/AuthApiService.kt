@@ -3,6 +3,7 @@ package com.example.settlr.data.remote
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Query
@@ -46,9 +47,14 @@ interface AuthApiService {
         @Body request: SupabaseRecoverRequest
     ): Response<Void>
 
+    /**
+     * Updates the signed-in user. [authorization] ("Bearer <token>") signs the request with another
+     * session than [SessionManager]'s, e.g. the recovery session from a password reset link.
+     */
     @PUT("auth/v1/user")
     suspend fun updateUser(
-        @Body request: SupabaseUpdateUserRequest
+        @Body request: SupabaseUpdateUserRequest,
+        @Header("Authorization") authorization: String? = null
     ): Response<SupabaseUser>
 
     /** Anonymises and disables the caller's account (see supabase/delete_my_account.sql). */

@@ -29,6 +29,11 @@ object UserFriendsPreferences {
         return deserialize(prefs.getString(scopedKey(userId), null))
     }
 
+    /** Forgets the friends saved by [userId] on this device. */
+    fun clear(context: Context, userId: String?) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(scopedKey(userId)).apply()
+    }
+
     /**
      * Adds or updates [friend] in the persisted friends list for [userId] and returns the updated list.
      */

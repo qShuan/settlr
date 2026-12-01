@@ -248,6 +248,13 @@ class FakeProfileApiService : ProfileApiService {
     override suspend fun uploadAvatar(userId: String, imageBody: RequestBody, upsert: String): Response<Void> =
         Response.success(null)
 
+    val deletedAvatars = mutableListOf<String>()
+
+    override suspend fun deleteAvatar(userId: String): Response<Void> {
+        deletedAvatars += userId
+        return Response.success(null)
+    }
+
     override suspend fun updateUserAvatarUrl(idFilter: String, request: UpdateAvatarUrlRequest): Response<List<UserSearchResultDto>> =
         Response.success(emptyList())
 

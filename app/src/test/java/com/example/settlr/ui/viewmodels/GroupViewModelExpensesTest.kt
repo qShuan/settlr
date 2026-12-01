@@ -156,7 +156,7 @@ class GroupViewModelExpensesTest {
                 )
             )
         }
-        expenseApi.settlementsResult = {
+        expenseApi.allSettlementsResult = {
             Response.success(listOf(SettlementDto(id = "s1", groupId = "g1", fromUserId = "b", toUserId = "me", amount = BigDecimal("10.00"))))
         }
         groupApi.users = { Response.success(listOf(UserSearchResultDto(id = "a", displayName = "Kasia"), UserSearchResultDto(id = "b", displayName = "Tomek"))) }
@@ -172,12 +172,12 @@ class GroupViewModelExpensesTest {
         )
         // split participants (not only payers) are looked up by name
         assertEquals("in.(a,b)", groupApi.userFilters.single())
-        assertEquals("in.(g1,g2)", expenseApi.settlementFilters.single())
+        assertEquals("in.(g1,g2)", expenseApi.allSettlementFilters.single())
     }
 
     @Test
     fun loadGroups_settlementsFail_balancesFromExpensesOnly() = runTest(dispatcher) {
-        expenseApi.settlementsResult = { jsonError(500) }
+        expenseApi.allSettlementsResult = { jsonError(500) }
 
         viewModel.loadGroups()
         advanceUntilIdle()

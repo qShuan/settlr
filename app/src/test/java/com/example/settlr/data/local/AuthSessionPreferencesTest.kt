@@ -278,7 +278,8 @@ private class StubRefreshAuthApi : AuthApiService {
         return refreshResponse()
     }
     override suspend fun updateUser(
-        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest
+        request: com.example.settlr.data.remote.SupabaseUpdateUserRequest,
+        authorization: String?
     ): Response<com.example.settlr.data.remote.SupabaseUser> =
         Response.success(com.example.settlr.data.remote.SupabaseUser())
 
