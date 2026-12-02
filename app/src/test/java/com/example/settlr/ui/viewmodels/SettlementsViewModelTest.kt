@@ -560,6 +560,36 @@ class SettlementsViewModelTest {
     }
 
     @Test
+    fun loadSettlements_silentFailureBeforeFirstLoad_showsErrorInsteadOfEndlessSkeleton() = runTest(dispatcher) {
+        groupApi.groups = { Response.success(listOf(groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1")))) }
+        expenseApi.getResult = { jsonError(500, "{}") }
+
+        viewModel.loadSettlements(silent = true, showRefreshing = false, force = true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.hasLoadedOnce)
+        assertNotNull(state.errorMessage)
+    }
+
+    @Test
+    fun loadSettlements_silentSuccessAfterError_clearsStaleError() = runTest(dispatcher) {
+        groupApi.groups = { Response.success(listOf(groupDto("g1", currency = "PLN", memberIds = listOf("me", "u1")))) }
+        viewModel.loadSettlements()
+        advanceUntilIdle()
+        expenseApi.getResult = { jsonError(500, "{}") }
+        viewModel.loadSettlements(silent = true, showRefreshing = true)
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.errorMessage)
+
+        expenseApi.getResult = { Response.success(emptyList()) }
+        viewModel.loadSettlements(silent = true, showRefreshing = false)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
     fun resolvePayableCreditorsForGroup_returnsCreditorsAndFiltersFullyPendingDebts() = runTest(dispatcher) {
         val group = com.example.settlr.data.model.GroupDashboardState(
             id = "g1",

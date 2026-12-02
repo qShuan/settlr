@@ -40,6 +40,22 @@ interface AuthApiService {
         @Body request: SupabaseRefreshTokenRequest
     ): Response<SupabaseAuthResponse>
 
+    /**
+     * Exchanges a PKCE OAuth authorization code (e.g. from Google Sign-In) for a Supabase session.
+     */
+    @POST("auth/v1/token?grant_type=pkce")
+    suspend fun exchangePkceCode(
+        @Body request: SupabasePkceExchangeRequest
+    ): Response<SupabaseAuthResponse>
+
+    /**
+     * Signs in using a native Google ID token obtained from Android Credential Manager.
+     */
+    @POST("auth/v1/token?grant_type=id_token")
+    suspend fun signInWithIdToken(
+        @Body request: SupabaseIdTokenSignInRequest
+    ): Response<SupabaseAuthResponse>
+
     /** Sends the password recovery e-mail; its link opens [redirectTo] with a recovery session. */
     @POST("auth/v1/recover")
     suspend fun recover(

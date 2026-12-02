@@ -23,6 +23,22 @@ data class SupabaseRefreshTokenRequest(
     val refreshToken: String
 )
 
+/** Body of POST auth/v1/token?grant_type=pkce: exchanges an OAuth authorization code for a session. */
+data class SupabasePkceExchangeRequest(
+    @SerializedName("auth_code")
+    val authCode: String,
+    @SerializedName("code_verifier")
+    val codeVerifier: String
+)
+
+/** Body of POST auth/v1/token?grant_type=id_token: signs in with a native Google ID token. */
+data class SupabaseIdTokenSignInRequest(
+    val provider: String = "google",
+    @SerializedName("id_token")
+    val idToken: String,
+    val nonce: String? = null
+)
+
 data class SupabaseUpdateUserRequest(
     val email: String? = null,
     val password: String? = null,
@@ -41,12 +57,32 @@ data class SupabaseUser(
     val newEmail: String? = null,
     @SerializedName("user_metadata")
     val userMetadata: Map<String, Any>? = null,
+    @SerializedName("app_metadata")
+    val appMetadata: Map<String, Any>? = null,
     @SerializedName("created_at")
     val createdAt: String? = null
 ) {
+    /**
+     * True when the account has an email/password identity (or legacy cached session without app_metadata).
+     * False for OAuth-only accounts such as Google Sign-In, which do not have a local password.
+     */
+    val hasPasswordAuth: Boolean
+        get() {
+            val providers = (appMetadata?.get("providers") as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.map { it.lowercase() }
+            if (!providers.isNullOrEmpty()) {
+                return "email" in providers
+            }
+            val primaryProvider = (appMetadata?.get("provider") as? String)?.lowercase()
+            return primaryProvider == null || primaryProvider == "email"
+        }
+
     val username: String?
         get() = (userMetadata?.get("username") as? String)
             ?: (userMetadata?.get("display_name") as? String)
+            ?: (userMetadata?.get("full_name") as? String)
+            ?: (userMetadata?.get("name") as? String)
             ?: email?.substringBefore("@")
 
     val initials: String

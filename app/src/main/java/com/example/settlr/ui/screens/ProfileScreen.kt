@@ -75,6 +75,7 @@ import com.example.settlr.data.local.UserProfileSettings
 import com.example.settlr.data.local.authenticateWithBiometrics
 import com.example.settlr.data.local.biometricUnavailableMessage
 import com.example.settlr.data.local.checkBiometricAvailability
+import com.example.settlr.data.remote.GoogleIdTokenResult
 import com.example.settlr.data.remote.SupabaseUser
 import com.example.settlr.data.repository.ProfileRepository
 import kotlinx.coroutines.launch
@@ -116,7 +117,7 @@ fun ProfileScreen(
     onUpdateEmail: (String, String, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onUpdatePassword: (String, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit = {},
-    onDeleteAccount: (String, (Result<String>) -> Unit) -> Unit = { _, _ -> },
+    onDeleteAccount: (String, GoogleIdTokenResult?, (Result<String>) -> Unit) -> Unit = { _, _, _ -> },
     onManageGroupsClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {}
 ) {
@@ -803,6 +804,7 @@ fun ProfileScreen(
                         .background(SurfaceContainer)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
+                    val hasPasswordAuth = currentUser?.hasPasswordAuth != false
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         AccountActionRow(
                             icon = Icons.Outlined.Person,
@@ -821,23 +823,26 @@ fun ProfileScreen(
                         AccountActionRow(
                             icon = Icons.Outlined.Email,
                             title = "Adres e-mail",
-                            subtitle = emailText,
+                            subtitle = if (hasPasswordAuth) emailText else "$emailText · konto Google",
+                            enabled = hasPasswordAuth,
                             onClick = { showEditEmailSheet = true }
                         )
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(PillBorder)
-                        )
+                        if (hasPasswordAuth) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(PillBorder)
+                            )
 
-                        AccountActionRow(
-                            icon = Icons.Outlined.Lock,
-                            title = "Zmień hasło",
-                            subtitle = "Ustaw nowe hasło logowania",
-                            onClick = { showChangePasswordSheet = true }
-                        )
+                            AccountActionRow(
+                                icon = Icons.Outlined.Lock,
+                                title = "Zmień hasło",
+                                subtitle = "Ustaw nowe hasło logowania",
+                                onClick = { showChangePasswordSheet = true }
+                            )
+                        }
                     }
                 }
             }
@@ -974,9 +979,12 @@ fun ProfileScreen(
         )
     }
 
+    val hasPasswordAuth = currentUser?.hasPasswordAuth != false
+
     if (showEditNameSheet) {
         EditAccountNameBottomSheet(
             currentName = displayName,
+            requiresPassword = hasPasswordAuth,
             onDismiss = { showEditNameSheet = false },
             onSave = { newName, currentPassword, onResult ->
                 onUpdateAccountProfile(newName, currentPassword) { result ->
@@ -990,7 +998,7 @@ fun ProfileScreen(
         )
     }
 
-    if (showEditEmailSheet) {
+    if (showEditEmailSheet && hasPasswordAuth) {
         EditAccountEmailBottomSheet(
             currentEmail = emailText,
             onDismiss = { showEditEmailSheet = false },
@@ -1008,9 +1016,10 @@ fun ProfileScreen(
 
     if (showDeleteAccountSheet) {
         DeleteAccountBottomSheet(
+            requiresPassword = hasPasswordAuth,
             onDismiss = { showDeleteAccountSheet = false },
-            onDelete = { currentPassword, onResult ->
-                onDeleteAccount(currentPassword) { result ->
+            onDelete = { currentPassword, googleReauth, onResult ->
+                onDeleteAccount(currentPassword, googleReauth) { result ->
                     onResult(result)
                     result.onSuccess { message ->
                         showDeleteAccountSheet = false
@@ -1021,7 +1030,7 @@ fun ProfileScreen(
         )
     }
 
-    if (showChangePasswordSheet) {
+    if (showChangePasswordSheet && hasPasswordAuth) {
         ChangePasswordBottomSheet(
             onDismiss = { showChangePasswordSheet = false },
             onSave = { currentPassword, newPassword, confirmPassword, onResult ->
@@ -1042,12 +1051,13 @@ private fun AccountActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1088,12 +1098,14 @@ private fun AccountActionRow(
                 )
             }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = title,
-            tint = OnSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+        if (enabled) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = title,
+                tint = OnSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 

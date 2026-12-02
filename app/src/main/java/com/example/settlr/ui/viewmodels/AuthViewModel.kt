@@ -13,12 +13,23 @@ import com.example.settlr.data.local.computeExpiresAtEpochMs
 import com.example.settlr.data.local.isAccessTokenExpired
 import com.example.settlr.data.remote.ApiClient
 import com.example.settlr.data.remote.AuthApiService
+import com.example.settlr.data.remote.GoogleIdTokenResult
+import com.example.settlr.data.remote.InMemoryPkceStore
+import com.example.settlr.data.remote.OAuthCallbackLink
+import com.example.settlr.data.remote.PkceStore
 import com.example.settlr.data.remote.ProfileApiService
 import com.example.settlr.data.remote.SessionManager
+import com.example.settlr.data.remote.SharedPrefsPkceStore
 import com.example.settlr.data.remote.SupabaseAuthResponse
+import com.example.settlr.data.remote.SupabaseIdTokenSignInRequest
 import com.example.settlr.data.remote.SupabaseLoginRequest
+import com.example.settlr.data.remote.SupabasePkceExchangeRequest
 import com.example.settlr.data.remote.SupabaseSignUpRequest
 import com.example.settlr.data.remote.SupabaseUpdateUserRequest
+import com.example.settlr.data.remote.buildGoogleOAuthUrl
+import com.example.settlr.data.remote.computePkceChallenge
+import com.example.settlr.data.remote.generatePkceVerifier
+import com.example.settlr.data.remote.parseOAuthCallbackLink
 import com.example.settlr.data.remote.parsePasswordRecoveryLink
 import com.example.settlr.data.remote.PasswordRecoveryLink
 import com.example.settlr.data.remote.PASSWORD_RESET_REDIRECT
@@ -54,7 +65,8 @@ data class AuthUiState(
 class AuthViewModel(
     private val apiService: AuthApiService = ApiClient.authApiService,
     private val sessionStore: SessionStore? = null,
-    private val profileApiService: ProfileApiService? = ApiClient.profileApiService
+    private val profileApiService: ProfileApiService? = ApiClient.profileApiService,
+    private val pkceStore: PkceStore = InMemoryPkceStore()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -347,6 +359,175 @@ class AuthViewModel(
     }
 
     /**
+     * Signs in with a Google ID token returned by Android Credential Manager.
+     * [rawNonce] is the unhashed nonce whose SHA-256 hex was passed to Google Sign-In.
+     */
+    fun signInWithGoogleIdToken(idToken: String, rawNonce: String?) {
+        if (idToken.isBlank()) return
+        if (_uiState.value.isLoading) {
+            // The user already picked an account in the Google sheet: tell them instead of dropping it silently.
+            _uiState.update {
+                it.copy(errorMessage = "Trwa inna operacja logowania. Spróbuj ponownie za chwilę.", successMessage = null)
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            try {
+                val response = apiService.signInWithIdToken(
+                    SupabaseIdTokenSignInRequest(
+                        provider = "google",
+                        idToken = idToken,
+                        nonce = rawNonce
+                    )
+                )
+                if (response.isSuccessful && response.body() != null) {
+                    val authResponse = response.body()!!
+                    val user = authResponse.getEffectiveUser()
+                    if (authResponse.accessToken.isNullOrBlank() || user?.id.isNullOrBlank()) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Nie udało się utworzyć sesji Google. Spróbuj ponownie."
+                            )
+                        }
+                        return@launch
+                    }
+                    persistAuthenticatedSession(authResponse, user)
+                    val userName = user?.username ?: user?.email ?: "Użytkowniku"
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            successMessage = "Zalogowano przez Google. Witaj $userName!",
+                            authenticatedUser = user,
+                            token = authResponse.accessToken,
+                            isServerConnected = true,
+                            isSessionRestored = false
+                        )
+                    }
+                } else {
+                    val errorBody = response.errorBody()?.string()
+                    val errorMsg = parseErrorMessage(errorBody)
+                        ?: "Błąd logowania przez Google (kod ${response.code()})"
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = translateSupabaseError(errorMsg),
+                            isServerConnected = true
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Błąd połączenia z Supabase: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}",
+                        isServerConnected = false
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Generates a fresh PKCE pair, stores the verifier for the return callback, and returns
+     * the Supabase Google OAuth authorize URL to launch in the browser.
+     */
+    fun startGoogleSignIn(): String {
+        val verifier = generatePkceVerifier()
+        pkceStore.saveVerifier(verifier)
+        _uiState.update { it.copy(errorMessage = null, successMessage = null) }
+        return buildGoogleOAuthUrl(computePkceChallenge(verifier))
+    }
+
+    /**
+     * Handles `settlr://auth-callback` deep links returned from Google OAuth.
+     * Unrelated links are ignored.
+     */
+    fun onOAuthCallbackLink(link: String?) {
+        when (val parsed = parseOAuthCallbackLink(link)) {
+            null -> return
+            is OAuthCallbackLink.Failed -> {
+                pkceStore.consumeVerifier()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = parsed.message,
+                        successMessage = null
+                    )
+                }
+            }
+            is OAuthCallbackLink.Code -> {
+                val verifier = pkceStore.consumeVerifier()
+                if (verifier.isNullOrBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Sesja logowania Google wygasła. Spróbuj ponownie."
+                        )
+                    }
+                    return
+                }
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+                    try {
+                        val response = apiService.exchangePkceCode(
+                            SupabasePkceExchangeRequest(
+                                authCode = parsed.authCode,
+                                codeVerifier = verifier
+                            )
+                        )
+                        if (response.isSuccessful && response.body() != null) {
+                            val authResponse = response.body()!!
+                            val user = authResponse.getEffectiveUser()
+                            if (authResponse.accessToken.isNullOrBlank() || user?.id.isNullOrBlank()) {
+                                _uiState.update {
+                                    it.copy(
+                                        isLoading = false,
+                                        errorMessage = "Nie udało się utworzyć sesji Google. Spróbuj ponownie."
+                                    )
+                                }
+                                return@launch
+                            }
+                            persistAuthenticatedSession(authResponse, user)
+                            val userName = user?.username ?: user?.email ?: "Użytkowniku"
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    successMessage = "Zalogowano przez Google. Witaj $userName!",
+                                    authenticatedUser = user,
+                                    token = authResponse.accessToken,
+                                    isServerConnected = true,
+                                    isSessionRestored = false
+                                )
+                            }
+                        } else {
+                            val errorBody = response.errorBody()?.string()
+                            val errorMsg = parseErrorMessage(errorBody)
+                                ?: "Błąd logowania przez Google (kod ${response.code()})"
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    errorMessage = translateSupabaseError(errorMsg),
+                                    isServerConnected = true
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Błąd połączenia z Supabase: ${e.localizedMessage ?: "sprawdź połączenie z Internetem"}",
+                                isServerConnected = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Clears error and success messages from the screen.
      */
     fun clearMessages() {
@@ -388,6 +569,78 @@ class AuthViewModel(
     }
 
     /**
+     * Keeps the displayed name in Profile aligned with `public.users.display_name` / `username`
+     * used across Groups, Activity, and Settlements.
+     *
+     * For Google-only accounts whose `public.users` row still holds the legacy e-mail prefix,
+     * promotes the Google `full_name` into `public.users` via `update_my_account_profile`.
+     */
+    fun syncProfileNameFromCloud() {
+        val currentUser = _uiState.value.authenticatedUser ?: return
+        val userId = currentUser.id?.takeIf { it.isNotBlank() } ?: return
+        val profileApi = profileApiService ?: return
+
+        viewModelScope.launch {
+            try {
+                val profileResponse = executeWithAutoRefresh {
+                    profileApi.getUserProfile(idFilter = "eq.$userId")
+                }
+                if (!profileResponse.isSuccessful) return@launch
+                val remoteProfile = profileResponse.body()?.firstOrNull() ?: return@launch
+                val remoteBestName = remoteProfile.bestName.trim()
+                if (remoteBestName.isBlank()) return@launch
+
+                val emailPrefix = currentUser.email?.substringBefore("@")?.trim().orEmpty()
+                val googleFullName = (
+                    (currentUser.userMetadata?.get("full_name") as? String)
+                        ?: (currentUser.userMetadata?.get("name") as? String)
+                    )?.trim()?.takeIf { it.isNotBlank() }
+
+                val shouldPromoteGoogleName = !currentUser.hasPasswordAuth &&
+                    googleFullName != null &&
+                    emailPrefix.isNotBlank() &&
+                    remoteBestName.equals(emailPrefix, ignoreCase = true) &&
+                    !googleFullName.equals(remoteBestName, ignoreCase = true)
+
+                val effectiveName = if (shouldPromoteGoogleName) {
+                    val updateResp = executeWithAutoRefresh {
+                        apiService.updateAccountProfile(
+                            UpdateAccountProfileRpcRequest(newUsername = googleFullName!!)
+                        )
+                    }
+                    if (updateResp.isSuccessful) googleFullName!! else remoteBestName
+                } else {
+                    remoteBestName
+                }
+
+                val latestUser = _uiState.value.authenticatedUser
+                if (latestUser?.id != userId || latestUser.username == effectiveName) return@launch
+
+                val updatedMetadata = (latestUser.userMetadata ?: emptyMap()) +
+                    mapOf("username" to effectiveName, "display_name" to effectiveName)
+                val mergedUser = SupabaseUser(
+                    id = latestUser.id,
+                    email = latestUser.email,
+                    newEmail = latestUser.newEmail,
+                    userMetadata = updatedMetadata,
+                    appMetadata = latestUser.appMetadata,
+                    createdAt = latestUser.createdAt
+                )
+                _uiState.update { state ->
+                    if (state.authenticatedUser?.id == userId) state.copy(authenticatedUser = mergedUser) else state
+                }
+                sessionStore?.load()?.let { saved ->
+                    if (saved.user.id == userId) {
+                        sessionStore.save(saved.copy(user = mergedUser))
+                    }
+                }
+            } catch (_: Exception) {
+                // Best-effort sync; ignore offline errors
+            }
+        }
+    }
+
+    /**
      * Re-authenticates the user with [currentPassword], atomically updates their
      * display name / username across Supabase Auth and public.users via a single RPC,
      * and updates local session state.
@@ -398,13 +651,14 @@ class AuthViewModel(
         onResult: (Result<String>) -> Unit = {}
     ) {
         val currentUser = _uiState.value.authenticatedUser
+        val requiresPassword = currentUser?.hasPasswordAuth != false
         val cleanName = newDisplayName.trim()
 
         if (cleanName.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Nazwa użytkownika nie może być pusta")))
             return
         }
-        if (currentPassword.isBlank()) {
+        if (requiresPassword && currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
         }
@@ -414,16 +668,18 @@ class AuthViewModel(
         }
 
         val currentEmail = currentUser?.email?.trim()
-        if (currentEmail.isNullOrBlank()) {
+        if (requiresPassword && currentEmail.isNullOrBlank()) {
             onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
 
         viewModelScope.launch {
             try {
-                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
-                    onResult(Result.failure(err))
-                    return@launch
+                if (requiresPassword) {
+                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword).onFailure { err ->
+                        onResult(Result.failure(err))
+                        return@launch
+                    }
                 }
 
                 val response = executeWithAutoRefresh {
@@ -448,6 +704,7 @@ class AuthViewModel(
                     email = refreshedUser?.email,
                     newEmail = refreshedUser?.newEmail,
                     userMetadata = updatedMetadata,
+                    appMetadata = refreshedUser?.appMetadata,
                     createdAt = refreshedUser?.createdAt
                 )
 
@@ -476,6 +733,10 @@ class AuthViewModel(
         currentPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
+        if (_uiState.value.authenticatedUser?.hasPasswordAuth == false) {
+            onResult(Result.failure(IllegalStateException("Adres e-mail konta Google jest zarządzany przez Google")))
+            return
+        }
         if (currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
@@ -548,24 +809,39 @@ class AuthViewModel(
     }
 
     /**
-     * Deletes the signed-in account after confirming [currentPassword]; the server refuses while
-     * the user still has unsettled balances. Then removes the avatar from Storage and logs out.
+     * Deletes the signed-in account after confirming [currentPassword], or for Google-only accounts
+     * a fresh [googleReauth] ID token of the same account; the server refuses while the user still
+     * has unsettled balances. Then removes the avatar from Storage and logs out.
      */
-    fun deleteAccount(currentPassword: String, onResult: (Result<String>) -> Unit) {
-        if (currentPassword.isBlank()) {
+    fun deleteAccount(
+        currentPassword: String,
+        googleReauth: GoogleIdTokenResult? = null,
+        onResult: (Result<String>) -> Unit
+    ) {
+        val currentUser = _uiState.value.authenticatedUser
+        val requiresPassword = currentUser?.hasPasswordAuth != false
+        if (requiresPassword && currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
         }
-        val currentUser = _uiState.value.authenticatedUser
+        if (!requiresPassword && googleReauth == null) {
+            onResult(Result.failure(IllegalArgumentException("Potwierdź usunięcie, wybierając swoje konto Google")))
+            return
+        }
         val currentEmail = currentUser?.email?.trim()
         val userId = currentUser?.id
-        if (currentEmail.isNullOrBlank() || userId.isNullOrBlank()) {
+        if (userId.isNullOrBlank() || (requiresPassword && currentEmail.isNullOrBlank())) {
             onResult(Result.failure(IllegalStateException("Brak adresu e-mail dla bieżącego konta")))
             return
         }
         viewModelScope.launch {
             try {
-                reauthenticateWithCurrentPassword(currentEmail, currentPassword).onFailure { err ->
+                val reauth = if (requiresPassword) {
+                    reauthenticateWithCurrentPassword(currentEmail!!, currentPassword)
+                } else {
+                    reauthenticateWithGoogle(googleReauth!!, userId)
+                }
+                reauth.onFailure { err ->
                     onResult(Result.failure(err))
                     return@launch
                 }
@@ -691,6 +967,10 @@ class AuthViewModel(
         confirmPassword: String,
         onResult: (Result<String>) -> Unit = {}
     ) {
+        if (_uiState.value.authenticatedUser?.hasPasswordAuth == false) {
+            onResult(Result.failure(IllegalStateException("To konto korzysta z logowania przez Google i nie posiada hasła")))
+            return
+        }
         if (currentPassword.isBlank()) {
             onResult(Result.failure(IllegalArgumentException("Podaj obecne hasło")))
             return
@@ -766,6 +1046,43 @@ class AuthViewModel(
             it.copy(
                 authenticatedUser = effectiveUser,
                 token = reauthBody.accessToken ?: it.token
+            )
+        }
+        return Result.success(Unit)
+    }
+
+    /**
+     * Confirms the identity of a Google-only account with a fresh ID token from the native account
+     * sheet. The token must belong to [expectedUserId], so picking another Google account fails.
+     */
+    private suspend fun reauthenticateWithGoogle(
+        google: GoogleIdTokenResult,
+        expectedUserId: String
+    ): Result<Unit> {
+        val reauthResponse = apiService.signInWithIdToken(
+            SupabaseIdTokenSignInRequest(
+                provider = "google",
+                idToken = google.idToken,
+                nonce = google.rawNonce
+            )
+        )
+        val reauthBody = reauthResponse.body()
+        if (!reauthResponse.isSuccessful || reauthBody == null) {
+            val errorBody = reauthResponse.errorBody()?.string()
+            val msg = parseErrorMessage(errorBody)?.let(::translateSupabaseError)
+                ?: "Nie udało się potwierdzić konta Google (kod ${reauthResponse.code()})"
+            return Result.failure(Exception(msg))
+        }
+        val effectiveUser = reauthBody.getEffectiveUser()
+        if (reauthBody.accessToken.isNullOrBlank() || effectiveUser?.id != expectedUserId) {
+            // Signing in with a different Google account must not touch this account's session.
+            return Result.failure(Exception("Wybierz konto Google, na które jesteś zalogowany"))
+        }
+        persistAuthenticatedSession(reauthBody, effectiveUser)
+        _uiState.update {
+            it.copy(
+                authenticatedUser = effectiveUser,
+                token = reauthBody.accessToken
             )
         }
         return Result.success(Unit)
@@ -856,7 +1173,8 @@ class AuthViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     return AuthViewModel(
-                        sessionStore = AuthSessionPreferences.createStore(appContext)
+                        sessionStore = AuthSessionPreferences.createStore(appContext),
+                        pkceStore = SharedPrefsPkceStore(appContext)
                     ) as T
                 }
             }

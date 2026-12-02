@@ -48,7 +48,11 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Recreation (rotation) restores the intent, so only a fresh start reads the link
-        if (savedInstanceState == null) authViewModel.onPasswordRecoveryLink(intent?.dataString)
+        if (savedInstanceState == null) {
+            val link = intent?.dataString
+            authViewModel.onPasswordRecoveryLink(link)
+            authViewModel.onOAuthCallbackLink(link)
+        }
         NotificationHelper.ensureChannel(this)
         enableEdgeToEdge()
         setContent {
@@ -61,7 +65,9 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        authViewModel.onPasswordRecoveryLink(intent.dataString)
+        val link = intent.dataString
+        authViewModel.onPasswordRecoveryLink(link)
+        authViewModel.onOAuthCallbackLink(link)
     }
 }
 
@@ -123,6 +129,13 @@ fun SettlrApp() {
         if (!isLoggedIn) NotificationSyncScheduler.cancel(context)
     }
 
+    // Keep Profile display name in sync with public.users used across Groups, Activity and Settlements
+    LaunchedEffect(uiState.authenticatedUser?.id) {
+        if (!uiState.authenticatedUser?.id.isNullOrBlank()) {
+            viewModel.syncProfileNameFromCloud()
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = SurfaceBase
@@ -150,8 +163,8 @@ fun SettlrApp() {
                         viewModel.updatePassword(currentPassword, newPassword, confirmPassword, onResult)
                     },
                     onLogout = viewModel::logout,
-                    onDeleteAccount = { currentPassword, onResult ->
-                        viewModel.deleteAccount(currentPassword) { result ->
+                    onDeleteAccount = { currentPassword, googleReauth, onResult ->
+                        viewModel.deleteAccount(currentPassword, googleReauth) { result ->
                             if (result.isSuccess) {
                                 UserProfilePreferences.clear(context, userId)
                                 UserFriendsPreferences.clear(context, userId)
