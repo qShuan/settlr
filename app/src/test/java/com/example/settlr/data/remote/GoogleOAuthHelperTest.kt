@@ -225,4 +225,58 @@ class GoogleOAuthHelperTest {
         assertEquals("google-only-1", viewModel.uiState.value.authenticatedUser?.id)
         assertEquals("tok-1", SessionManager.accessToken)
     }
+
+    @Test
+    fun syncProfileNameFromCloud_promotesGoogleFullNameWhenPublicUsersHasEmailPrefix() = runTest {
+        val fakeApi = FakeAuthApiService()
+        val fakeProfileApi = object : ProfileApiService {
+            override suspend fun getUserProfile(idFilter: String, select: String): Response<List<UserSearchResultDto>> =
+                Response.success(
+                    listOf(
+                        UserSearchResultDto(
+                            id = "google-legacy-1",
+                            username = "jan.kowalski99",
+                            displayName = "jan.kowalski99",
+                            email = "jan.kowalski99@gmail.com"
+                        )
+                    )
+                )
+            override suspend fun uploadAvatar(userId: String, imageBody: okhttp3.RequestBody, upsert: String): Response<Void> =
+                throw UnsupportedOperationException()
+            override suspend fun deleteAvatar(userId: String): Response<Void> =
+                throw UnsupportedOperationException()
+            override suspend fun updateUserAvatarUrl(idFilter: String, request: UpdateAvatarUrlRequest): Response<List<UserSearchResultDto>> =
+                throw UnsupportedOperationException()
+            override suspend fun saveMyPaymentDetails(request: SavePaymentDetailsRpcRequest): Response<Void> =
+                throw UnsupportedOperationException()
+            override suspend fun getPaymentDetails(request: GetPaymentDetailsRpcRequest): Response<List<PaymentDetailsDto>> =
+                throw UnsupportedOperationException()
+        }
+
+        val googleUser = SupabaseUser(
+            id = "google-legacy-1",
+            email = "jan.kowalski99@gmail.com",
+            userMetadata = mapOf("full_name" to "Jan Kowalski"),
+            appMetadata = mapOf("provider" to "google", "providers" to listOf("google"))
+        )
+        fakeApi.idTokenSignInResult = Response.success(
+            SupabaseAuthResponse(
+                accessToken = "tok-1",
+                refreshToken = "ref-1",
+                expiresIn = 3600L,
+                user = googleUser
+            )
+        )
+
+        val viewModel = AuthViewModel(apiService = fakeApi, sessionStore = null, profileApiService = fakeProfileApi)
+        viewModel.signInWithGoogleIdToken("jwt-token", "nonce-1")
+        advanceUntilIdle()
+
+        viewModel.syncProfileNameFromCloud()
+        advanceUntilIdle()
+
+        assertTrue(fakeApi.updateAccountProfileCalled)
+        assertEquals("Jan Kowalski", fakeApi.lastUpdateAccountProfileRequest?.newUsername)
+        assertEquals("Jan Kowalski", viewModel.uiState.value.authenticatedUser?.username)
+    }
 }

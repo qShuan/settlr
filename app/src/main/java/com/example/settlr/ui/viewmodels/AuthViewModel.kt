@@ -569,6 +569,78 @@ class AuthViewModel(
     }
 
     /**
+     * Keeps the displayed name in Profile aligned with `public.users.display_name` / `username`
+     * used across Groups, Activity, and Settlements.
+     *
+     * For Google-only accounts whose `public.users` row still holds the legacy e-mail prefix,
+     * promotes the Google `full_name` into `public.users` via `update_my_account_profile`.
+     */
+    fun syncProfileNameFromCloud() {
+        val currentUser = _uiState.value.authenticatedUser ?: return
+        val userId = currentUser.id?.takeIf { it.isNotBlank() } ?: return
+        val profileApi = profileApiService ?: return
+
+        viewModelScope.launch {
+            try {
+                val profileResponse = executeWithAutoRefresh {
+                    profileApi.getUserProfile(idFilter = "eq.$userId")
+                }
+                if (!profileResponse.isSuccessful) return@launch
+                val remoteProfile = profileResponse.body()?.firstOrNull() ?: return@launch
+                val remoteBestName = remoteProfile.bestName.trim()
+                if (remoteBestName.isBlank()) return@launch
+
+                val emailPrefix = currentUser.email?.substringBefore("@")?.trim().orEmpty()
+                val googleFullName = (
+                    (currentUser.userMetadata?.get("full_name") as? String)
+                        ?: (currentUser.userMetadata?.get("name") as? String)
+                    )?.trim()?.takeIf { it.isNotBlank() }
+
+                val shouldPromoteGoogleName = !currentUser.hasPasswordAuth &&
+                    googleFullName != null &&
+                    emailPrefix.isNotBlank() &&
+                    remoteBestName.equals(emailPrefix, ignoreCase = true) &&
+                    !googleFullName.equals(remoteBestName, ignoreCase = true)
+
+                val effectiveName = if (shouldPromoteGoogleName) {
+                    val updateResp = executeWithAutoRefresh {
+                        apiService.updateAccountProfile(
+                            UpdateAccountProfileRpcRequest(newUsername = googleFullName!!)
+                        )
+                    }
+                    if (updateResp.isSuccessful) googleFullName!! else remoteBestName
+                } else {
+                    remoteBestName
+                }
+
+                val latestUser = _uiState.value.authenticatedUser
+                if (latestUser?.id != userId || latestUser.username == effectiveName) return@launch
+
+                val updatedMetadata = (latestUser.userMetadata ?: emptyMap()) +
+                    mapOf("username" to effectiveName, "display_name" to effectiveName)
+                val mergedUser = SupabaseUser(
+                    id = latestUser.id,
+                    email = latestUser.email,
+                    newEmail = latestUser.newEmail,
+                    userMetadata = updatedMetadata,
+                    appMetadata = latestUser.appMetadata,
+                    createdAt = latestUser.createdAt
+                )
+                _uiState.update { state ->
+                    if (state.authenticatedUser?.id == userId) state.copy(authenticatedUser = mergedUser) else state
+                }
+                sessionStore?.load()?.let { saved ->
+                    if (saved.user.id == userId) {
+                        sessionStore.save(saved.copy(user = mergedUser))
+                    }
+                }
+            } catch (_: Exception) {
+                // Best-effort sync; ignore offline errors
+            }
+        }
+    }
+
+    /**
      * Re-authenticates the user with [currentPassword], atomically updates their
      * display name / username across Supabase Auth and public.users via a single RPC,
      * and updates local session state.

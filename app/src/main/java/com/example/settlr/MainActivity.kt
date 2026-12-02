@@ -129,6 +129,13 @@ fun SettlrApp() {
         if (!isLoggedIn) NotificationSyncScheduler.cancel(context)
     }
 
+    // Keep Profile display name in sync with public.users used across Groups, Activity and Settlements
+    LaunchedEffect(uiState.authenticatedUser?.id) {
+        if (!uiState.authenticatedUser?.id.isNullOrBlank()) {
+            viewModel.syncProfileNameFromCloud()
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = SurfaceBase
