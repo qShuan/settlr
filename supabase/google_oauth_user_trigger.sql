@@ -86,3 +86,25 @@ begin
     return new;
 end;
 $$;
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+-- Run handle_new_user() for every new auth account. Created only when no trigger on
+-- auth.users calls it yet, so re-running this script on an existing project (where the
+-- trigger may have been added in the Dashboard under another name) never adds a second
+-- one, which would make every sign-up fail with 'username_exists'.
+do $$
+begin
+    if not exists (
+        select 1
+        from pg_trigger t
+        where t.tgrelid = 'auth.users'::regclass
+          and t.tgfoid = 'public.handle_new_user()'::regprocedure
+          and not t.tgisinternal
+    ) then
+        create trigger on_auth_user_created
+        after insert on auth.users
+        for each row
+        execute function public.handle_new_user();
+    end if;
+end $$;
